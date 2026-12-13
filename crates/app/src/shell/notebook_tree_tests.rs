@@ -143,11 +143,12 @@ fn notes_and_folders_move_with_the_recent_notes_and_open_notes_but_not_over_anot
     );
     assert!(work.join("plan.org").exists(), "and to the top");
 
+    let standup = runtime::encode_path(&under(&work, "meetings/standup.org"));
     let lit = drag(&frame, "folder:hiring", Some("folder:meetings"), cx);
-    assert_eq!(lit, ["drop-folder:meetings"]);
+    let band = [format!("drop-{standup}"), "drop-folder:meetings".into()];
+    assert_eq!(lit, band, "the folder with its rows");
     assert!(under(&work, "meetings/hiring/2025/backend.org").exists());
     fs::write(under(&work, "meetings/hiring/standup.org"), "").unwrap();
-    let standup = runtime::encode_path(&under(&work, "meetings/standup.org"));
     drag(&frame, &standup, Some("folder:meetings/hiring"), cx);
     let asked = cx.pending_prompt().map(|(message, _)| message);
     assert_eq!(

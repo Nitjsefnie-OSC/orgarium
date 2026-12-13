@@ -165,7 +165,7 @@ fn lit(cx: &mut VisualTestContext) -> Vec<String> {
 }
 
 #[gpui::test]
-fn a_drag_lights_the_folder_it_would_land_in_and_nothing_where_it_would_not_move(
+fn a_drag_lights_the_folder_it_would_land_in_with_its_rows_and_nothing_where_it_would_not_move(
     cx: &mut TestAppContext,
 ) {
     let (h, cx) = open(cx, vec![folder("f", vec![leaf("c"), leaf("d")]), leaf("a")]);
@@ -173,8 +173,8 @@ fn a_drag_lights_the_folder_it_would_land_in_and_nothing_where_it_would_not_move
     events(&h, cx);
     refuse(&h, cx, WHERE_IT_IS);
     for (from, to, shown) in [
-        ("row-a", "row-f", ["drop-f"].as_slice()),
-        ("row-a", "row-c", &["drop-f"]),
+        ("row-a", "row-f", ["drop-c", "drop-d", "drop-f"].as_slice()),
+        ("row-a", "row-c", &["drop-c", "drop-d", "drop-f"]),
         ("row-c", "row-a", &["drop-top"]),
         ("row-c", "row-d", &[]),
         ("row-f", "row-c", &[]),
