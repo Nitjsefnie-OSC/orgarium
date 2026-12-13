@@ -290,7 +290,7 @@ impl NotebookTree {
                 super::ui_state::keep(&self.tab, self.view.side, |s| s.sort = sort, cx);
                 self.show(cx);
             }
-            ListEvent::Menu { id, at } => self.show_menu(id, *at, window, cx),
+            ListEvent::Menu { id, at } => self.show_menu(id.as_deref(), *at, window, cx),
             ListEvent::Remove(id) => self.trash(id, cx),
             ListEvent::Rename(id) => self.start_rename(id, window, cx),
             ListEvent::Renamed { id, to } => self.rename(id, to, window, cx),
@@ -306,7 +306,7 @@ impl NotebookTree {
             ListEvent::Moved { id, into } => self.move_row(id, into.as_deref(), window, cx),
             ListEvent::Cut(id) => self.hold(id, super::paste::Hold::Cut, cx),
             ListEvent::Copy(id) => self.hold(id, super::paste::Hold::Copy, cx),
-            ListEvent::Paste(into) => self.paste(into.as_deref(), window, cx),
+            ListEvent::Paste(into) => self.paste(self.dir_at(into.as_deref()), window, cx),
             ListEvent::Uncut => super::paste::let_go(cx),
         }
     }

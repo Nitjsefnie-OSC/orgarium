@@ -79,16 +79,25 @@ impl NotebookTree {
 
     pub(super) fn show_menu(
         &mut self,
-        id: &str,
+        id: Option<&str>,
         at: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(row) = self.row(id) else {
+        let Some(row) = id.map_or(Some(Row::Folder(self.dir_at(None))), |id| self.row(id)) else {
             return;
         };
-        let entries: Vec<(&'static str, Action)> = match &row {
-            Row::Note(_) => vec![
+        let entries: Vec<(&'static str, Action)> = match (&row, id) {
+            (Row::Folder(_), None) => [
+                ("New note here", Action::NewNoteHere),
+                ("New folder here", Action::NewFolderHere),
+                ("Paste", Action::Paste),
+                ("Show in file manager", Action::Reveal),
+            ]
+            .into_iter()
+            .filter(|(_, a)| self.trees() || *a != Action::NewFolderHere)
+            .collect(),
+            (Row::Note(_), _) => vec![
                 ("Open", Action::Open),
                 ("Open in new window", Action::OpenNewWindow),
                 ("Rename title", Action::RenameTitle),
@@ -100,7 +109,7 @@ impl NotebookTree {
                 ("Show in file manager", Action::Reveal),
                 ("Copy link", Action::CopyLink),
             ],
-            Row::Folder(_) => vec![
+            (Row::Folder(_), Some(_)) => vec![
                 ("New note here", Action::NewNoteHere),
                 ("New folder here", Action::NewFolderHere),
                 ("Rename", Action::RenameFolder),
@@ -111,7 +120,7 @@ impl NotebookTree {
                 ("Show in file manager", Action::Reveal),
             ],
         };
-        let pastes = self.can_paste(Some(id), cx);
+        let pastes = self.can_paste(&self.dir_at(id), cx);
         let items = entries
             .iter()
             .map(|(l, a)| (SharedString::from(*l), *a != Action::Paste || pastes))
@@ -168,7 +177,8 @@ impl NotebookTree {
             (Row::Note(p), Action::CopyLink) => self.copy_link(&p, cx),
             (_, Action::Cut) => self.hold(&id, Hold::Cut, cx),
             (_, Action::Copy) => self.hold(&id, Hold::Copy, cx),
-            (_, Action::Paste) => self.paste(Some(&id), window, cx),
+            (Row::Folder(p), Action::Paste) => self.paste(p, window, cx),
+            (_, Action::Paste) => self.paste(self.dir_at(Some(&id)), window, cx),
             _ => {}
         }
     }

@@ -112,27 +112,20 @@ impl NotebookTree {
         self.list.update(cx, |l, cx| l.set_cut(cut, cx));
     }
 
-    pub(super) fn can_paste(&self, into: Option<&str>, cx: &App) -> bool {
+    pub(super) fn can_paste(&self, dir: &Path, cx: &App) -> bool {
         held(cx).is_some_and(|clip| {
-            let dir = self.dir_at(into);
-            let answer = self.answer(clip.row.path(), &dir, clip.hold.into(), &clip.notebook, cx);
+            let answer = self.answer(clip.row.path(), dir, clip.hold.into(), &clip.notebook, cx);
             answer != Move::Impossible
         })
     }
 
-    pub(super) fn paste(
-        &mut self,
-        into: Option<&str>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn paste(&mut self, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let Some(clip) = held(cx) else {
             return;
         };
         if !clip.came_from(self, cx) && !clip.notebook.read(cx).snapshot().is_ready() {
-            return self.paste_when_read(into, clip.notebook, window, cx);
+            return self.paste_when_read(dir, clip.notebook, window, cx);
         }
-        let dir = self.dir_at(into);
         let put = Put {
             row: clip.row,
             notebook: clip.notebook,
@@ -168,17 +161,16 @@ impl NotebookTree {
 
     fn paste_when_read(
         &mut self,
-        into: Option<&str>,
+        dir: PathBuf,
         notebook: Entity<Notebook>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let into = into.map(str::to_owned);
         let read = notebook.update(cx, |n, cx| n.when_ready(cx));
         cx.spawn_in(window, async move |this, cx| {
             let read = read.await;
             _ = this.update_in(cx, |p, window, cx| match read {
-                true => p.paste(into.as_deref(), window, cx),
+                true => p.paste(dir, window, cx),
                 false => p.fail("The notebook it came from could not be read.".into(), cx),
             });
         })
