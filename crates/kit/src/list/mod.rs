@@ -101,8 +101,9 @@ pub(crate) struct Drawn {
 pub enum ListEvent {
     Open(SharedString),
     Sort(usize),
+    /// The row's menu, or with no row, the menu of the place the list stands for.
     Menu {
-        id: SharedString,
+        id: Option<SharedString>,
         at: Point<Pixels>,
     },
     Remove(SharedString),
@@ -387,6 +388,13 @@ impl ListState {
             self.focus(window, cx);
             cx.emit(ListEvent::EditCancelled);
             cx.notify();
+        }
+    }
+
+    pub(crate) fn place_menu(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        if self.editing.borrow().is_none() {
+            self.clear_selection(cx);
+            cx.emit(ListEvent::Menu { id: None, at });
         }
     }
 

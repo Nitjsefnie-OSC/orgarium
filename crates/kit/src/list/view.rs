@@ -5,8 +5,9 @@ use super::{
 };
 use crate::{Button, Icon, Palette, Probed};
 use gpui::{
-    App, Entity, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
-    StatefulInteractiveElement, StyleRefinement, Styled, Window, div, prelude::FluentBuilder, px,
+    App, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce,
+    SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_base::{Scrollbar, Tree};
 use std::cell::RefCell;
@@ -152,7 +153,7 @@ impl RenderOnce for List {
                 .text_color(p.muted)
                 .child(self.empty)
         });
-        let clear = self.state.downgrade();
+        let (clear, place) = (self.state.downgrade(), self.state.downgrade());
         let body_name = named(&self.name, "body".into());
         let body = div()
             .id(body_name.clone())
@@ -161,6 +162,11 @@ impl RenderOnce for List {
             .min_h_0()
             .relative()
             .on_click(move |_, _, cx| _ = clear.update(cx, |s, cx| s.clear_selection(cx)))
+            .when(self.menu, |d| {
+                d.on_mouse_down(MouseButton::Right, move |e, _, cx| {
+                    _ = place.update(cx, |s, cx| s.place_menu(e.position, cx));
+                })
+            })
             .child(rows)
             .children(has_rows.then(|| Scrollbar::vertical(&scroll)))
             .children(empty)
@@ -215,7 +221,15 @@ impl RenderOnce for List {
             })
             .on_action(window.listener_for(&self.state, |s, _: &Uncut, _, cx| s.uncut(cx)))
             .on_action(window.listener_for(&self.state, move |s, _: &Menu, _, cx| {
-                s.ask(|id, at| menu.then_some(ListEvent::Menu { id, at: at? }), cx)
+                s.ask(
+                    |id, at| {
+                        menu.then_some(ListEvent::Menu {
+                            id: Some(id),
+                            at: at?,
+                        })
+                    },
+                    cx,
+                )
             }))
             .when(!self.headless, |d| d.child(header))
             .child(body)

@@ -134,6 +134,7 @@ pub(super) fn row(
             }
         })
         .on_mouse_down(MouseButton::Right, move |e, _, cx| {
+            cx.stop_propagation();
             if wanted {
                 menu(Ask::Menu(e.position), cx);
             }
@@ -162,7 +163,7 @@ fn asker(state: &Entity<ListState>, id: &SharedString) -> Asker {
             match ask {
                 Ask::ToggleFolder => s.toggle_empty_folder(&id, cx),
                 Ask::Open => cx.emit(ListEvent::Open(id)),
-                Ask::Menu(at) => cx.emit(ListEvent::Menu { id, at }),
+                Ask::Menu(at) => cx.emit(ListEvent::Menu { id: Some(id), at }),
                 Ask::Remove => cx.emit(ListEvent::Remove(id)),
             }
         });
