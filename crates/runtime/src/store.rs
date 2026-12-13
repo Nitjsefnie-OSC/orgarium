@@ -200,9 +200,9 @@ impl DocumentStore {
         for (old, new) in pairs {
             if let Some(mut doc) = self.docs.remove(&old) {
                 (doc.io_task, doc.debounce) = (None, None);
-                doc.state.rebound();
                 let dirty = doc.state.phase == Phase::Dirty;
                 self.docs.insert(new.clone(), doc);
+                self.send(&new, Input::Rebound, cx);
                 if dirty {
                     self.arm_debounce(&new, cx);
                 }

@@ -418,6 +418,40 @@ async fn rebind_under_preserves_dirty_edits_and_avoids_missing_conflict(cx: &mut
 }
 
 #[gpui::test]
+async fn a_note_moved_while_it_is_written_saves_at_its_new_path(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = runtime::canonicalize(dir.path()).unwrap();
+    let old = CanonicalPath::resolve(&root.join("a.org")).unwrap();
+    let next = CanonicalPath::from_resolved(root.join("b.org"));
+    fs::write(old.as_path(), "v0").unwrap();
+    let base = read_note(&old).unwrap();
+    let buf = Arc::new(Mutex::new((1u64, "v1".to_owned())));
+    let pause = IoPause::before();
+    let store = cx.new(|_| {
+        let mut s = DocumentStore::new();
+        s.register(old.clone(), base, 0, buf_reader(&buf));
+        s
+    });
+
+    let saved = store.update(cx, |s, cx| s.flush_one(&old, false, false, cx));
+    cx.run_until_parked();
+    assert!(pause.try_take_started(), "the write paused at the old path");
+
+    fs::rename(old.as_path(), next.as_path()).unwrap();
+    store.update(cx, |s, cx| {
+        s.rebind_under(old.as_path(), next.as_path(), cx)
+    });
+    pause.disarm();
+    pause.release();
+    cx.run_until_parked();
+
+    assert_eq!(saved.await, Ok(1));
+    assert_eq!(fs::read_to_string(next.as_path()).unwrap(), "v1");
+    assert!(!old.as_path().exists());
+    store.read_with(cx, |s, cx| assert!(s.is_clean(&next, cx)));
+}
+
+#[gpui::test]
 async fn invalid_utf8_enters_same_error_phase_on_reload_and_save(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let a = CanonicalPath::resolve(&dir.path().join("reload.org")).unwrap();

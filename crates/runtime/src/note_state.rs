@@ -64,13 +64,25 @@ pub enum IoSlot {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Input {
-    Edited { rev: u64 },
+    Edited {
+        rev: u64,
+    },
     DebounceFired,
-    Flush { rev: u64, force: bool },
+    Flush {
+        rev: u64,
+        force: bool,
+    },
     DiskChanged,
     ReloadRequested,
-    LeaseChanged { leased: bool },
-    IoDone { op_id: u64, outcome: IoOutcome },
+    LeaseChanged {
+        leased: bool,
+    },
+    IoDone {
+        op_id: u64,
+        outcome: IoOutcome,
+    },
+    /// The note's file moved, and the operation in flight went with the old path.
+    Rebound,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,14 +167,6 @@ impl NoteState {
             (Phase::Synced, IoSlot::Idle, None, false);
     }
 
-    pub fn rebound(&mut self) {
-        self.op_seq += 1;
-        if matches!(self.io, IoSlot::Reading { .. }) {
-            self.io = IoSlot::Idle;
-        }
-        self.disk_recheck = false;
-    }
-
     pub fn is_saving(&self) -> bool {
         matches!(self.io, IoSlot::Writing { .. }) || self.pending_save.is_some()
     }
@@ -221,8 +225,20 @@ impl NoteState {
                 }
             }
             Input::IoDone { op_id, outcome } => self.on_io_done(op_id, outcome, &mut out),
+            Input::Rebound => self.on_rebound(&mut out),
         }
         out
+    }
+
+    fn on_rebound(&mut self, out: &mut Vec<Effect>) {
+        self.disk_recheck = false;
+        match std::mem::replace(&mut self.io, IoSlot::Idle) {
+            IoSlot::Writing { mode, .. } => self.start_write(mode, out),
+            IoSlot::Reading {
+                user_reload: true, ..
+            } => self.start_read(true, out),
+            IoSlot::Reading { .. } | IoSlot::Idle => self.op_seq += 1,
+        }
     }
 
     fn queue_save(&mut self, mode: SaveMode) {

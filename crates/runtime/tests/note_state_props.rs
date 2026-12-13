@@ -337,6 +337,7 @@ impl RefNote {
             Input::IoDone { op_id, outcome } => {
                 (expected_io, expected_reload) = self.step_io(*op_id, outcome, actual, ctx);
             }
+            Input::Rebound => unreachable!("never generated"),
         }
 
         assert_eq!(state.phase, self.phase, "{ctx}: phase");
