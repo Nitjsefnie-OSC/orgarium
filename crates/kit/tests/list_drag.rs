@@ -27,20 +27,28 @@ fn release(cx: &mut VisualTestContext, at: Point<Pixels>) {
     cx.run_until_parked();
 }
 
-fn moved(id: &str, into: Option<&str>) -> ListEvent {
+fn moved(into: Option<&str>) -> ListEvent {
     ListEvent::Moved {
-        id: id.into(),
         into: into.map(SharedString::from),
     }
+}
+
+/// Where drags landed, leaving out the starts each reports.
+fn landed(h: &Entity<Harness>, cx: &mut VisualTestContext) -> Vec<ListEvent> {
+    let all = events(h, cx).into_iter();
+    all.filter(|e| !matches!(e, ListEvent::Drag(_))).collect()
 }
 
 type Pair = (&'static str, Option<&'static str>);
 
 fn refuse(h: &Entity<Harness>, cx: &mut VisualTestContext, refused: &'static [Pair]) {
-    let list = cx.update(|_, cx| h.read(cx).list.clone());
+    let (list, dragged) = cx.update(|_, cx| (h.read(cx).list.clone(), h.read(cx).dragged.clone()));
     cx.update(|_, cx| {
         list.update(cx, |l, cx| {
-            let moves: Moves = Box::new(|id, into, _| !refused.contains(&(id, into)));
+            let moves: Moves = Box::new(move |into, _| {
+                let id = dragged.borrow().clone().unwrap_or_default();
+                !refused.contains(&(id.as_ref(), into))
+            });
             l.set_moves(Some(moves), cx)
         })
     });
@@ -67,27 +75,28 @@ fn a_row_dragged_onto_a_folder_moves_into_it_and_onto_a_row_into_that_row_s_fold
     events(&h, cx);
     let to = center(cx, "row-f");
     drag(cx, "row-a", to);
-    assert_eq!(events(&h, cx), [moved("a", Some("f"))]);
+    let start = ListEvent::Drag("a".into());
+    assert_eq!(
+        events(&h, cx),
+        [start, moved(Some("f"))],
+        "a drag says which row, then where"
+    );
     let to = center(cx, "row-e");
     drag(cx, "row-a", to);
     assert_eq!(
-        events(&h, cx),
-        [moved("a", Some("e"))],
+        landed(&h, cx),
+        [moved(Some("e"))],
         "a folder with no rows in it"
     );
     let to = center(cx, "row-a");
     drag(cx, "row-c", to);
     assert_eq!(
-        events(&h, cx),
-        [moved("c", None)],
+        landed(&h, cx),
+        [moved(None)],
         "onto a top-level row: the top"
     );
     drag(cx, "row-c", point(px(250.), px(280.)));
-    assert_eq!(
-        events(&h, cx),
-        [moved("c", None)],
-        "below the rows: the top"
-    );
+    assert_eq!(landed(&h, cx), [moved(None)], "below the rows: the top");
 }
 
 #[gpui::test]
@@ -107,11 +116,11 @@ fn a_drop_the_owner_refuses_does_not_move_and_one_it_allows_does(cx: &mut TestAp
         ("row-f", "row-f", None),
         ("row-a", "row-a", None),
         ("row-a", "row-e", None),
-        ("row-a", "row-f", Some(moved("a", Some("f")))),
+        ("row-a", "row-f", Some(moved(Some("f")))),
     ] {
         let at = center(cx, to);
         drag(cx, from, at);
-        assert_eq!(events(&h, cx), Vec::from_iter(moves), "{from} onto {to}");
+        assert_eq!(landed(&h, cx), Vec::from_iter(moves), "{from} onto {to}");
     }
     let list = cx.update(|_, cx| h.read(cx).list.clone());
     cx.update(|_, cx| list.update(cx, |l, cx| l.set_moves(None, cx)));
@@ -215,7 +224,7 @@ fn a_closed_folder_held_under_a_drag_opens_so_it_can_go_into_one_inside(cx: &mut
     wait(cx, 800);
     assert!(drawn(cx, "row-f/g/c"), "and the one inside");
     release(cx, g);
-    assert_eq!(events(&h, cx), [moved("a", Some("f/g"))]);
+    assert_eq!(landed(&h, cx), [moved(Some("f/g"))]);
 }
 
 #[gpui::test]
@@ -246,6 +255,6 @@ fn a_drag_near_the_list_s_edges_scrolls_it_opens_nothing_on_the_way_and_drops_wh
         move_to(cx, to);
         release(cx, to);
         let dragged = &from["row-".len()..];
-        assert_eq!(events(&h, cx), [moved(dragged, Some(into))]);
+        assert_eq!(landed(&h, cx), [moved(Some(into))], "{dragged}");
     }
 }
