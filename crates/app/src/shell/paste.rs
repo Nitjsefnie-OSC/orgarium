@@ -8,16 +8,34 @@ use notebook::PathChange;
 use runtime::{Kind, Lands, Links, Move, Notebook};
 use std::path::{Path, PathBuf};
 
+/// A note or folder held to be put somewhere, by a cut, a copy, or a drag.
 #[derive(Clone, Debug)]
-struct Clip {
+pub(super) struct Clip {
     row: Row,
     notebook: Entity<Notebook>,
-    hold: Hold,
+    how: How,
 }
 
 impl Clip {
     fn came_from(&self, tree: &NotebookTree, cx: &App) -> bool {
         self.notebook.read(cx).root() == tree.root
+    }
+
+    pub(super) fn path(&self) -> &PathBuf {
+        self.row.path()
+    }
+
+    pub(super) fn notebook(&self) -> &Entity<Notebook> {
+        &self.notebook
+    }
+
+    pub(super) fn to(self, dir: PathBuf) -> Put {
+        Put {
+            row: self.row,
+            notebook: self.notebook,
+            dir,
+            how: self.how,
+        }
     }
 }
 
@@ -50,25 +68,10 @@ pub(super) fn follow(change: PathChange, cx: &mut App) {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Hold {
-    Cut,
-    Copy,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum How {
     Drag,
     Cut,
     Copy,
-}
-
-impl From<Hold> for How {
-    fn from(hold: Hold) -> How {
-        match hold {
-            Hold::Cut => How::Cut,
-            Hold::Copy => How::Copy,
-        }
-    }
 }
 
 impl How {
@@ -95,26 +98,26 @@ enum Choice {
 }
 
 impl NotebookTree {
-    pub(super) fn hold(&mut self, id: &str, hold: Hold, cx: &mut Context<Self>) {
-        if let Some(row) = self.row(id) {
-            let notebook = self.notebook().clone();
-            cx.set_global(Held(Some(Clip {
-                row,
-                notebook,
-                hold,
-            })));
+    pub(super) fn clip(&self, id: &str, how: How) -> Option<Clip> {
+        let notebook = self.notebook().clone();
+        self.row(id).map(|row| Clip { row, notebook, how })
+    }
+
+    pub(super) fn hold(&mut self, id: &str, how: How, cx: &mut Context<Self>) {
+        if let Some(clip) = self.clip(id, how) {
+            cx.set_global(Held(Some(clip)));
         }
     }
 
     pub(super) fn mark_cut(&mut self, cx: &mut Context<Self>) {
-        let cut = held(cx).filter(|c| c.hold == Hold::Cut && c.came_from(self, cx));
+        let cut = held(cx).filter(|c| c.how == How::Cut && c.came_from(self, cx));
         let cut = cut.map(|c| self.id(&c.row));
         self.list.update(cx, |l, cx| l.set_cut(cut, cx));
     }
 
     pub(super) fn can_paste(&self, dir: &Path, cx: &App) -> bool {
         held(cx).is_some_and(|clip| {
-            let answer = self.answer(clip.row.path(), dir, clip.hold.into(), &clip.notebook, cx);
+            let answer = self.answer(clip.row.path(), dir, clip.how, &clip.notebook, cx);
             answer != Move::Impossible
         })
     }
@@ -126,13 +129,7 @@ impl NotebookTree {
         if !clip.came_from(self, cx) && !clip.notebook.read(cx).snapshot().is_ready() {
             return self.paste_when_read(dir, clip.notebook, window, cx);
         }
-        let put = Put {
-            row: clip.row,
-            notebook: clip.notebook,
-            dir,
-            how: clip.hold.into(),
-        };
-        self.put(put, window, cx);
+        self.put(clip.to(dir), window, cx);
     }
 
     pub(super) fn put(&mut self, put: Put, window: &mut Window, cx: &mut Context<Self>) {

@@ -1,6 +1,6 @@
 use super::files;
 use super::notebook_tree::{NotebookEvent, NotebookTree};
-use super::paste::Hold;
+use super::paste::How;
 use super::spine_tabs;
 use gpui::{
     App, AppContext, ClipboardItem, Context, Entity, Pixels, Point, SharedString, Subscription,
@@ -175,8 +175,8 @@ impl NotebookTree {
             (_, Action::Trash) => self.trash(&id, cx),
             (Row::Note(p) | Row::Folder(p), Action::Reveal) => cx.reveal_path(&p),
             (Row::Note(p), Action::CopyLink) => self.copy_link(&p, cx),
-            (_, Action::Cut) => self.hold(&id, Hold::Cut, cx),
-            (_, Action::Copy) => self.hold(&id, Hold::Copy, cx),
+            (_, Action::Cut) => self.hold(&id, How::Cut, cx),
+            (_, Action::Copy) => self.hold(&id, How::Copy, cx),
             (Row::Folder(p), Action::Paste) => self.paste(p, window, cx),
             (_, Action::Paste) => self.paste(self.dir_at(Some(&id)), window, cx),
             _ => {}

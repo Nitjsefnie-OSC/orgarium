@@ -303,9 +303,10 @@ impl NotebookTree {
                     cx.emit(NotebookEvent::Unnamed);
                 }
             }
-            ListEvent::Moved { id, into } => self.move_row(id, into.as_deref(), window, cx),
-            ListEvent::Cut(id) => self.hold(id, super::paste::Hold::Cut, cx),
-            ListEvent::Copy(id) => self.hold(id, super::paste::Hold::Copy, cx),
+            ListEvent::Drag(id) => self.start_drag(id, cx),
+            ListEvent::Moved { into } => self.drop_in(self.dir_at(into.as_deref()), window, cx),
+            ListEvent::Cut(id) => self.hold(id, super::paste::How::Cut, cx),
+            ListEvent::Copy(id) => self.hold(id, super::paste::How::Copy, cx),
             ListEvent::Paste(into) => self.paste(self.dir_at(into.as_deref()), window, cx),
             ListEvent::Uncut => super::paste::let_go(cx),
         }
@@ -324,7 +325,7 @@ impl NotebookTree {
         let moves = self.moves(cx);
         self.list.update(cx, |l, cx| {
             l.set_columns(columns(view), cx);
-            l.set_moves(moves, cx);
+            l.set_moves(Some(moves), cx);
         });
     }
 

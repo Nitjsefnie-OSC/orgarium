@@ -1,44 +1,43 @@
 use super::notebook_tree::NotebookTree;
-use super::paste::{How, Put};
-use gpui::{App, Context, Entity, Window};
+use super::paste::{Clip, How};
+use gpui::{App, Context, Entity, EntityId, Global, Window};
 use notebook::Index;
 use runtime::{Move, Moving, Notebook};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use ui_kit::Moves;
 
+/// What a drag holds, and the list it came from, until it lands or the next starts.
+#[derive(Default)]
+struct Dragging(Option<(EntityId, Clip)>);
+
+impl Global for Dragging {}
+
+/// Read on a drop too, which comes once the drag itself is over.
+fn dragged(cx: &App) -> Option<(EntityId, Clip)> {
+    cx.try_global::<Dragging>().and_then(|d| d.0.clone())
+}
+
 impl NotebookTree {
-    pub(super) fn offered(&self, id: &str, into: Option<&str>, cx: &App) -> bool {
-        let Some(row) = self.row(id) else {
-            return false;
-        };
-        matches!(
-            self.answer(
-                row.path(),
-                &self.dir_at(into),
-                How::Drag,
-                self.notebook(),
-                cx
-            ),
-            Move::Ok(_) | Move::Clash { .. }
-        )
+    pub(super) fn start_drag(&mut self, id: &str, cx: &mut Context<Self>) {
+        let from = self.list.entity_id();
+        cx.set_global(Dragging(self.clip(id, How::Drag).map(|clip| (from, clip))));
     }
 
-    pub(super) fn move_row(
-        &mut self,
-        id: &str,
-        into: Option<&str>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(row) = self.row(id) {
-            let put = Put {
-                row,
-                notebook: self.notebook().clone(),
-                dir: self.dir_at(into),
-                how: How::Drag,
-            };
-            self.put(put, window, cx);
+    /// Whether what is dragged would move into the folder, or ask first there. A list,
+    /// which shows no folders, takes only what comes from another tab.
+    pub(super) fn takes_drop(&self, dir: &Path, cx: &App) -> bool {
+        dragged(cx).is_some_and(|(from, clip)| {
+            let own_list = !self.view.tree && from == self.list.entity_id();
+            let answer = self.answer(clip.path(), dir, How::Drag, clip.notebook(), cx);
+            !own_list && !matches!(answer, Move::NoOp | Move::Impossible)
+        })
+    }
+
+    pub(super) fn drop_in(&mut self, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((_, clip)) = dragged(cx) {
+            cx.set_global(Dragging(None));
+            self.put(clip.to(dir), window, cx);
         }
     }
 
@@ -64,13 +63,11 @@ impl NotebookTree {
         self.notebook().read(cx).snapshot()
     }
 
-    pub(super) fn moves(&self, cx: &mut Context<Self>) -> Option<Moves> {
+    pub(super) fn moves(&self, cx: &mut Context<Self>) -> Moves {
         let this = cx.weak_entity();
-        self.view.tree.then(|| -> Moves {
-            Box::new(move |id, into, cx| {
-                this.upgrade()
-                    .is_some_and(|t| t.read(cx).offered(id, into, cx))
-            })
+        Box::new(move |into, cx| {
+            let tree = this.upgrade();
+            tree.is_some_and(|t| t.read(cx).takes_drop(&t.read(cx).dir_at(into), cx))
         })
     }
 }
