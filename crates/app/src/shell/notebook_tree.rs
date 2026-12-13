@@ -52,6 +52,8 @@ pub struct NotebookTree {
     pub(super) tab: Tab,
     pub(super) filter: Entity<InputState>,
     pub(super) view: View,
+    /// A notebook's folders show as a tree or a list; a view's notes only as a list.
+    trees: bool,
     current: Option<PathBuf>,
     _blur: Option<Subscription>,
     pub(super) list: Entity<ListState>,
@@ -99,13 +101,14 @@ impl NotebookTree {
         let filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filter by title or #tag"));
         filter.update(cx, |f, cx| f.set_value(listing.filter.clone(), window, cx));
+        let tree = kept.tree && reach.tree;
         let view = match side {
             true => View {
-                tree: kept.tree,
+                tree,
                 side,
                 width: super::drawer::WIDTH,
             },
-            false => View::page(kept.tree),
+            false => View::page(tree),
         };
         let list = cx.new(|cx| ListState::new(columns(view), cx));
         let events = [
@@ -134,6 +137,7 @@ impl NotebookTree {
             tab: listing.tab,
             filter,
             view,
+            trees: reach.tree,
             current: None,
             _blur: None,
             list,
@@ -195,6 +199,10 @@ impl NotebookTree {
 
     pub(super) fn tree(&self) -> bool {
         self.view.tree
+    }
+
+    pub(super) fn trees(&self) -> bool {
+        self.trees
     }
 
     pub(super) fn on_path_moved(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
@@ -304,7 +312,7 @@ impl NotebookTree {
     }
 
     pub(super) fn set_tree(&mut self, tree: bool, cx: &mut Context<Self>) {
-        if self.view.tree != tree {
+        if self.view.tree != tree && (self.trees || !tree) {
             super::ui_state::keep(&self.tab, self.view.side, |s| s.tree = tree, cx);
             self.set_view(View { tree, ..self.view }, cx);
             self.show(cx);

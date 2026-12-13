@@ -6,7 +6,7 @@ use super::shown;
 use super::spine_tabs;
 use gpui::{
     AnyElement, App, AppContext, Context, Div, Entity, EventEmitter, IntoElement, ParentElement,
-    Render, Styled, Subscription, Window, div, px,
+    Render, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
 };
 use note_page::style;
 use runtime::spine::{Key, Reach};
@@ -132,13 +132,16 @@ impl Render for NotebookPage {
             .tabs()
             .item(self.view_button(false, cx))
             .item(self.view_button(true, cx));
-        let filter = self.tree.read(cx).filter.clone();
+        let (filter, trees) = {
+            let t = self.tree.read(cx);
+            (t.filter.clone(), t.trees())
+        };
         let bar = bar(name)
             .child(div().flex_1())
             .child(div().w(px(240.)).child(field(&filter, &p, window, cx)))
-            .child(div().flex_none().w(px(80.)).child(view))
+            .when(trees, |b| b.child(div().flex_none().w(px(80.)).child(view)))
             .child(self.new_button(false))
-            .child(self.new_button(true));
+            .when(trees, |b| b.child(self.new_button(true)));
         page()
             .child(bar)
             .child(div().flex_1().min_h_0().child(self.tree.clone()))

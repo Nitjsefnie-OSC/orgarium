@@ -1,7 +1,7 @@
 use super::registry::{config_file, set_config};
 use gpui::{App, Task};
-use runtime::{Config, ConfigFile, Folder, Query, Sources, Tab};
-use std::path::PathBuf;
+use runtime::{Config, ConfigFile, Query, Sources, Tab};
+use std::path::{Path, PathBuf};
 
 pub fn read_config() -> Option<Config> {
     read_config_in(ConfigFile::user())
@@ -19,10 +19,14 @@ pub(super) fn read_config_in(file: Option<ConfigFile>) -> Option<Config> {
     for problem in &config.problems {
         crate::report(format!("config.toml: {problem}"));
     }
+    let roots: Vec<PathBuf> = config.notebooks().map(Path::to_path_buf).collect();
     let listed = config.listed_notebooks.into_iter();
+    let real = |folder: PathBuf| under_real_root(folder, &roots);
     Some(Config {
-        tabs: config.tabs.into_iter().filter_map(checked).collect(),
-        inbox: config.inbox.map(canonical),
+        tabs: (config.tabs.into_iter())
+            .filter_map(|tab| checked(tab, &real))
+            .collect(),
+        inbox: config.inbox.map(real),
         listed_notebooks: listed
             .map(|p| runtime::canonicalize(&p).unwrap_or(p))
             .collect(),
@@ -31,7 +35,7 @@ pub(super) fn read_config_in(file: Option<ConfigFile>) -> Option<Config> {
     })
 }
 
-fn checked(tab: Tab) -> Option<Tab> {
+fn checked(tab: Tab, real: &impl Fn(PathBuf) -> PathBuf) -> Option<Tab> {
     if let Some(theme) = &tab.look().theme
         && note_page::theme::named(theme).is_none()
     {
@@ -41,7 +45,7 @@ fn checked(tab: Tab) -> Option<Tab> {
             note_page::theme::names().join(", ")
         ));
     }
-    resolved(tab)
+    resolved(tab, real)
 }
 
 fn label(tab: &Tab) -> String {
@@ -52,31 +56,34 @@ fn label(tab: &Tab) -> String {
     }
 }
 
-fn resolved(tab: Tab) -> Option<Tab> {
+fn resolved(tab: Tab, real: &impl Fn(PathBuf) -> PathBuf) -> Option<Tab> {
     Some(match tab {
-        Tab::Notebook { root, inbox, look } => Tab::Notebook {
+        Tab::Notebook { root, look } => Tab::Notebook {
             root: runtime::canonicalize(&root).ok()?,
-            inbox: inbox.map(canonical),
             look,
         },
         Tab::View { query, inbox, look } => Tab::View {
             query: Query {
                 sources: match query.sources {
-                    Sources::Folders(f) => Sources::Folders(f.into_iter().map(canonical).collect()),
+                    Sources::Folders(f) => Sources::Folders(f.into_iter().map(real).collect()),
                     Sources::All => Sources::All,
                 },
                 ..query
             },
-            inbox: inbox.map(canonical),
+            inbox: inbox.map(real),
             look,
         },
     })
 }
 
-fn canonical(f: Folder) -> Folder {
-    Folder {
-        notebook: runtime::canonicalize(&f.notebook).unwrap_or(f.notebook),
-        ..f
+/// The folder under its notebook's real root; the folder itself may not be there yet.
+fn under_real_root(folder: PathBuf, roots: &[PathBuf]) -> PathBuf {
+    let under = roots
+        .iter()
+        .find_map(|r| Some((r, folder.strip_prefix(r).ok()?)));
+    match under {
+        Some((root, rest)) => runtime::canonicalize(root).map_or(folder.clone(), |r| r.join(rest)),
+        None => folder,
     }
 }
 

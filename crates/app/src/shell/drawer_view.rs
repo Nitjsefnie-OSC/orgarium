@@ -5,7 +5,7 @@ use super::notebook_tree::NotebookTree;
 use super::spine::{FONT, TOP, WIDTH};
 use gpui::{
     AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Styled, Window,
-    canvas, div, px,
+    canvas, div, prelude::FluentBuilder, px,
 };
 use note_page::style;
 use runtime::spine::Key;
@@ -85,9 +85,9 @@ impl Frame {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let p = style::palette();
-        let (filter, is_tree) = {
+        let (filter, is_tree, trees) = {
             let t = tree.read(cx);
-            (t.filter.clone(), t.tree())
+            (t.filter.clone(), t.tree(), t.trees())
         };
         let view = |id: &'static str, icon, name: &'static str, to: bool| {
             let tree = tree.clone();
@@ -135,14 +135,18 @@ impl Frame {
                     .min_w_0()
                     .child(ui_kit::field(&filter, &p, window, cx)),
             )
-            .child(div().flex_none().w(px(64.)).child(views))
+            .when(trees, |d| {
+                d.child(div().flex_none().w(px(64.)).child(views))
+            })
             .child(new("drawer-new-note", Icon::Plus, "New note", false))
-            .child(new(
-                "drawer-new-folder",
-                Icon::FolderPlus,
-                "New folder",
-                true,
-            ))
+            .when(trees, |d| {
+                d.child(new(
+                    "drawer-new-folder",
+                    Icon::FolderPlus,
+                    "New folder",
+                    true,
+                ))
+            })
     }
 
     fn home_tools(&self, cx: &mut Context<Self>) -> impl IntoElement {

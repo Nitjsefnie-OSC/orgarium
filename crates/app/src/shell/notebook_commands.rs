@@ -371,7 +371,7 @@ impl NotebookTree {
     }
 
     pub(super) fn new_folder(&mut self, dir: PathBuf, cx: &mut Context<Self>) {
-        if self.waiting(cx) {
+        if self.waiting(cx) || !self.trees() {
             return;
         }
         let task = files::create_folder(self.root.clone(), dir, cx);
