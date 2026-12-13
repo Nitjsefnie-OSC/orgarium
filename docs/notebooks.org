@@ -11,7 +11,7 @@ Reading spans notebooks; writing stays inside one.
 
 * A notebook is a folder with a tab
 
-A notebook is tracked by having a tab on the spine. Its tab shows the whole notebook, and its inbox is the notebook's folder unless it names a folder inside it. Adding the tab starts tracking the folder; removing it stops. There is no other list of notebooks, so nothing the spine does not show decides links or fills the agenda.
+A notebook is tracked by having a tab on the spine. Its tab shows the whole notebook, and its new notes go where they are put in its tree, else into its folder. Adding the tab starts tracking the folder; removing it stops. There is no other list of notebooks, so nothing the spine does not show decides links or fills the agenda.
 
 A note belongs to:
 
@@ -33,27 +33,27 @@ The app writes nothing into a notebook: no marker, no settings folder, no cache.
 
 Every tab shows a set of notes in a drawer, and the same set at full width as its page. What sets a tab apart is what it shows and where its new notes go:
 
-| Tab          | Shows                                    | Inbox                         | Where it comes from       |
-|--------------+------------------------------------------+-------------------------------+---------------------------|
-| Home         | the recent notes, later the dashboard    | the Inbox                     | built in, first           |
-| Inbox        | the notes in the inbox folder            | the inbox folder              | built in, second          |
-| Notebook     | every note in the notebook               | its folder, unless one is set | the user, or a git repo   |
-| Folder view  | the notes under one folder of a notebook | that folder, unless one is set | the user                 |
-| Filter view  | the notes a filter keeps, under some folders or in every notebook | the Inbox, unless one is set | the user |
+| Tab      | Shows                                                      | New notes go                                    | Where it comes from     |
+|----------+------------------------------------------------------------+-------------------------------------------------+-------------------------|
+| Home     | the recent notes, later the dashboard                      | the Inbox                                       | built in, first         |
+| Inbox    | the notes in the inbox folder, as a list                   | the inbox folder                                | built in, second        |
+| Notebook | every note in the notebook, as a tree or a list            | where they are put in the tree, else its folder | the user, or a git repo |
+| View     | the notes its folders and filter keep, as a list           | its inbox, else the Inbox                       | the user                |
+
+Only a notebook has a tree, as only a notebook owns its folders. The Inbox is a view the app makes: of the inbox folder, writing into it.
 
 In types:
 
 #+begin_src rust
 enum Tab {
-    Notebook { root: Path, inbox: Option<Folder>, look: Look }, // None: the root
-    View { query: Query, inbox: Option<Folder>, look: Look }, // None: the Inbox
+    Notebook { root: Path, look: Look },
+    View { query: Query, inbox: Option<Path>, look: Look }, // None: the Inbox
 }
 struct Query { sources: Sources, filter: Option<Filter> }
-enum Sources { Folders(Vec<Folder>), All }
-struct Folder { notebook: Path, dir: RelPath } // the notebook holding the folder; "" is its root
+enum Sources { Folders(Vec<Path>), All }
 #+end_src
 
-A tab's own inbox is always a folder inside a tracked notebook; as notebooks never nest, its path alone says which. A view reads from the folders it names, each inside a notebook with a tab of its own, or from every tracked notebook. It has an inbox of its own, or writes into the Inbox. A filter is the drawer's filter, saved: words match titles and, after a =#=, tags. It is where queries over the index (see [[file:./vision.org][the vision]]) start, and a query later replaces it without changing what a tab is.
+A view's folders and its inbox are always inside tracked notebooks; as notebooks never nest, a folder's path alone says which. A view reads from the folders it names, each inside a notebook with a tab of its own, or from every tracked notebook. It has an inbox of its own, or writes into the Inbox. A filter is the drawer's filter, saved: words match titles and, after a =#=, tags. It is where queries over the index (see [[file:./vision.org][the vision]]) start, and a query later replaces it without changing what a tab is.
 
 A tab is saved in ~config.toml~ or lives for the session. A git notebook's tab is the only session tab: it shows while a note from it is open, and its menu pins it, which saves it.
 
@@ -69,9 +69,9 @@ The window draws in the theme of the lit tab. So following a link out of a view 
 
 * New notes go to the tab's inbox
 
-New note in a drawer makes the note in the tab's inbox, inside the folder selected in its tree if it shows one. Every tab has New note; New folder shows only where the drawer shows a tree.
+New note in a drawer makes the note inside the folder selected in its tree if it shows one, else where the tab's new notes go (see [[*Tabs are views][Tabs are views]]). Every tab has New note; New folder shows only where the drawer shows a tree.
 
-Ctrl+N makes a note in the lit tab's inbox, which for Home, or a view with none of its own, is the Inbox. It names the note in place, as New note does: in the tab's page when the window shows it, else in the drawer, opened on the tab whose inbox it is, floating with the keys where it cannot dock. On Home's page the Inbox's page shows, as no drawer opens over a page. Enter makes the file and opens it below its title; Escape leaves no file. The inbox's folder is made with its first note.
+Ctrl+N makes a note where the lit tab's new notes go: a notebook's folder, a view's inbox, or the Inbox for Home and a view with none of its own. It names the note in place, as New note does: in the tab's page when the window shows it, else in the drawer, opened on the tab whose inbox it is, floating with the keys where it cannot dock. On Home's page the Inbox's page shows, as no drawer opens over a page. Enter makes the file and opens it below its title; Escape leaves no file. The inbox's folder is made with its first note.
 
 The Inbox is every tab's inbox unless it has its own, as ~org-default-notes-file~ is in Org: a folder of notes, =inbox/= inside the first notebook added unless its menu sets another. It is built in and cannot be removed, since Ctrl+N always needs somewhere to go, so its menu has no Remove. It has no count of what is in it; it is there to be emptied. Until a notebook exists, the Inbox page offers to make one.
 
@@ -79,7 +79,7 @@ The Inbox is every tab's inbox unless it has its own, as ~org-default-notes-file
 
 - A tab dragged along the spine moves there, between Home and Inbox above and "+" below. A view need not sit by its notebook.
 - A note dragged from a drawer onto a tab moves into that tab's own inbox, as a drop on a folder in the tree does, rewriting the links it affects. Only tabs with an inbox of their own take it, the Inbox's tab among them, and only they light up during the drag. Home, and a view whose inbox is the Inbox, take no drops, so nothing lands in the Inbox unasked. Into another notebook, links cannot follow, since links do not cross notebooks: when notes of the old notebook link to it, or it links to them, the app asks first, saying how many links break, and moves it on Move anyway. With no such links it just moves.
-- A folder dragged from a drawer onto the spine adds a folder view of it where it is dropped.
+- A folder dragged from a drawer onto the spine adds a view of it where it is dropped.
 - A session tab dragged into the spine is pinned.
 
 Nothing is removed by dragging it off the spine; the tab's menu removes it.
@@ -89,10 +89,10 @@ Nothing is removed by dragging it off the spine; the tab's menu removes it.
 The spine's last tab, a "+", opens a card in the window, not the OS's picker:
 
 - New notebook: a name and a theme. It makes the folder in the default folder for notebooks (=~/Notes= unless ~notebooks~ in the config says otherwise), tracks it, and shows its page. The folder's path shows and can be edited.
-- New view: a folder of a notebook, or a filter over some folders or every notebook, with an inbox of its own if wanted; the folder or the filter names the view unless a name is typed.
+- New view: some folders, with a filter or not, or a filter over every notebook, with an inbox of its own if wanted; the folder or the filter names the view unless a name is typed.
 - Open existing folder…: the one place the OS's picker is used. It tracks a folder already on disk.
 
-A folder that would nest is not refused. Inside a tracked notebook, the card offers to add it as a folder view of that notebook. Holding tracked notebooks, it offers to turn them into folder views of the new one, keeping their tabs where they are with their names and themes, and says that their links, tags, and backlinks then span the new notebook. A config that nests or names a notebook twice, written by hand, is reported when it loads, and the inner or later tab is left out until the card can make the same offer; the app never fixes it silently.
+A folder that would nest is not refused. Inside a tracked notebook, the card offers to add it as a view of that notebook. Holding tracked notebooks, it offers to turn them into views of the new one, keeping their tabs where they are with their names and themes, and says that their links, tags, and backlinks then span the new notebook. A config that nests or names a notebook twice, written by hand, is reported when it loads, and the inner or later tab is left out until the card can make the same offer; the app never fixes it silently.
 
 A right click on a tab shows Open page, Show in file manager, and Remove. Removing a notebook's tab stops tracking it, which also changes the views that read from it: one reading only from folders in it goes, one reading from others too reads from those alone, and one whose own inbox was in it writes into the Inbox. The app asks first, naming each, and says the notebook's deadlines leave the agenda. When the Inbox was in it, the Inbox moves to =inbox/= in the first notebook left. Removing never touches the folder on disk.
 
@@ -113,11 +113,11 @@ name = "Notes"                  # optional: else the folder's name
 theme = "orange"                # optional: a built-in theme; else a hue from the folder's name
 
 [[tab]]
-in = "~/notes/work"             # a folder view: shows work/ as a tree, and is its inbox
+folders = ["~/notes/work"]      # a view: lists the notes under work/; new ones go to the Inbox
                                 # no theme: draws in the notebook's orange
 
 [[tab]]
-in = "~/notes"
+folders = ["~/notes"]
 filter = "#travel"              # shows the notes tagged travel, as a list
 inbox = "~/notes/travel"        # optional: else its new notes go to the Inbox
 name = "Travel"
@@ -127,16 +127,15 @@ notebook = "~/src/orgarium/docs"
 
 [[tab]]
 notebook = "~/school"
-inbox = "~/school/new"          # optional: else new notes go to ~/school itself
 
 [[tab]]
-in = ["~/notes", "~/school"]    # a view over two notebooks; without in, it reads every one
+folders = ["~/notes", "~/school"] # a view over two notebooks; without folders, it reads every one
 filter = "#exam"
 inbox = "~/school/exams"
 theme = "red"                   # else a hue from its name, as it has no one notebook
 #+end_src
 
-Every path is written in full. A view's ~in~ names a folder or a list of them, each inside a notebook with its own tab, a notebook's folder included; a list of one is the same as the folder alone. Without ~in~ a view reads every notebook, so it needs a ~filter~. A view of one folder with no filter is a folder view, and that folder is its inbox unless ~inbox~ names another; any other view writes into the Inbox unless ~inbox~ names a folder. A view's ~inbox~ is any folder inside a tracked notebook, and a notebook's is a folder inside that notebook; the top-level ~inbox~ is the Inbox itself, and one outside every tracked notebook is reported, and the Inbox stays at =inbox/= in the first. An entry that breaks these rules, or has a key a tab does not take, is reported and left out, and stays in the file as written. The tabs show in the order they are written.
+Every path is written in full. A view's ~folders~ is a list of folders, each inside a notebook with its own tab, a notebook's folder included. Without ~folders~ a view reads every notebook, so it needs a ~filter~. A view writes into the Inbox unless ~inbox~ names a folder, any folder inside a tracked notebook. A notebook takes no ~inbox~: its new notes go into its tree. The top-level ~inbox~ is the Inbox itself, and one outside every tracked notebook is reported, and the Inbox stays at =inbox/= in the first. An entry that breaks these rules, or has a key a tab does not take, is reported and left out, and stays in the file as written. The tabs show in the order they are written.
 
 The app edits ~config.toml~ with ~toml_edit~, which keeps the user's comments and layout. A config that does not parse is reported, and the app starts without it.
 
@@ -144,7 +143,7 @@ Settings that should travel with the notes are Org's own: ~#+TODO~, ~#+FILETAGS~
 
 * A tab is named by the user or by what it shows
 
-A tab shows its ~name~ from ~config.toml~. Without one, a notebook's tab and a folder view show their folder's name, such as =work= for =~/work=, and a filter view shows its filter. Its menu shows its folder in the file manager, when it has one.
+A tab shows its ~name~ from ~config.toml~. Without one, a notebook's tab shows its folder's name, such as =work= for =~/work=, and a view shows its filter. Its menu shows its folder in the file manager, when it has one.
 
 A folder deep in a repository, such as =~/src/orgarium/docs=, shows as =docs=, and two folders with the same name look alike. A ~name~ in the config tells them apart. The app makes up no longer names, so one rule covers every tab.
 
@@ -153,7 +152,7 @@ A folder deep in a repository, such as =~/src/orgarium/docs=, shows as =docs=, a
 The page lists a tab's notes, newest first, with a filter that matches titles and, after a =#=, tags. A filter view's own filter holds underneath, and the box narrows it further.
 
 - The columns are Title, Folder, Tags, and Modified in the list; the tree shows filenames (=plan.org=) under their folders (with Name, Tags, and Modified) and drops the Folder column, which the rows already say. Folder is the note's folder inside the notebook, and empty at its top. Tags are the note's ~#+FILETAGS~, as Org reads them.
-- A notebook's tab and a folder view switch between the list (by title) and the tree (by filename and folder), with a switch of two icons, not a word, so it does not read as a filter. A folder view's tree starts at its folder. A filter view shows the list alone.
+- A notebook's tab switches between the list (by title) and the tree (by filename and folder), with a switch of two icons, not a word, so it does not read as a filter. A view, the Inbox among them, shows the list alone, with no New folder.
 - A column's title sorts by it; pressed again, it reverses. A page starts newest first and a drawer by name, and each tab keeps the order picked for its page and for its drawer apart, like the list or the tree, so both hold into the next launch. Back and Forward change neither.
 - There is no column for when a note was last opened. The recent notes keep at most 100, so most rows would have none. Home lists the recent notes instead.
 - The tree shows every folder the tab covers, with notes or without, while the filter is empty. A filter shows only the folders that hold a note it keeps.
@@ -186,7 +185,7 @@ The bar has New note, and New folder where it shows a tree. They create inside t
 
 The window is made of columns, each its full height with a header of its own: the spine, the drawer when it shows, and the page.
 
-Every tab stands for a book with a drawer and a page. Home's drawer lists the recent notes, which open in the window, and its page is the dashboard; later it gathers more, such as the calendar. A notebook's or a folder view's drawer is its tree, and a filter view's its list; their pages show the same at full width.
+Every tab stands for a book with a drawer and a page. Home's drawer lists the recent notes, which open in the window, and its page is the dashboard; later it gathers more, such as the calendar. A notebook's drawer is its tree or its list, and a view's its list; their pages show the same at full width.
 
 - The spine's header holds the mark, the logo at icon weight: muted at rest, in the accent and ink on hover. It opens the About card: the banner, the version, the build date and commit, the repo's description, the license, and a Licenses button that shows each bundled license and notice in a scrolling view. The × in its corner, Escape, or a press outside the card closes it. The rest of the header drags the window, and resting the pointer there does not open the drawer.
 - The spine shows on every screen of a window that has one (see [[*Windows][Windows]]). Down it run the binder's tabs, stacked as the tabs of pages one over the other: Home first, a neutral tab with the house as the binder's cover, then Inbox with its tray, then the user's tabs in their order, each in its pastel with its name turned up it in the colour's deeper shade, then a "+". GPUI lays text out only across, so ~ui_kit::sideways~ draws the name from the bundled Noto Sans outlines as an SVG path, cut short at 110 px.
