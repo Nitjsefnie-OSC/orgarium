@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Config {
     pub new_notebooks: Option<PathBuf>,
-    pub inbox: Option<Folder>,
+    pub inbox: Option<PathBuf>,
     pub tabs: Vec<Tab>,
     pub listed_notebooks: Vec<PathBuf>,
     pub problems: Vec<Problem>,
@@ -13,14 +13,12 @@ pub struct Config {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tab {
-    Notebook {
-        root: PathBuf,
-        inbox: Option<Folder>,
-        look: Look,
-    },
+    /// A tracked folder: new notes go where they are put in its tree, else its root.
+    Notebook { root: PathBuf, look: Look },
+    /// The notes a query keeps, as a list; new notes go to its inbox, else the Inbox.
     View {
         query: Query,
-        inbox: Option<Folder>,
+        inbox: Option<PathBuf>,
         look: Look,
     },
 }
@@ -37,16 +35,11 @@ pub struct Query {
     pub filter: Option<String>,
 }
 
+/// Folders are inside tracked notebooks, which never nest, so each names its notebook.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sources {
-    Folders(Vec<Folder>),
+    Folders(Vec<PathBuf>),
     All,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Folder {
-    pub notebook: PathBuf,
-    pub dir: PathBuf,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,12 +67,6 @@ pub struct Removal {
     pub inbox_moves: bool,
 }
 
-impl Folder {
-    pub fn path(&self) -> PathBuf {
-        self.notebook.join(&self.dir)
-    }
-}
-
 impl Tab {
     pub fn root(&self) -> Option<&Path> {
         match self {
@@ -94,15 +81,10 @@ impl Tab {
         }
     }
 
-    pub fn own_inbox(&self) -> Option<Folder> {
+    pub fn own_inbox(&self) -> Option<&Path> {
         match self {
-            Tab::Notebook { root, inbox, .. } => inbox.clone().or_else(|| {
-                Some(Folder {
-                    notebook: root.clone(),
-                    dir: PathBuf::new(),
-                })
-            }),
-            Tab::View { inbox, .. } => inbox.clone(),
+            Tab::Notebook { root, .. } => Some(root),
+            Tab::View { inbox, .. } => inbox.as_deref(),
         }
     }
 }
@@ -112,14 +94,10 @@ impl Config {
         self.tabs.iter().filter_map(Tab::root)
     }
 
-    pub fn inbox_folder(&self) -> Option<Folder> {
-        let tracked = |f: &Folder| self.notebooks().any(|r| r == f.notebook);
-        self.inbox.clone().filter(tracked).or_else(|| {
-            Some(Folder {
-                notebook: self.notebooks().next()?.to_path_buf(),
-                dir: PathBuf::from("inbox"),
-            })
-        })
+    pub fn inbox_folder(&self) -> Option<PathBuf> {
+        let tracked = |f: &PathBuf| self.notebooks().any(|root| f.starts_with(root));
+        let first = || Some(self.notebooks().next()?.join("inbox"));
+        self.inbox.clone().filter(tracked).or_else(first)
     }
 }
 

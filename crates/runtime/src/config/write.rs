@@ -1,4 +1,4 @@
-use super::model::{Config, Folder, Look, Problem, Query, Removal, Sources, Tab, inside};
+use super::model::{Config, Look, Problem, Query, Removal, Sources, Tab, inside};
 use super::nest::{nested, resolve_folder};
 use super::{ConfigFile, normalize};
 use std::io::{self, ErrorKind};
@@ -46,7 +46,7 @@ impl ConfigFile {
         self.write(&doc).map(|()| true)
     }
 
-    pub fn add_view(&self, query: &Query, inbox: Option<&Folder>, look: &Look) -> io::Result<()> {
+    pub fn add_view(&self, query: &Query, inbox: Option<&Path>, look: &Look) -> io::Result<()> {
         let mut doc = self.read()?;
         self.parse(&doc)?;
         let entry = self.view_entry(query, inbox, look)?;
@@ -172,28 +172,23 @@ impl ConfigFile {
         self.write(&doc).map(|()| true)
     }
 
-    fn view_entry(&self, query: &Query, inbox: Option<&Folder>, look: &Look) -> io::Result<Table> {
+    fn view_entry(&self, query: &Query, inbox: Option<&Path>, look: &Look) -> io::Result<Table> {
         let mut t = Table::new();
-        let mut default = None;
         match &query.sources {
             Sources::All => {}
             Sources::Folders(folders) if folders.is_empty() => {
                 return Err(refused("a view reads from one folder or more"));
             }
-            Sources::Folders(folders) if folders.len() == 1 => {
-                t.insert("in", value(self.shown(&folders[0].path())?));
-                default = query.filter.is_none().then_some(&folders[0]);
-            }
             Sources::Folders(folders) => {
-                let shown = folders.iter().map(|f| self.shown(&f.path()));
-                t.insert("in", value(shown.collect::<io::Result<Array>>()?));
+                let shown = folders.iter().map(|f| self.shown(f));
+                t.insert("folders", value(shown.collect::<io::Result<Array>>()?));
             }
         }
         if let Some(filter) = &query.filter {
             t.insert("filter", value(filter));
         }
-        if let Some(inbox) = inbox.filter(|p| Some(*p) != default) {
-            t.insert("inbox", value(self.shown(&inbox.path())?));
+        if let Some(inbox) = inbox {
+            t.insert("inbox", value(self.shown(inbox)?));
         }
         for (key, text) in [("name", &look.name), ("theme", &look.theme)] {
             if let Some(text) = text {
@@ -211,12 +206,12 @@ fn narrow(table: &mut Table, view: &Tab, root: &Path) -> Option<bool> {
     let mut changed = false;
     if let Sources::Folders(sources) = &query.sources {
         let gone: Vec<_> = (0..sources.len())
-            .filter(|i| sources[*i].notebook == root)
+            .filter(|i| sources[*i].starts_with(root))
             .collect();
         if gone.len() == sources.len() {
             return None;
         }
-        if let Some(Item::Value(Value::Array(list))) = table.get_mut("in") {
+        if let Some(Item::Value(Value::Array(list))) = table.get_mut("folders") {
             for i in gone.iter().rev() {
                 list.remove(*i);
             }
@@ -224,7 +219,7 @@ fn narrow(table: &mut Table, view: &Tab, root: &Path) -> Option<bool> {
         }
         changed = !gone.is_empty();
     }
-    if table.contains_key("inbox") && inbox.as_ref().is_some_and(|p| p.notebook == root) {
+    if table.contains_key("inbox") && inbox.as_ref().is_some_and(|p| p.starts_with(root)) {
         table.remove("inbox");
         changed = true;
     }
@@ -246,7 +241,7 @@ fn order(list: &mut ArrayOfTables) {
 fn move_inbox(doc: &mut DocumentMut, config: &Config, root: &Path) -> bool {
     let first = config.notebooks().next();
     let moves = match &config.inbox {
-        Some(inbox) => inside(&inbox.path(), root),
+        Some(inbox) => inside(inbox, root),
         None => first == Some(root),
     };
     if moves && config.inbox.is_some() {
