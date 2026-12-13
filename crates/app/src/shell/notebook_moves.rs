@@ -1,30 +1,25 @@
-use super::notebook_commands::Row;
 use super::notebook_tree::NotebookTree;
 use super::paste::{How, Put};
 use gpui::{App, Context, Entity, Window};
 use notebook::Index;
 use runtime::{Move, Moving, Notebook};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use ui_kit::Moves;
 
 impl NotebookTree {
-    fn drop_into(&self, id: &str, into: Option<&str>) -> Option<(Row, PathBuf)> {
-        let row = self.row(id)?;
-        let dir = match into.map(|i| self.row(i)) {
-            None => self.folder.clone(),
-            Some(Some(Row::Folder(dir))) => dir,
-            Some(_) => return None,
-        };
-        Some((row, dir))
-    }
-
     pub(super) fn offered(&self, id: &str, into: Option<&str>, cx: &App) -> bool {
-        let Some((row, dir)) = self.drop_into(id, into) else {
+        let Some(row) = self.row(id) else {
             return false;
         };
         matches!(
-            self.answer(row.path(), &dir, How::Drag, self.notebook(), cx),
+            self.answer(
+                row.path(),
+                &self.dir_at(into),
+                How::Drag,
+                self.notebook(),
+                cx
+            ),
             Move::Ok(_) | Move::Clash { .. }
         )
     }
@@ -36,14 +31,12 @@ impl NotebookTree {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some((row, dir)) = self.drop_into(id, into) {
-            let how = How::Drag;
-            let notebook = self.notebook().clone();
+        if let Some(row) = self.row(id) {
             let put = Put {
                 row,
-                notebook,
-                dir,
-                how,
+                notebook: self.notebook().clone(),
+                dir: self.dir_at(into),
+                how: How::Drag,
             };
             self.put(put, window, cx);
         }

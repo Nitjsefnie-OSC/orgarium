@@ -112,17 +112,9 @@ impl NotebookTree {
         self.list.update(cx, |l, cx| l.set_cut(cut, cx));
     }
 
-    fn paste_dir(&self, into: Option<&str>) -> PathBuf {
-        match into.and_then(|id| self.row(id)) {
-            Some(Row::Folder(dir)) => dir,
-            Some(Row::Note(note)) => note.parent().map_or(self.inbox.clone(), Path::to_path_buf),
-            None => self.inbox.clone(),
-        }
-    }
-
     pub(super) fn can_paste(&self, into: Option<&str>, cx: &App) -> bool {
         held(cx).is_some_and(|clip| {
-            let dir = self.paste_dir(into);
+            let dir = self.dir_at(into);
             let answer = self.answer(clip.row.path(), &dir, clip.hold.into(), &clip.notebook, cx);
             answer != Move::Impossible
         })
@@ -140,7 +132,7 @@ impl NotebookTree {
         if !clip.came_from(self, cx) && !clip.notebook.read(cx).snapshot().is_ready() {
             return self.paste_when_read(into, clip.notebook, window, cx);
         }
-        let dir = self.paste_dir(into);
+        let dir = self.dir_at(into);
         let put = Put {
             row: clip.row,
             notebook: clip.notebook,

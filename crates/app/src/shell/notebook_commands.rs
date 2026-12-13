@@ -281,21 +281,18 @@ impl NotebookTree {
         self.after(task, |_, _| {}, cx);
     }
 
+    /// Where what is put at a row goes: the folder it is or is in, where the tree shows
+    /// folders, else where the tab's new notes go, which is a notebook's top.
+    pub(super) fn dir_at(&self, id: Option<&str>) -> PathBuf {
+        match id.and_then(|id| self.row(id)).filter(|_| self.view.tree) {
+            Some(Row::Folder(dir)) => dir,
+            Some(Row::Note(note)) => note.parent().unwrap_or(&self.inbox).to_path_buf(),
+            None => self.inbox.clone(),
+        }
+    }
+
     pub(super) fn target_dir(&self, cx: &App) -> PathBuf {
-        let Some(selected) = self.list.read(cx).selected(cx) else {
-            return self.inbox.clone();
-        };
-        if let Some(rel) = selected.strip_prefix(FOLDER_ID) {
-            return self.folder.join(rel);
-        }
-        if self.view.tree
-            && let Some(path) = runtime::decode_path(&selected)
-            && let Some(parent) = path.parent()
-            && parent.starts_with(&self.folder)
-        {
-            return parent.to_path_buf();
-        }
-        self.inbox.clone()
+        self.dir_at(self.list.read(cx).selected(cx).as_deref())
     }
 
     pub(super) fn current(&self, cx: &App) -> bool {
