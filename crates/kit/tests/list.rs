@@ -182,7 +182,9 @@ fn click_at(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>, button: g
 }
 
 #[gpui::test]
-fn a_right_click_selects_a_row_and_asks_for_its_menu_there(cx: &mut TestAppContext) {
+fn a_right_click_selects_a_row_and_asks_for_its_menu_and_below_the_rows_for_the_place_s(
+    cx: &mut TestAppContext,
+) {
     let (h, cx) = open(cx, vec![leaf("a"), leaf("b")]);
     let b = cx.update(|_, cx| Controls::get(cx, "row-b")).unwrap();
     click_at(cx, b.center(), gpui::MouseButton::Right);
@@ -190,9 +192,20 @@ fn a_right_click_selects_a_row_and_asks_for_its_menu_there(cx: &mut TestAppConte
     assert_eq!(
         events(&h, cx),
         [ListEvent::Menu {
-            id: "b".into(),
+            id: Some("b".into()),
             at: b.center()
         }]
+    );
+    let below = point(b.center().x, b.bottom() + px(40.));
+    click_at(cx, below, gpui::MouseButton::Right);
+    assert_eq!(selected(&h, cx), None, "below the rows, no row");
+    assert_eq!(
+        events(&h, cx),
+        [ListEvent::Menu {
+            id: None,
+            at: below
+        }],
+        "the menu of the place the list stands for"
     );
 }
 
@@ -204,7 +217,7 @@ fn a_row_s_buttons_and_keys_ask_for_its_menu_to_remove_rename_cut_copy_and_paste
     assert!(drawn(cx, "row-a-menu") && drawn(cx, "row-a-remove"));
     let more = cx.update(|_, cx| Controls::get(cx, "row-b-menu")).unwrap();
     click_at(cx, more.center(), gpui::MouseButton::Left);
-    assert!(matches!(&events(&h, cx)[..], [ListEvent::Menu { id, .. }] if id == "b"));
+    assert!(matches!(&events(&h, cx)[..], [ListEvent::Menu { id: Some(id), .. }] if id == "b"));
     let x = cx
         .update(|_, cx| Controls::get(cx, "row-a-remove"))
         .unwrap();
@@ -220,7 +233,7 @@ fn a_row_s_buttons_and_keys_ask_for_its_menu_to_remove_rename_cut_copy_and_paste
         [ListEvent::Remove("a".into()), ListEvent::Rename("a".into())]
     );
     assert!(
-        matches!(&got[2..], [ListEvent::Menu { id, .. }] if id == "a"),
+        matches!(&got[2..], [ListEvent::Menu { id: Some(id), .. }] if id == "a"),
         "{got:?}"
     );
     cx.simulate_keystrokes("secondary-x secondary-c secondary-v");

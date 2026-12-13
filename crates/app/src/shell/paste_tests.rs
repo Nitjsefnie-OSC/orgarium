@@ -373,3 +373,34 @@ fn a_cut_row_is_greyed_a_cut_folder_closes_and_escape_or_a_paste_where_it_is_let
     assert!(!held(&frame, cx), "a paste where it is lets go");
     assert_eq!(cut_shown(cx), Vec::<String>::new());
 }
+
+fn press(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>, button: gpui::MouseButton) {
+    cx.simulate_mouse_down(at, button, gpui::Modifiers::none());
+    cx.simulate_mouse_up(at, button, gpui::Modifiers::none());
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_right_click_below_the_rows_shows_the_menu_of_the_tree_s_top_and_pastes_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let (frame, work, cx) = page_on_plan(&mut app, &real(&dir));
+    tree(&frame, cx);
+    keys_on(&frame, Some(&row_id(&work, "meetings/plan.org")), CUT, cx);
+    let body = cx
+        .update(|_, cx| ui_kit::Controls::get(cx, "body"))
+        .unwrap();
+    let below = gpui::point(body.center().x, body.bottom() - gpui::px(8.));
+    press(cx, below, gpui::MouseButton::Right);
+    let buttons = cx.update(|_, cx| cx.global::<ui_kit::Controls>().buttons.clone());
+    let menu: Vec<_> = ["New note here", "New folder here", "Paste", "Rename"]
+        .map(|item| buttons.get(&*format!("menu-{item}")).map(|b| !b.disabled))
+        .into();
+    assert_eq!(menu, [Some(true), Some(true), Some(true), None]);
+    let paste = cx
+        .update(|_, cx| ui_kit::Controls::get(cx, "menu-Paste"))
+        .unwrap();
+    press(cx, paste.center(), gpui::MouseButton::Left);
+    assert!(work.join("plan.org").is_file() && !at(&work, "meetings/plan.org").exists());
+}
