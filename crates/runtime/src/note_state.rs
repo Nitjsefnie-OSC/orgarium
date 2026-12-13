@@ -237,7 +237,10 @@ impl NoteState {
             IoSlot::Reading {
                 user_reload: true, ..
             } => self.start_read(true, out),
-            IoSlot::Reading { .. } | IoSlot::Idle => self.op_seq += 1,
+            IoSlot::Reading { .. } | IoSlot::Idle => {
+                self.op_seq += 1;
+                self.drain(out);
+            }
         }
     }
 

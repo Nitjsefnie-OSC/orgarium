@@ -452,6 +452,40 @@ async fn a_note_moved_while_it_is_written_saves_at_its_new_path(cx: &mut TestApp
 }
 
 #[gpui::test]
+async fn a_save_waiting_on_a_disk_check_is_answered_when_the_note_moves(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = runtime::canonicalize(dir.path()).unwrap();
+    let old = CanonicalPath::resolve(&root.join("a.org")).unwrap();
+    let next = CanonicalPath::from_resolved(root.join("b.org"));
+    fs::write(old.as_path(), "v0").unwrap();
+    let base = read_note(&old).unwrap();
+    let buf = Arc::new(Mutex::new((0u64, "v0".to_owned())));
+    let pause = IoPause::before();
+    let store = cx.new(|_| {
+        let mut s = DocumentStore::new();
+        s.register(old.clone(), base, 0, buf_reader(&buf));
+        s
+    });
+
+    store.update(cx, |s, cx| s.send(&old, Input::DiskChanged, cx));
+    cx.run_until_parked();
+    assert!(pause.try_take_started(), "the disk check paused");
+    let saved = store.update(cx, |s, cx| s.flush_one(&old, false, false, cx));
+
+    fs::rename(old.as_path(), next.as_path()).unwrap();
+    store.update(cx, |s, cx| {
+        s.rebind_under(old.as_path(), next.as_path(), cx)
+    });
+    pause.disarm();
+    pause.release();
+    cx.run_until_parked();
+
+    assert_eq!(saved.await, Ok(0));
+    assert_eq!(fs::read_to_string(next.as_path()).unwrap(), "v0");
+    store.read_with(cx, |s, cx| assert!(s.is_clean(&next, cx)));
+}
+
+#[gpui::test]
 async fn invalid_utf8_enters_same_error_phase_on_reload_and_save(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let a = CanonicalPath::resolve(&dir.path().join("reload.org")).unwrap();
