@@ -21,7 +21,7 @@ impl ListState {
         cx.notify();
     }
 
-    fn holds(&self, folder: &SharedString, id: &SharedString) -> bool {
+    pub(super) fn holds(&self, folder: &SharedString, id: &SharedString) -> bool {
         let mut up = self.parents.get(id);
         while let Some(parent) = up {
             if parent == folder {

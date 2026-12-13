@@ -103,14 +103,13 @@ pub(super) fn row(
     let wanted = look.menu;
     let one_click = look.open_on_click && !is_folder;
     let lit = look::hover(p);
-    let landing = matches!(&look.landing, Some(Some(f)) if *f == id);
+    let landing = look.band.contains(&id);
     let cut = look.cut.as_ref() == Some(&id);
     let cut_name = SharedString::from(format!("cut-{id}"));
     let fill = look::item(fill, name.clone(), state_mark, fills, p.paper, false, p)
         .when(!selected && !here && !landing, |f| {
             f.group_hover(ROW_GROUP, move |s| s.bg(lit))
         })
-        .when(landing, |f| drag::lit(f, &id, p))
         .when(cut, |f| f.opacity(0.45).note(move || cut_name))
         .children(cells)
         .children(buttons(&id, selected, look, ask));
@@ -120,6 +119,7 @@ pub(super) fn row(
         .probe(name)
         .h(px(ROW))
         .py(px(SPACE))
+        .when(landing, |d| drag::lit(d, &id, p))
         .child(fill)
         .when(look.movable, |el| {
             let label = drawn.cells.first().map(Cell::text).unwrap_or_default();

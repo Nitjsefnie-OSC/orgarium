@@ -91,7 +91,7 @@ pub(super) struct Look {
     pub(super) editing: Rc<RefCell<Option<Editing>>>,
     pub(super) expanded: Rc<RefCell<HashSet<SharedString>>>,
     pub(super) anchor: Rc<std::cell::Cell<Option<gpui::Point<gpui::Pixels>>>>,
-    pub(super) landing: Option<Option<SharedString>>,
+    pub(super) band: HashSet<SharedString>,
     pub(super) cut: Option<SharedString>,
 }
 
@@ -107,6 +107,7 @@ impl RenderOnce for List {
         let s = self.state.read(cx);
         let (tree, drawn, sort) = (s.tree.clone(), s.drawn.clone(), s.sort);
         let icons = drawn.borrow().values().any(|d| d.icon.is_some());
+        let landing = s.landing(cx);
         let look = Look {
             columns: s.columns.clone(),
             p,
@@ -119,10 +120,10 @@ impl RenderOnce for List {
             editing: s.editing.clone(),
             expanded: s.expanded.clone(),
             anchor: s.anchor.clone(),
-            landing: s.landing(cx),
+            band: s.band(&landing),
             cut: s.cut.clone(),
         };
-        let (to_top, movable) = (look.landing == Some(None), look.movable);
+        let (to_top, movable) = (landing == Some(None), look.movable);
         let has_rows = tree.read(cx).entry(0).is_some();
         let scroll = tree.read(cx).scroll_handle().clone();
         let header = header(&self.state, &look, sort);

@@ -5,6 +5,7 @@ use gpui::{
     MouseButton, ParentElement, Pixels, Point, Render, ScrollHandle, SharedString,
     StatefulInteractiveElement, Styled, Task, Window, div, point, px,
 };
+use std::collections::HashSet;
 use std::time::Duration;
 
 const OPEN_AFTER: Duration = Duration::from_millis(600);
@@ -127,6 +128,15 @@ impl ListState {
         let d = &self.dropping;
         let at = d.at.filter(|_| cx.has_active_drag())?;
         self.drop_target(d.dragged.as_ref()?, self.row_at(at, cx).as_ref(), cx)
+    }
+
+    /// The rows a drop would land among: the folder's own and every row under it.
+    pub(crate) fn band(&self, landing: &Option<Option<SharedString>>) -> HashSet<SharedString> {
+        let Some(Some(folder)) = landing else {
+            return HashSet::new();
+        };
+        let under = self.parents().keys().filter(|id| self.holds(folder, id));
+        under.cloned().chain([folder.clone()]).collect()
     }
 
     fn scroller(&self, cx: &App) -> ScrollHandle {
