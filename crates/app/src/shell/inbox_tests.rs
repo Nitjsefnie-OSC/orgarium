@@ -4,7 +4,7 @@ use super::notebook_page_tests::notebook;
 use super::tests::{app, cmd, real, under};
 use gpui::{Entity, VisualTestContext, px, size};
 use runtime::spine::Key;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 #[derive(Clone, Copy, Debug)]
 enum At {
     Home,
@@ -94,7 +94,6 @@ fn screen(frame: &Entity<Frame>, cx: &mut VisualTestContext) -> (String, bool) {
 fn ctrl_n_names_a_note_in_the_lit_tab_s_inbox_and_escape_leaves_no_file() {
     let cases = [
         (
-            None,
             At::Home,
             980.,
             "inbox",
@@ -102,15 +101,6 @@ fn ctrl_n_names_a_note_in_the_lit_tab_s_inbox_and_escape_leaves_no_file() {
             ("Inbox", "Home"),
         ),
         (
-            Some("new"),
-            At::Home,
-            980.,
-            "inbox",
-            ("page", "Inbox", false),
-            ("Inbox", "Home"),
-        ),
-        (
-            None,
             At::Page("Inbox"),
             980.,
             "inbox",
@@ -118,7 +108,6 @@ fn ctrl_n_names_a_note_in_the_lit_tab_s_inbox_and_escape_leaves_no_file() {
             ("Inbox", "Inbox"),
         ),
         (
-            None,
             At::Page("work"),
             980.,
             "",
@@ -126,23 +115,13 @@ fn ctrl_n_names_a_note_in_the_lit_tab_s_inbox_and_escape_leaves_no_file() {
             ("work", "work"),
         ),
         (
-            Some("new"),
-            At::Page("work"),
-            980.,
-            "new",
-            ("page", "work", false),
-            ("work", "work"),
-        ),
-        (
-            Some("new"),
             At::Note,
             980.,
-            "new",
+            "",
             ("drawer", "work", false),
             ("work", "plan"),
         ),
         (
-            None,
             At::Pinned,
             980.,
             "",
@@ -150,15 +129,13 @@ fn ctrl_n_names_a_note_in_the_lit_tab_s_inbox_and_escape_leaves_no_file() {
             ("work", "plan"),
         ),
         (
-            Some("new"),
             At::Pinned,
             500.,
-            "new",
+            "",
             ("drawer", "work", false),
             ("work", "plan"),
         ),
         (
-            None,
             At::HomeButton,
             980.,
             "inbox",
@@ -166,7 +143,6 @@ fn ctrl_n_names_a_note_in_the_lit_tab_s_inbox_and_escape_leaves_no_file() {
             ("Inbox", "plan"),
         ),
         (
-            None,
             At::Home,
             500.,
             "inbox",
@@ -174,23 +150,18 @@ fn ctrl_n_names_a_note_in_the_lit_tab_s_inbox_and_escape_leaves_no_file() {
             ("Inbox", "Home"),
         ),
     ];
-    for (own, at, width, into, (named, named_tab, docked), (lit, back)) in cases {
+    for (at, width, into, (named, named_tab, docked), (lit, back)) in cases {
         let dir = tempfile::tempdir().unwrap();
         let work = runtime::canonicalize(&notebook(&real(&dir))).unwrap();
-        let inbox = own.map(|d| runtime::Folder {
-            notebook: work.clone(),
-            dir: PathBuf::from(d),
-        });
         let tab = runtime::Tab::Notebook {
             root: work.clone(),
-            inbox,
             look: runtime::Look::default(),
         };
         let mut app = app();
         let (frame, cx) = dashboard(&mut app, vec![tab]);
         cx.simulate_resize(size(px(width), px(760.)));
         let made = under(&work, into).join("Idea.org");
-        let case = format!("{own:?} at {at:?} {width}");
+        let case = format!("at {at:?} {width}");
         let key = |name: &str| match name {
             "Inbox" => Key::Inbox,
             _ => Key::Notebook(work.clone()),
@@ -267,5 +238,33 @@ fn with_no_notebook_ctrl_n_and_new_note_open_the_inbox_s_page_which_says_why() {
         cx.run_until_parked();
         let empty = frame.read_with(cx, |f, _| matches!(&f.shown, Shown::Empty(Key::Inbox)));
         assert!(empty, "{press:?}");
+    }
+}
+
+#[test]
+fn the_inbox_lists_its_notes_with_no_tree_to_switch_to_and_no_new_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = runtime::canonicalize(&notebook(&real(&dir))).unwrap();
+    let tab = runtime::Tab::Notebook {
+        root: work.clone(),
+        look: runtime::Look::default(),
+    };
+    let mut app = app();
+    let (frame, cx) = dashboard(&mut app, vec![tab]);
+    cx.update(|_, cx| super::ui_state::keep(&Key::Inbox, false, |s| s.tree = true, cx));
+    for (key, trees) in [(Key::Inbox, false), (Key::Notebook(work.clone()), true)] {
+        cx.update(|window, cx| frame.update(cx, |f, cx| f.show_page(key.clone(), window, cx)));
+        cx.run_until_parked();
+        let tree = frame.read_with(cx, |f, cx| match &f.shown {
+            Shown::Notebook(page) => page.read(cx).tree.clone(),
+            _ => panic!("{key:?} shows its page"),
+        });
+        tree.update(cx, |t, cx| t.set_tree(true, cx));
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let mut shown = |name| cx.update(|_, cx| ui_kit::Controls::get(cx, name)).is_some();
+        let (switch, folder) = (shown("view-tree"), shown("new-folder"));
+        assert_eq!((switch, folder), (trees, trees), "{key:?}");
+        assert_eq!(tree.read_with(cx, |t, _| t.tree()), trees, "{key:?}");
     }
 }
