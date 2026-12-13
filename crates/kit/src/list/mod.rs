@@ -4,6 +4,7 @@ mod drag;
 mod row;
 mod view;
 use crate::{Check, Hint, Icon, PromptEvent, PromptField};
+pub(crate) use drag::Dragged;
 pub use drag::Moves;
 use gpui::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Point,
@@ -117,8 +118,10 @@ pub enum ListEvent {
         to: String,
     },
     EditCancelled,
+    /// A row starts being dragged; it may land in this list, another, or on a tab.
+    Drag(SharedString),
+    /// What is dragged lands in the folder, or at the top for none.
     Moved {
-        id: SharedString,
         into: Option<SharedString>,
     },
     Uncut,
