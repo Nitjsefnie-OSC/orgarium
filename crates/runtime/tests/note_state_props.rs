@@ -455,3 +455,19 @@ fn reset_clears_leased_flag() {
     state.reset(disk("v1"), 0);
     assert!(!state.leased, "reset must clear leased for the new page");
 }
+
+#[test]
+fn a_forced_save_during_a_reload_that_finds_no_file_is_answered() {
+    let mut state = NoteState::new(disk("v0"), 0);
+    state.apply(Input::ReloadRequested);
+    state.apply(Input::Flush {
+        rev: 0,
+        force: true,
+    });
+    let outcome = IoOutcome::ReadOk(DiskState::Missing);
+    let effects = state.apply(Input::IoDone { op_id: 1, outcome });
+    assert!(effects.contains(&Effect::FailWaiters {
+        err: SaveError::Conflict,
+        include_forced: true,
+    }));
+}

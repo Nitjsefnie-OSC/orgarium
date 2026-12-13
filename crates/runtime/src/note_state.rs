@@ -476,7 +476,7 @@ impl NoteState {
         self.set_phase(Phase::Conflict(disk), out);
         out.push(Effect::FailWaiters {
             err: SaveError::Conflict,
-            include_forced: false,
+            include_forced: true,
         });
     }
 }
