@@ -159,6 +159,14 @@ impl Frame {
             }
             self.back_to_lit(window, cx);
         }
+        self.keys_back_if_hidden(window, cx);
         cx.notify();
+    }
+
+    /// A drawer that no longer shows gives the keys it had to the page.
+    pub(super) fn keys_back_if_hidden(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.drawer_shown(window) && self.drawer.focus.contains_focused(window, cx) {
+            self.focus_page(window, cx);
+        }
     }
 }

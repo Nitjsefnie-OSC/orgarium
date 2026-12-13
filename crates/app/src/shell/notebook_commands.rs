@@ -163,7 +163,7 @@ impl NotebookTree {
     fn run(&mut self, row: Row, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.id(&row);
         match (row, action) {
-            (Row::Note(p), Action::Open) => cx.emit(NotebookEvent::Open(p)),
+            (Row::Note(p), Action::Open) => cx.emit(NotebookEvent::Show(p)),
             (Row::Note(p), Action::OpenNewWindow) => {
                 super::dashboard_commands::open_new_window(p, cx)
             }

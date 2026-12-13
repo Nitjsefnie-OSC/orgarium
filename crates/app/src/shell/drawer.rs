@@ -251,7 +251,7 @@ impl Frame {
             DashboardEvent::Open(paths) => {
                 if let Some(path) = paths.first() {
                     let tab = self.drawer.shows().clone();
-                    self.open_here_from(path.clone(), tab, window, cx);
+                    self.open_here_from(path.clone(), tab, false, window, cx);
                 }
             }
             DashboardEvent::Lock(true) => self.lock_drawer(),
@@ -259,15 +259,18 @@ impl Frame {
         }
     }
 
+    /// Opens the note in the window; a row's note leaves the keys with its row.
     pub(super) fn open_here_from(
         &mut self,
         path: PathBuf,
         tab: Key,
+        keys_stay: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.drawer.from = Some((path.clone(), tab));
         match self.shell().cloned() {
+            Some(shell) if keys_stay => shell.update(cx, |s, cx| s.show_note(path, window, cx)),
             Some(shell) => shell.update(cx, |s, cx| s.open(path, window, cx)),
             None => self.open_note(path, window, cx),
         }
@@ -280,8 +283,9 @@ impl Frame {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let path = match event {
-            NotebookEvent::Open(path) => path,
+        let (path, stay) = match event {
+            NotebookEvent::Open(path) => (path, false),
+            NotebookEvent::Show(path) => (path, true),
             NotebookEvent::Lock(true) => return self.lock_drawer(),
             NotebookEvent::Lock(false) => return self.unlock_drawer(window, cx),
             NotebookEvent::Unnamed => return,
@@ -297,7 +301,7 @@ impl Frame {
             let there = there.await;
             let _ = this.update_in(cx, |f, window, cx| match (there, f.shell().cloned()) {
                 (false, _) => _ = tree.update(cx, |t, cx| t.gone(&path, cx)),
-                (true, _) => f.open_here_from(path, tab, window, cx),
+                (true, _) => f.open_here_from(path, tab, stay, window, cx),
             });
         })
         .detach();
@@ -358,7 +362,7 @@ impl Frame {
         let lit = self.lit(cx) == *tab;
         let left_on = (!lit).then(|| self.drawer.left_on_note.get(tab));
         if let Some(note) = left_on.flatten().cloned() {
-            return self.open_here_from(note, tab.clone(), window, cx);
+            return self.open_here_from(note, tab.clone(), false, window, cx);
         }
         let showing = self.drawer_shown(window) && self.drawer.shows() == tab;
         if self.drawer.pinned || self.on_page() || showing {
@@ -427,6 +431,7 @@ impl Frame {
         if let Some(tree) = self.drawer.chosen_tree().filter(|_| self.drawer.open) {
             NotebookTree::focus(&tree, window, cx);
         }
+        self.keys_back_if_hidden(window, cx);
         cx.notify();
     }
 

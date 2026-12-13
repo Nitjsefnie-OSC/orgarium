@@ -20,7 +20,10 @@ use ui_kit::{InputEvent, InputState, ListEvent, ListState, list};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotebookEvent {
+    /// Open the note to write in it, the keys going with it.
     Open(PathBuf),
+    /// Show the note, its row keeping the keys until the note is turned to.
+    Show(PathBuf),
     Lock(bool),
     Unnamed,
     Failed(String),
@@ -277,7 +280,7 @@ impl NotebookTree {
         match event {
             ListEvent::Open(id) => {
                 if let Some(path) = runtime::decode_path(id) {
-                    cx.emit(NotebookEvent::Open(path));
+                    cx.emit(NotebookEvent::Show(path));
                 }
             }
             ListEvent::Sort(at) => {
