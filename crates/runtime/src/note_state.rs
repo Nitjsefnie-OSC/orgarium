@@ -234,10 +234,8 @@ impl NoteState {
         self.disk_recheck = false;
         match std::mem::replace(&mut self.io, IoSlot::Idle) {
             IoSlot::Writing { mode, .. } => self.start_write(mode, out),
-            IoSlot::Reading {
-                user_reload: true, ..
-            } => self.start_read(true, out),
-            IoSlot::Reading { .. } | IoSlot::Idle => {
+            IoSlot::Reading { user_reload, .. } if user_reload => self.start_read(true, out),
+            _ => {
                 self.op_seq += 1;
                 self.drain(out);
             }

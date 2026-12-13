@@ -1,7 +1,7 @@
 use gpui::BackgroundExecutor;
 use std::cell::RefCell;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 struct Hook {
     after_commit: bool,
@@ -78,6 +78,15 @@ async fn wait_at(hook: Option<&Arc<Hook>>, after_commit: bool) {
         let _ = h.started.send(()).await;
         let _ = h.release.recv().await;
     }
+}
+
+/// A page's revision and text, shared with the test that edits them.
+pub fn buf_reader(buf: &Arc<Mutex<(u64, String)>>) -> crate::NoteReader {
+    let (b1, b2) = (Arc::clone(buf), Arc::clone(buf));
+    crate::NoteReader::new(
+        move |_| Some(b1.lock().unwrap().0),
+        move |_| Some(b2.lock().unwrap().clone()),
+    )
 }
 
 pub(crate) async fn run_io<T: Send + 'static>(
