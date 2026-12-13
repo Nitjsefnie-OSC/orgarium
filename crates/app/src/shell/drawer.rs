@@ -45,6 +45,8 @@ pub(super) struct Drawer {
     pub spine: Area,
     pub button: Area,
     pub(super) hover: Option<Task<()>>,
+    /// The tab a dragged row is held over, which opens as a click would.
+    pub(super) spring: Option<(Key, Task<()>)>,
     pub rise: f32,
     pub drawn: Cell<bool>,
     pub focus: FocusHandle,
@@ -74,6 +76,7 @@ impl Drawer {
             spine: Rc::default(),
             button: Rc::default(),
             hover: None,
+            spring: None,
             rise: RISE,
             drawn: Cell::new(false),
             focus: cx.focus_handle(),
@@ -192,6 +195,20 @@ impl Frame {
             let events = cx.subscribe_in(&tree, window, Self::on_drawer);
             self.drawer._events.push(events);
             self.drawer.trees.insert(tab.clone(), tree);
+        }
+    }
+
+    /// A row dropped on a tab goes where the tab's new notes go.
+    pub(super) fn drop_on_tab(&mut self, tab: &Key, window: &mut Window, cx: &mut Context<Self>) {
+        let tree = match &self.shown {
+            Shown::Notebook(page) if page.read(cx).tab == *tab => Some(page.read(cx).tree.clone()),
+            _ => {
+                self.view_of(tab, window, cx);
+                self.drawer.trees.get(tab).cloned()
+            }
+        };
+        if let Some(tree) = tree {
+            tree.update(cx, |t, cx| t.drop_in(t.dir_at(None), window, cx));
         }
     }
 
