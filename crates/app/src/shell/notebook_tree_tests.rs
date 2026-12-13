@@ -25,6 +25,20 @@ fn new_folder_goes_in_the_selected_folder_types_its_name_in_place_and_goes_on_bl
     });
     let target = with_page(&frame, cx, |p, cx| p.target_dir(cx));
     assert_eq!(target, meetings, "the selected folder takes what is new");
+    let plan = runtime::encode_path(&meetings.join("plan.org"));
+    for (in_tree, at, dir) in [
+        (true, Some(plan.as_str()), &meetings),
+        (true, None, &work),
+        (false, Some(plan.as_str()), &work),
+        (false, None, &work),
+    ] {
+        let got = with_page(&frame, cx, |p, cx| {
+            p.set_tree(in_tree, cx);
+            p.dir_at(at)
+        });
+        assert_eq!(&got, dir, "{at:?}, in the tree: {in_tree}");
+    }
+    with_page(&frame, cx, |p, cx| p.set_tree(true, cx));
 
     let filter = with_page(&frame, cx, |p, _| p.filter.clone());
     cx.update(|window, cx| filter.update(cx, |f, cx| f.set_value("standup", window, cx)));
