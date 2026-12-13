@@ -1,9 +1,9 @@
-use runtime::{
-    ContentHash, DiskState, Effect, Input, IoOutcome, NoteState, Phase, SaveError, SaveMode,
-    hash_bytes,
-};
+use runtime::{DiskState, Effect, Input, IoOutcome, IoSlot, NoteState, SaveMode, hash_bytes};
+use std::fmt;
 use std::sync::Arc;
-use testkit::{Rng, cases};
+use testkit::{Machine, Rng, Rule, Transition, cases};
+
+const BODIES: [&str; 4] = ["v0", "v1", "ext", "other"];
 
 fn disk(text: &str) -> DiskState {
     DiskState::Present {
@@ -12,440 +12,383 @@ fn disk(text: &str) -> DiskState {
     }
 }
 
-fn hash(text: &str) -> ContentHash {
-    hash_bytes(text.as_bytes())
+#[derive(Clone, Debug)]
+enum Step {
+    Edit,
+    Save,
+    ForceSave,
+    Debounce,
+    DiskChanged,
+    Reload,
+    Lease(bool),
+    Move,
+    Done(Answer),
+    Stale(Answer),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RefOp {
-    Write { id: u64, rev: u64, mode: SaveMode },
-    Read { id: u64, user: bool },
-}
+/// An operation's outcome, shown by what it says rather than by its hashes.
+#[derive(Clone)]
+struct Answer(IoOutcome);
 
-impl RefOp {
-    fn id(self) -> u64 {
-        match self {
-            Self::Write { id, .. } | Self::Read { id, .. } => id,
+impl fmt::Debug for Answer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let disk = |d: &DiskState| match d {
+            DiskState::Present { text, .. } => format!("{text:?}"),
+            DiskState::Missing => "no file".into(),
+        };
+        match &self.0 {
+            IoOutcome::WriteOk { text, .. } => write!(f, "wrote {text:?}"),
+            IoOutcome::WriteConflict(d) => write!(f, "write conflict with {}", disk(d)),
+            IoOutcome::WriteError(e) => write!(f, "write error {e:?}"),
+            IoOutcome::ReadOk(d) => write!(f, "read {}", disk(d)),
+            IoOutcome::ReadError(e) => write!(f, "read error {e:?}"),
+            IoOutcome::Aborted => write!(f, "aborted"),
         }
     }
 }
 
-struct RefNote {
-    base: DiskState,
-    live_rev: u64,
-    saved_rev: u64,
-    leased: bool,
-    phase: Phase,
-    active: Option<RefOp>,
-    next_op: u64,
-    want_write: Option<SaveMode>,
-    want_recheck: bool,
+/// The real state, the saves asked for and not yet answered, the operations
+/// started, and the one a move dropped.
+#[derive(Clone)]
+struct Note {
+    state: NoteState,
+    waiting: Vec<(u64, SaveMode)>,
+    ops: Vec<u64>,
+    dropped: Option<u64>,
 }
 
-impl RefNote {
-    fn new(base: DiskState, rev: u64) -> Self {
+impl Note {
+    fn new(base: DiskState) -> Self {
         Self {
-            base,
-            live_rev: rev,
-            saved_rev: rev,
-            leased: false,
-            phase: Phase::Synced,
-            active: None,
-            next_op: 0,
-            want_write: None,
-            want_recheck: false,
+            state: NoteState::new(base, 0),
+            waiting: Vec::new(),
+            ops: Vec::new(),
+            dropped: None,
         }
     }
 
-    fn clean(&self) -> bool {
-        self.live_rev == self.saved_rev
-            && self.phase == Phase::Synced
-            && self.active.is_none()
-            && self.want_write.is_none()
-    }
-
-    fn spawn_write(&mut self, mode: SaveMode) -> Effect {
-        self.next_op += 1;
-        let id = self.next_op;
-        self.active = Some(RefOp::Write {
-            id,
-            rev: self.live_rev,
-            mode,
-        });
-        Effect::StartWrite {
-            op_id: id,
-            expected_base: self.base.hash(),
-            mode,
+    fn in_flight(&self) -> Option<u64> {
+        match self.state.io {
+            IoSlot::Writing { op_id, .. } | IoSlot::Reading { op_id, .. } => Some(op_id),
+            IoSlot::Idle => None,
         }
     }
 
-    fn spawn_read(&mut self, user: bool) -> Effect {
-        self.next_op += 1;
-        let id = self.next_op;
-        self.active = Some(RefOp::Read { id, user });
-        Effect::StartRead { op_id: id }
-    }
-
-    fn queue(&mut self, mode: SaveMode) {
-        self.want_write = Some(match (self.want_write, mode) {
-            (Some(SaveMode::Force), _) | (_, SaveMode::Force) => SaveMode::Force,
-            _ => SaveMode::Normal,
-        });
-    }
-
-    fn follow_up(&mut self) -> Option<Effect> {
-        if let Some(m) = self.want_write.take() {
-            if m == SaveMode::Normal && matches!(self.phase, Phase::Conflict(_)) {
-                None
-            } else {
-                Some(self.spawn_write(m))
-            }
-        } else if self.want_recheck && !self.leased {
-            self.want_recheck = false;
-            Some(self.spawn_read(false))
-        } else {
-            None
-        }
-    }
-
-    fn step_io(
-        &mut self,
-        op_id: u64,
-        outcome: &IoOutcome,
-        actual: &[Effect],
-        ctx: &str,
-    ) -> (Option<Effect>, bool) {
-        if self.active.is_none_or(|op| op.id() != op_id) {
-            assert!(actual.is_empty(), "{ctx}: stale op_id must be ignored");
-            return (None, false);
-        }
-        let prev_base = self.base.clone();
-        let prev_dirty = self.live_rev > self.saved_rev;
-        let slot = self.active.take().unwrap();
-        match (slot, outcome) {
-            (RefOp::Write { .. }, IoOutcome::WriteOk { rev, hash, text }) => {
-                self.base = DiskState::Present {
-                    text: Arc::clone(text),
-                    hash: *hash,
-                };
-                self.saved_rev = self.saved_rev.max(*rev);
-                self.live_rev = self.live_rev.max(*rev);
-                self.phase = if self.live_rev == self.saved_rev {
-                    Phase::Synced
-                } else {
-                    Phase::Dirty
-                };
-                (self.follow_up(), false)
-            }
-            (RefOp::Write { .. }, IoOutcome::WriteConflict(d)) => {
-                if self.want_write == Some(SaveMode::Force) {
-                    self.want_write = None;
-                    (Some(self.spawn_write(SaveMode::Force)), false)
-                } else {
-                    self.want_write = None;
-                    self.want_recheck = false;
-                    self.phase = Phase::Conflict(d.clone());
-                    (None, false)
-                }
-            }
-            (RefOp::Write { .. }, IoOutcome::WriteError(m)) => {
-                if self.want_write == Some(SaveMode::Force) {
-                    self.want_write = None;
-                    (Some(self.spawn_write(SaveMode::Force)), false)
-                } else {
-                    self.want_write = None;
-                    self.phase = Phase::Error(m.clone());
-                    (None, false)
-                }
-            }
-            (RefOp::Read { user: false, .. }, IoOutcome::ReadOk(d))
-                if d.hash() == prev_base.hash() =>
-            {
-                if matches!(self.phase, Phase::Conflict(_) | Phase::Error(_)) {
-                    self.phase = if self.live_rev > self.saved_rev {
-                        Phase::Dirty
-                    } else {
-                        Phase::Synced
-                    };
-                }
-                (self.follow_up(), false)
-            }
-            (RefOp::Read { user, .. }, IoOutcome::ReadOk(DiskState::Missing)) => {
-                if !user && self.want_write == Some(SaveMode::Force) {
-                    (self.follow_up(), false)
-                } else {
-                    self.want_write = None;
-                    self.phase = Phase::Conflict(DiskState::Missing);
-                    (None, false)
-                }
-            }
-            (RefOp::Read { user, .. }, IoOutcome::ReadOk(DiskState::Present { text, hash })) => {
-                if user || (!prev_dirty && self.want_write != Some(SaveMode::Force)) {
-                    if self.leased {
-                        self.want_recheck = true;
-                        (None, false)
-                    } else {
-                        self.base = DiskState::Present {
-                            text: Arc::clone(text),
-                            hash: *hash,
-                        };
-                        self.live_rev = 0;
-                        self.saved_rev = 0;
-                        self.want_write = None;
-                        self.phase = Phase::Synced;
-                        (self.follow_up(), true)
-                    }
-                } else if self.want_write == Some(SaveMode::Force) {
-                    (self.follow_up(), false)
-                } else {
-                    self.want_write = None;
-                    self.phase = Phase::Conflict(DiskState::Present {
-                        text: Arc::clone(text),
-                        hash: *hash,
-                    });
-                    (None, false)
-                }
-            }
-            (RefOp::Read { .. }, IoOutcome::ReadError(m)) => {
-                self.phase = Phase::Error(m.clone());
-                (self.follow_up(), false)
-            }
-            (_, IoOutcome::Aborted) => {
-                self.want_write = None;
-                (None, false)
-            }
-            _ => (self.follow_up(), false),
-        }
-    }
-
-    fn step_and_check(&mut self, input: &Input, actual: &[Effect], state: &NoteState, ctx: &str) {
-        let started: Vec<_> = actual
-            .iter()
-            .filter(|e| matches!(e, Effect::StartWrite { .. } | Effect::StartRead { .. }))
-            .collect();
-        assert!(
-            started.len() <= 1,
-            "{ctx}: multiple ops started: {actual:?}"
-        );
-        if self.leased {
-            assert!(
-                !actual
-                    .iter()
-                    .any(|e| matches!(e, Effect::ApplyReload { .. })),
-                "{ctx}: reload while leased"
-            );
-        }
-
-        let (mut expected_io, mut expected_reload) = (None, false);
-        match input {
-            Input::Edited { rev } => {
-                self.live_rev = self.live_rev.max(*rev);
-                if let Some(RefOp::Read { user, .. }) = &mut self.active {
-                    *user = false;
-                }
-                if !matches!(self.phase, Phase::Conflict(_)) {
-                    self.phase = Phase::Dirty;
-                    assert!(
-                        actual.contains(&Effect::ArmDebounce),
-                        "{ctx}: missing ArmDebounce"
-                    );
-                } else {
-                    assert!(actual.is_empty(), "{ctx}: edit in conflict must be quiet");
-                }
-            }
-            Input::DebounceFired => {
-                if self.phase == Phase::Dirty && self.live_rev > self.saved_rev {
-                    match self.active {
-                        None => expected_io = Some(self.spawn_write(SaveMode::Normal)),
-                        Some(RefOp::Write { rev, .. }) if rev >= self.live_rev => {}
-                        Some(_) => self.queue(SaveMode::Normal),
-                    }
-                }
-            }
-            Input::Flush { rev, force } => {
-                self.live_rev = self.live_rev.max(*rev);
-                let mode = if *force {
-                    SaveMode::Force
-                } else {
-                    SaveMode::Normal
-                };
-                let forcing = matches!(
-                    self.active,
-                    Some(RefOp::Write {
-                        mode: SaveMode::Force,
-                        ..
-                    })
-                ) || self.want_write == Some(SaveMode::Force);
-                if !force && matches!(self.phase, Phase::Conflict(_)) && !forcing {
-                    assert!(
-                        actual.contains(&Effect::FailWaiters {
-                            err: SaveError::Conflict,
-                            include_forced: false
-                        }),
-                        "{ctx}"
-                    );
-                } else if !force && self.clean() {
-                    assert!(
-                        actual.contains(&Effect::ResolveWaiters {
-                            up_to_rev: self.saved_rev
-                        }),
-                        "{ctx}"
-                    );
-                } else {
-                    match self.active {
-                        None => {
-                            self.want_write = None;
-                            expected_io = Some(self.spawn_write(mode));
-                        }
-                        Some(RefOp::Write {
-                            rev: f_rev,
-                            mode: f_mode,
-                            ..
-                        }) if self.live_rev <= f_rev && (!force || f_mode == SaveMode::Force) => {}
-                        Some(_) => self.queue(mode),
-                    }
-                }
-            }
-            Input::DiskChanged => {
-                if self.active.is_some() || self.leased {
-                    self.want_recheck = true;
-                } else {
-                    self.want_recheck = false;
-                    expected_io = Some(self.spawn_read(false));
-                }
-            }
-            Input::ReloadRequested => {
-                let busy = self.leased
-                    || matches!(
-                        self.active,
-                        Some(RefOp::Write { .. } | RefOp::Read { user: true, .. })
-                    );
-                if !busy {
-                    self.want_recheck = false;
-                    self.want_write = None;
-                    expected_io = Some(self.spawn_read(true));
-                }
-            }
-            Input::LeaseChanged { leased } => {
-                let was = self.leased;
-                self.leased = *leased;
-                if was && !*leased && self.want_recheck && self.active.is_none() {
-                    self.want_recheck = false;
-                    expected_io = Some(self.spawn_read(false));
-                }
-            }
-            Input::IoDone { op_id, outcome } => {
-                (expected_io, expected_reload) = self.step_io(*op_id, outcome, actual, ctx);
-            }
-            Input::Rebound => unreachable!("never generated"),
-        }
-
-        assert_eq!(state.phase, self.phase, "{ctx}: phase");
-        assert_eq!(state.base, self.base, "{ctx}: base");
-        assert_eq!(state.live_rev, self.live_rev, "{ctx}: live_rev");
-        assert_eq!(state.saved_rev, self.saved_rev, "{ctx}: saved_rev");
-        assert_eq!(state.leased, self.leased, "{ctx}: leased");
-        assert_eq!(state.is_clean(), self.clean(), "{ctx}: clean");
-        assert_eq!(started.first().copied().cloned(), expected_io, "{ctx}: io");
-        assert_eq!(
-            actual
-                .iter()
-                .any(|e| matches!(e, Effect::ApplyReload { .. })),
-            expected_reload,
-            "{ctx}: reload"
-        );
+    fn answerable(&self) -> Option<u64> {
+        self.in_flight().filter(|&op| Some(op) != self.dropped)
     }
 }
 
-fn random_input(rng: &mut Rng, next_rev: &mut u64, ops: &[(u64, bool)]) -> Input {
-    const BODIES: [&str; 5] = ["v0", "v1", "v2", "ext", "other"];
-    match rng.below(10) {
-        0..=1 => {
-            *next_rev += 1;
-            Input::Edited { rev: *next_rev }
+impl fmt::Debug for Note {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.state.base {
+            DiskState::Present { text, .. } => write!(f, "a note read as {text:?}"),
+            DiskState::Missing => write!(f, "a note with no file"),
         }
-        2 => Input::DebounceFired,
-        3 => Input::Flush {
-            rev: *next_rev,
-            force: rng.one_in(3),
-        },
-        4 => Input::DiskChanged,
-        5 => Input::ReloadRequested,
-        6 => Input::LeaseChanged {
-            leased: rng.one_in(2),
-        },
-        _ => {
-            let (op_id, is_write) = if !ops.is_empty() && !rng.one_in(6) {
-                if rng.one_in(2) {
-                    *ops.last().unwrap()
-                } else {
-                    ops[rng.below(ops.len())]
-                }
+    }
+}
+
+fn open(rng: &mut Rng) -> Note {
+    Note::new(some_disk(rng))
+}
+
+fn some_disk(rng: &mut Rng) -> DiskState {
+    match rng.one_in(4) {
+        true => DiskState::Missing,
+        false => disk(rng.pick(&BODIES)),
+    }
+}
+
+fn outcome(rng: &mut Rng, writing: bool) -> Answer {
+    Answer(match (writing, rng.below(6)) {
+        (true, 0..=2) => {
+            let text = rng.pick(&BODIES);
+            let hash = hash_bytes(text.as_bytes());
+            let text = Arc::from(text);
+            IoOutcome::WriteOk { rev: 0, hash, text }
+        }
+        (true, 3) => IoOutcome::WriteConflict(some_disk(rng)),
+        (true, 4) => IoOutcome::WriteError("disk full".into()),
+        (true, _) => IoOutcome::Aborted,
+        (false, 0..=3) => IoOutcome::ReadOk(some_disk(rng)),
+        (false, _) => IoOutcome::ReadError("permission denied".into()),
+    })
+}
+
+fn choose(note: &Note, rng: &mut Rng) -> Step {
+    let writing = matches!(note.state.io, IoSlot::Writing { .. });
+    let answers = if note.answerable().is_some() { 8 } else { 0 };
+    match rng.below(14 + answers) {
+        0..=4 => Step::Edit,
+        5 => Step::Save,
+        6 => Step::ForceSave,
+        7 | 8 => Step::Debounce,
+        9 => Step::DiskChanged,
+        10 => Step::Reload,
+        11 => Step::Lease(!note.state.leased),
+        12 => Step::Move,
+        13 => {
+            let writing = rng.one_in(2);
+            Step::Stale(outcome(rng, writing))
+        }
+        _ => Step::Done(outcome(rng, writing)),
+    }
+}
+
+/// The answer to the operation in flight, if its task is alive and the answer is of its kind.
+fn answer(note: &Note, outcome: &Answer) -> Option<Input> {
+    let op_id = note.answerable()?;
+    let outcome = match (note.state.io, &outcome.0) {
+        (IoSlot::Writing { rev, .. }, IoOutcome::WriteOk { hash, text, .. }) => {
+            IoOutcome::WriteOk {
+                rev,
+                hash: *hash,
+                text: Arc::clone(text),
+            }
+        }
+        (
+            IoSlot::Writing { .. },
+            IoOutcome::WriteConflict(_) | IoOutcome::WriteError(_) | IoOutcome::Aborted,
+        )
+        | (IoSlot::Reading { .. }, IoOutcome::ReadOk(_) | IoOutcome::ReadError(_)) => {
+            outcome.0.clone()
+        }
+        _ => return None,
+    };
+    Some(Input::IoDone { op_id, outcome })
+}
+
+fn apply(note: &mut Note, step: &Step) -> Vec<Effect> {
+    let live = note.state.live_rev;
+    let input = match step {
+        Step::Edit => Input::Edited { rev: live + 1 },
+        Step::Save | Step::ForceSave => {
+            let force = matches!(step, Step::ForceSave);
+            let mode = if force {
+                SaveMode::Force
             } else {
-                (rng.below(10) as u64, rng.one_in(2))
+                SaveMode::Normal
             };
-            let pick_disk = |r: &mut Rng| {
-                if r.one_in(4) {
-                    DiskState::Missing
-                } else {
-                    disk(r.pick(&BODIES))
-                }
+            note.waiting.push((live, mode));
+            Input::Flush { rev: live, force }
+        }
+        Step::Debounce => Input::DebounceFired,
+        Step::DiskChanged => Input::DiskChanged,
+        Step::Reload => Input::ReloadRequested,
+        Step::Lease(leased) => Input::LeaseChanged { leased: *leased },
+        Step::Move => {
+            note.dropped = note.in_flight();
+            Input::Rebound
+        }
+        Step::Done(outcome) => match answer(note, outcome) {
+            Some(input) => input,
+            None => return Vec::new(),
+        },
+        Step::Stale(outcome) => {
+            let now = note.in_flight();
+            let Some(&op_id) = note.ops.iter().rev().find(|&&op| Some(op) != now) else {
+                return Vec::new();
             };
-            let outcome = if is_write {
-                match rng.below(5) {
-                    0..=2 => {
-                        let t = rng.pick(&BODIES);
-                        IoOutcome::WriteOk {
-                            rev: *next_rev,
-                            hash: hash(t),
-                            text: Arc::from(t),
-                        }
-                    }
-                    3 => IoOutcome::WriteConflict(pick_disk(rng)),
-                    _ => IoOutcome::WriteError("disk full".into()),
-                }
-            } else {
-                match rng.below(5) {
-                    0..=3 => IoOutcome::ReadOk(pick_disk(rng)),
-                    _ => IoOutcome::ReadError("permission denied".into()),
-                }
-            };
+            let outcome = outcome.0.clone();
             Input::IoDone { op_id, outcome }
         }
+    };
+    let effects = note.state.apply(input);
+    for effect in &effects {
+        match effect {
+            Effect::StartWrite { op_id, .. } | Effect::StartRead { op_id } => note.ops.push(*op_id),
+            Effect::ResolveWaiters { up_to_rev } => note.waiting.retain(|w| w.0 > *up_to_rev),
+            Effect::FailWaiters { include_forced, .. } => note
+                .waiting
+                .retain(|w| w.1 == SaveMode::Force && !include_forced),
+            _ => {}
+        }
     }
+    effects
+}
+
+type Seen<'a> = Transition<'a, Note, Step, Effect>;
+
+const RULES: &[Rule<Note, Step, Effect>] = &[
+    ("every save is answered, or waits for the page", answered),
+    ("nothing waits on a task that was dropped", nothing_orphaned),
+    (
+        "one operation at a time, and only a read is replaced",
+        one_at_a_time,
+    ),
+    ("a stale answer changes nothing", stale_is_quiet),
+    (
+        "no reload while the page holds the note",
+        no_reload_while_leased,
+    ),
+    ("no reload over edits nobody asked to drop", edits_kept),
+];
+
+fn answered(t: &Seen) -> Result<(), String> {
+    match (t.after.state.io, t.after.waiting.as_slice()) {
+        (IoSlot::Idle, [_, ..]) if !t.after.state.leased => Err(format!(
+            "nothing is in flight, yet saves wait: {:?}",
+            t.after.waiting
+        )),
+        _ => Ok(()),
+    }
+}
+
+fn nothing_orphaned(t: &Seen) -> Result<(), String> {
+    match t.after.in_flight() {
+        Some(op) if Some(op) == t.after.dropped => Err(format!("{:?}", t.after.state.io)),
+        _ => Ok(()),
+    }
+}
+
+fn one_at_a_time(t: &Seen) -> Result<(), String> {
+    let started = t
+        .effects
+        .iter()
+        .filter(|e| matches!(e, Effect::StartWrite { .. } | Effect::StartRead { .. }))
+        .count();
+    let free = matches!(t.before.state.io, IoSlot::Idle | IoSlot::Reading { .. })
+        || matches!(t.step, Step::Done(_) | Step::Move);
+    match started {
+        0 => Ok(()),
+        1 if free => Ok(()),
+        n => Err(format!("{n} started over {:?}", t.before.state.io)),
+    }
+}
+
+fn stale_is_quiet(t: &Seen) -> Result<(), String> {
+    let changed = format!("{:?}", t.before.state) != format!("{:?}", t.after.state);
+    match t.step {
+        Step::Stale(_) if changed || !t.effects.is_empty() => Err(format!("{:?}", t.effects)),
+        _ => Ok(()),
+    }
+}
+
+fn reloads(t: &Seen) -> bool {
+    t.effects
+        .iter()
+        .any(|e| matches!(e, Effect::ApplyReload { .. }))
+}
+
+fn no_reload_while_leased(t: &Seen) -> Result<(), String> {
+    match t.before.state.leased && reloads(t) {
+        true => Err("reloaded".into()),
+        false => Ok(()),
+    }
+}
+
+fn edits_kept(t: &Seen) -> Result<(), String> {
+    let s = &t.before.state;
+    let asked = matches!(
+        s.io,
+        IoSlot::Reading {
+            user_reload: true,
+            ..
+        }
+    );
+    match reloads(t) && s.live_rev > s.saved_rev && !asked {
+        true => Err(format!("reloaded over edits up to {}", s.live_rev)),
+        false => Ok(()),
+    }
+}
+
+const NOTE: Machine<Note, Step, Effect> = Machine {
+    open,
+    choose,
+    apply,
+    rules: RULES,
+};
+
+#[test]
+fn random_steps_keep_every_promise() {
+    NOTE.explore("note state", cases(2000, 20000), 60);
 }
 
 #[test]
-fn random_interleavings_match_independent_reference_model() {
-    const BODIES: [&str; 5] = ["v0", "v1", "v2", "ext", "other"];
-    for case in 0..cases(2000, 20000) {
-        let mut rng = Rng::new(case as u64 + 1);
-        let init = if rng.one_in(4) {
-            DiskState::Missing
-        } else {
-            disk(rng.pick(&BODIES))
-        };
-        let mut state = NoteState::new(init.clone(), 0);
-        let mut model = RefNote::new(init, 0);
-        let mut ops: Vec<(u64, bool)> = Vec::new();
-        let mut next_rev = 0u64;
+fn a_forced_save_during_a_reload_that_finds_no_file_is_answered() {
+    let steps = [
+        Step::Reload,
+        Step::ForceSave,
+        Step::Done(Answer(IoOutcome::ReadOk(DiskState::Missing))),
+    ];
+    NOTE.replay(Note::new(disk("v0")), &steps);
+}
 
-        for step in 0..(40 + rng.below(50)) {
-            let input = random_input(&mut rng, &mut next_rev, &ops);
-            let effects = state.apply(input.clone());
-            let ctx = format!("case={case} step={step} input={input:?}");
-            model.step_and_check(&input, &effects, &state, &ctx);
-            if let Some(op) = model.active {
-                let entry = (op.id(), matches!(op, RefOp::Write { .. }));
-                if ops.last() != Some(&entry) {
-                    ops.push(entry);
-                }
-            }
-            if model.live_rev == 0 {
-                next_rev = 0;
-            }
-        }
-    }
+#[test]
+fn a_note_moved_while_it_is_written_is_written_again() {
+    NOTE.replay(Note::new(disk("v0")), &[Step::Edit, Step::Save, Step::Move]);
+}
+
+#[test]
+fn a_save_waiting_on_a_disk_check_is_answered_when_the_note_moves() {
+    let steps = [Step::DiskChanged, Step::Save, Step::Move];
+    NOTE.replay(Note::new(disk("v0")), &steps);
+}
+
+fn fails(
+    rule: &'static str,
+    before: Note,
+    step: Step,
+    effects: &[Effect],
+    after: Note,
+) -> &'static str {
+    let (_, check) = RULES.iter().find(|r| r.0 == rule).expect(rule);
+    let t = Transition {
+        before: &before,
+        step: &step,
+        effects,
+        after: &after,
+    };
+    assert!(check(&t).is_err(), "{rule} lets a broken step pass");
+    rule
+}
+
+#[test]
+fn every_rule_can_fail() {
+    let idle = Note::new(disk("v0"));
+    let mut waiting = idle.clone();
+    waiting.waiting.push((0, SaveMode::Force));
+    let mut writing = idle.clone();
+    writing.state.io = IoSlot::Writing {
+        op_id: 1,
+        rev: 0,
+        mode: SaveMode::Normal,
+    };
+    let mut orphaned = writing.clone();
+    orphaned.dropped = Some(1);
+    let mut leased = idle.clone();
+    leased.state.leased = true;
+    let mut dirty = idle.clone();
+    dirty.state.live_rev = 1;
+    let read = || Step::Done(Answer(IoOutcome::ReadOk(disk("ext"))));
+    let reload = [Effect::ApplyReload {
+        text: Arc::from("ext"),
+        hash: hash_bytes(b"ext"),
+        epoch: 1,
+    }];
+    let stale = Step::Stale(Answer(IoOutcome::ReadError("gone".into())));
+
+    let checked = [
+        fails(RULES[0].0, idle.clone(), Step::Save, &[], waiting),
+        fails(RULES[1].0, writing.clone(), Step::Move, &[], orphaned),
+        fails(
+            RULES[2].0,
+            writing.clone(),
+            Step::Edit,
+            &[Effect::StartRead { op_id: 2 }],
+            writing,
+        ),
+        fails(
+            RULES[3].0,
+            idle.clone(),
+            stale,
+            &[Effect::NotifyPhase],
+            idle.clone(),
+        ),
+        fails(RULES[4].0, leased, read(), &reload, idle.clone()),
+        fails(RULES[5].0, dirty, read(), &reload, idle),
+    ];
+    assert_eq!(checked.len(), RULES.len(), "every rule has a case");
 }
 
 #[test]
@@ -455,20 +398,4 @@ fn reset_clears_leased_flag() {
     assert!(state.leased);
     state.reset(disk("v1"), 0);
     assert!(!state.leased, "reset must clear leased for the new page");
-}
-
-#[test]
-fn a_forced_save_during_a_reload_that_finds_no_file_is_answered() {
-    let mut state = NoteState::new(disk("v0"), 0);
-    state.apply(Input::ReloadRequested);
-    state.apply(Input::Flush {
-        rev: 0,
-        force: true,
-    });
-    let outcome = IoOutcome::ReadOk(DiskState::Missing);
-    let effects = state.apply(Input::IoDone { op_id: 1, outcome });
-    assert!(effects.contains(&Effect::FailWaiters {
-        err: SaveError::Conflict,
-        include_forced: true,
-    }));
 }
