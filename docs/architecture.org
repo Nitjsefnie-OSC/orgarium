@@ -49,7 +49,7 @@ A decoration styles a range, hides it until the caret enters, hangs it left of t
 - *One process.* The first launch holds a file lock and listens on a local socket. A later launch hands its notes over and exits. A note that is already open gets its window focused.
 - *Leaving.* Close, quit, and Unix signals flush through one path with a 2-second deadline, and check again in the same turn that they act. The recent notes keep each note's caret, so a note opens again where it was left.
 
-The live index must equal one read fresh after random file changes, and ~NoteState~ must match a reference model over random interleavings. Merging external changes ([[https://github.com/andyp1xe1/orgarium/issues/56][#56]]) and caching the index in SQLite ([[https://github.com/andyp1xe1/orgarium/issues/57][#57]]) come next.
+The live index must equal one read fresh after random file changes, and ~NoteState~ must keep its promises over random steps, such as answering every save. Merging external changes ([[https://github.com/andyp1xe1/orgarium/issues/56][#56]]) and caching the index in SQLite ([[https://github.com/andyp1xe1/orgarium/issues/57][#57]]) come next.
 
 * Speed
 
