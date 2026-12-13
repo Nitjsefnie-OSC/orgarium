@@ -23,7 +23,7 @@ const ICON: f32 = 13.;
 pub const MOVE: Duration = Duration::from_millis(180);
 
 type Handler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
-type Hover = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+pub type Hover = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 #[derive(Clone)]
 pub struct Tab {
@@ -37,9 +37,31 @@ pub struct Tab {
     pub on_click: Handler,
     pub on_hover: Hover,
     pub on_menu: Option<OnMenu>,
+    /// A tab without drops takes no list row dragged onto it.
+    pub drops: Option<Drops>,
 }
 
 pub type OnMenu = Rc<dyn Fn(gpui::Point<Pixels>, &mut Window, &mut App)>;
+pub type OnDrop = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// What a tab does with a list row dragged over it, and dropped on it.
+#[derive(Clone)]
+pub struct Drops {
+    pub over: Hover,
+    pub drop: OnDrop,
+}
+
+fn takes_drops<E: InteractiveElement>(el: E, t: &Tab) -> E {
+    use crate::list::Dragged;
+    let Some(Drops { over, drop }) = t.drops.clone() else {
+        return el;
+    };
+    el.on_drag_move::<Dragged>(move |e, window, cx| {
+        over(e.bounds.contains(&e.event.position), window, cx)
+    })
+    .can_drop(|d, _, _| d.is::<Dragged>())
+    .on_drop(move |_: &Dragged, window, cx| drop(window, cx))
+}
 
 impl Tab {
     pub fn new(
@@ -60,6 +82,7 @@ impl Tab {
             on_click: Rc::new(on_click),
             on_hover: Rc::new(on_hover),
             on_menu: None,
+            drops: None,
         }
     }
 }
@@ -223,7 +246,7 @@ fn tab(
     );
     let id = t.id.clone();
     let (click, hover, menu) = (t.on_click.clone(), t.on_hover.clone(), t.on_menu.clone());
-    gpui_base::Button::new(t.id.clone())
+    takes_drops(gpui_base::Button::new(t.id.clone()), t)
         .role(Role::Tab)
         .accessibility_label(t.name.clone())
         .aria_selected(front)
@@ -363,7 +386,7 @@ impl RenderOnce for Sheet {
         let tab = self.tab.map(|(t, p)| {
             let (click, hover, menu) = (t.on_click.clone(), t.on_hover.clone(), t.on_menu.clone());
             let id = t.id.clone();
-            gpui_base::Button::new(t.id.clone())
+            takes_drops(gpui_base::Button::new(t.id.clone()), &t)
                 .role(Role::Tab)
                 .accessibility_label(t.name.clone())
                 .aria_selected(true)
