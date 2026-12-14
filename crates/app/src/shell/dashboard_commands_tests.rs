@@ -68,7 +68,13 @@ fn a_recent_note_s_x_and_a_notebook_s_tab_menu_take_them_off_their_lists_and_lea
     let dir = tempfile::tempdir().unwrap();
     let root = real(&dir);
     let mut app = app();
-    let (_, config, cx) = dashboard(&mut app, &root);
+    let (frame, config, cx) = dashboard(&mut app, &root);
+    let place = |cx: &mut VisualTestContext| {
+        frame.read_with(cx, |f, cx| match &f.shown {
+            super::frame::Shown::Dashboard(d) => d.read(cx).entries[0].notebook.clone(),
+            _ => panic!("the window shows Home"),
+        })
+    };
     let a = under(&root, "work/a.org");
     press(
         cx,
@@ -82,9 +88,16 @@ fn a_recent_note_s_x_and_a_notebook_s_tab_menu_take_them_off_their_lists_and_lea
     assert!(a.exists(), "the note itself stays");
 
     let work = root.join("work");
+    assert_eq!(place(cx), "work", "Home names the note's notebook");
     press(cx, &tab(&work), MouseButton::Right);
     press(cx, "menu-Remove from notebooks", MouseButton::Left);
     assert!(listed(&config).is_empty());
+    let folder = super::shown::folder(&work, super::shown::home().as_deref());
+    assert_eq!(
+        place(cx),
+        folder,
+        "and its folder once the notebook is gone"
+    );
     assert!(work.join("a.org").exists(), "its notes stay");
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
@@ -120,4 +133,28 @@ fn removing_a_notebook_s_tab_leaves_the_view_of_it_that_was_open() {
     assert_eq!(lit(cx), runtime::spine::Key::Home, "the view went with it");
     let chosen = frame.read_with(cx, |f, _| f.drawer.chosen.clone());
     assert_ne!(chosen, view);
+}
+
+#[test]
+fn home_draws_a_note_its_notebook_has_read_from_the_index_not_the_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = real(&dir);
+    let mut app = app();
+    let (frame, _, cx) = dashboard(&mut app, &root);
+    let work = root.join("work");
+    let show = |key: runtime::spine::Key, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| frame.update(cx, |f, cx| f.show_page(key, window, cx)));
+        cx.run_until_parked();
+    };
+    show(runtime::spine::Key::Notebook(work.clone()), cx);
+    fs::write(work.join("b.org"), "#+title: Beta on disk\n").unwrap();
+    show(runtime::spine::Key::Home, cx);
+    let titles = frame.read_with(cx, |f, cx| match &f.shown {
+        super::frame::Shown::Dashboard(d) => {
+            let entries = &d.read(cx).entries;
+            entries.iter().map(|e| e.title.clone()).collect::<Vec<_>>()
+        }
+        _ => panic!("the window shows Home"),
+    });
+    assert_eq!(titles, ["Alpha", "Beta"], "the index's, with no file read");
 }

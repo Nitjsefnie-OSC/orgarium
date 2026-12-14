@@ -80,12 +80,22 @@ impl LiveIndex {
         changed
     }
 
-    pub fn upsert(&mut self, path: PathBuf, mut entries: Vec<Note>) -> bool {
-        let modified = match self.files.get(&path).map(|(_, s)| s) {
+    pub fn upsert(&mut self, path: PathBuf, entries: Vec<Note>) -> bool {
+        self.upsert_read(path, entries, None)
+    }
+
+    pub fn upsert_read(
+        &mut self,
+        path: PathBuf,
+        mut entries: Vec<Note>,
+        read_at: Option<SystemTime>,
+    ) -> bool {
+        let known = match self.files.get(&path).map(|(_, s)| s) {
             Some(State::Read(notes)) => notes.first().and_then(|n| n.modified),
             Some(State::Listed(at)) => *at,
             Some(State::Gone) | None => None,
         };
+        let modified = read_at.max(known);
         entries.iter_mut().for_each(|n| n.modified = modified);
         let g = self.next_gen();
         self.apply_changes(g, vec![(path, entries)], Vec::new())

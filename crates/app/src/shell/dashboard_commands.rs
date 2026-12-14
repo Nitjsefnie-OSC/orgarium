@@ -83,6 +83,14 @@ impl Dashboard {
         cx.notify();
     }
 
+    pub(super) fn close_menu(&mut self, cx: &mut Context<Self>) {
+        if self.menu.take().is_some() {
+            self.recent.update(cx, |l, cx| l.hold(false, cx));
+            cx.emit(DashboardEvent::Lock(false));
+            cx.notify();
+        }
+    }
+
     fn on_menu(&mut self, event: &MenuEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(open) = self.menu.take() else {
             return;
@@ -103,11 +111,7 @@ impl Dashboard {
             (Row::Recent(p), 0) => cx.emit(DashboardEvent::Open(vec![p])),
             (Row::Recent(p), 1) => open_new_window(p, cx),
             (Row::Recent(p), 2) => cx.reveal_path(&p),
-            (Row::Recent(p), _) => {
-                forget(&p, cx);
-                self.entries.retain(|e| e.path != p);
-                self.show(cx);
-            }
+            (Row::Recent(p), _) => forget(&p, cx),
         }
     }
 }

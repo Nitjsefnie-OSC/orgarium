@@ -138,6 +138,7 @@ pub fn set_config(config: runtime::Config, cx: &mut App) {
         n.settings = Arc::new(config);
     }
     super::paste::keep_if_tracked(&roots(cx), cx);
+    cx.defer(super::files::refresh_dashboards);
 }
 
 pub(super) fn config(cx: &App) -> Arc<runtime::Config> {

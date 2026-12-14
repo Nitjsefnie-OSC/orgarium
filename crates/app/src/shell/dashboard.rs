@@ -114,7 +114,9 @@ impl Dashboard {
             .map(|(e, _)| e.clone())
             .collect();
         self.entries = known.into_iter().map(|(e, _)| e).collect();
-        self.show(cx);
+        if self.sort.is_none() || missing.is_empty() {
+            self.show(cx);
+        }
         self.read_missing(missing, cx);
     }
 
@@ -132,7 +134,10 @@ impl Dashboard {
                         *at = e;
                     }
                 }
-                d.draw(cx);
+                match d.sort {
+                    Some(_) => d.show(cx),
+                    None => d.draw(cx),
+                }
             });
         }));
     }

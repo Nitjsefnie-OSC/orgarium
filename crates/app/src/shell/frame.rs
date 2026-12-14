@@ -67,7 +67,10 @@ impl Frame {
         cx: &mut Context<Self>,
     ) -> Entity<Dashboard> {
         if let Some(home) = &self.home {
-            home.update(cx, |d, cx| d.refresh(cx));
+            home.update(cx, |d, cx| {
+                d.close_menu(cx);
+                d.refresh(cx)
+            });
         }
         let made = || cx.new(|cx| Dashboard::new(window, cx));
         self.home.get_or_insert_with(made).clone()
@@ -418,8 +421,7 @@ fn new_shell(
     cx: &mut Context<Frame>,
 ) -> Entity<Shell> {
     let caret = caret.or_else(|| caret_of(&loaded.path, cx));
-    let LoadedNote { path, scope, base } = loaded;
-    cx.new(|cx| Shell::new(path, scope, base, caret, chosen, window, cx))
+    cx.new(|cx| Shell::new(loaded, caret, chosen, window, cx))
 }
 
 fn options(cx: &App) -> WindowOptions {

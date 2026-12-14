@@ -14,6 +14,7 @@ use runtime::{
 };
 use std::path::Path;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 fn page_reader(page: &Entity<TextPage>) -> NoteReader {
     let (r, s) = (page.downgrade(), page.downgrade());
@@ -39,6 +40,7 @@ pub(crate) struct LoadedNote {
     pub path: CanonicalPath,
     pub scope: Scope,
     pub base: DiskState,
+    pub modified: Option<SystemTime>,
 }
 
 pub(crate) fn load_note(
@@ -55,7 +57,15 @@ pub(crate) fn load_note(
             runtime::read_note(&path)?
         };
         let scope = Scope::for_note(path.as_path(), &roots);
-        Ok(LoadedNote { path, scope, base })
+        let modified = std::fs::metadata(path.as_path())
+            .and_then(|m| m.modified())
+            .ok();
+        Ok(LoadedNote {
+            path,
+            scope,
+            base,
+            modified,
+        })
     })
 }
 
@@ -71,14 +81,18 @@ fn create_empty(path: &Path) {
 
 impl Shell {
     pub fn new(
-        path: CanonicalPath,
-        scope: Scope,
-        base: DiskState,
+        loaded: LoadedNote,
         caret: Option<usize>,
         chosen: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let LoadedNote {
+            path,
+            scope,
+            base,
+            modified,
+        } = loaded;
         let store = global_store(cx);
         let notebook = acquire_notebook(scope, cx);
         let page = Self::new_page(disk_text(&base), cx);
@@ -97,8 +111,7 @@ impl Shell {
             chosen,
             pending_close: None,
         };
-        shell.mount_page(page, path, Some(base), caret, false, window, cx);
-        shell.chosen = true;
+        shell.mount_page(page, path, Some((base, modified)), caret, false, window, cx);
         shell
     }
 
@@ -107,7 +120,7 @@ impl Shell {
         &mut self,
         page: Entity<TextPage>,
         path: CanonicalPath,
-        register_base: Option<DiskState>,
+        register_base: Option<(DiskState, Option<SystemTime>)>,
         caret: Option<usize>,
         notify: bool,
         window: &mut Window,
@@ -117,8 +130,9 @@ impl Shell {
             left(&self.path.clone(), self.caret(cx), cx);
         }
         let (reader, is_new) = (page_reader(&page), register_base.is_some());
+        let read_at = register_base.as_ref().and_then(|(_, at)| *at);
         match register_base {
-            Some(base) => {
+            Some((base, _)) => {
                 let rev = page.read(cx).editor.note.revision();
                 self.store
                     .update(cx, |s, _| s.register(path.clone(), base, rev, reader));
@@ -127,7 +141,7 @@ impl Shell {
         }
         let doc = page.read(cx).editor.note.doc().clone();
         self.notebook
-            .update(cx, |nb, cx| nb.update_from_doc(&path, &doc, cx));
+            .update(cx, |nb, cx| nb.update_from_read(&path, &doc, read_at, cx));
         let snap = self.notebook.read(cx).snapshot();
         page.update(cx, |p, cx| {
             offer(p, &snap, path.as_path(), cx);
@@ -309,7 +323,12 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), Miss> {
-        let LoadedNote { path, scope, base } = note;
+        let LoadedNote {
+            path,
+            scope,
+            base,
+            modified,
+        } = note;
         if !self.can_leave(cx) {
             return Err(Miss::CannotLeave);
         }
@@ -330,7 +349,7 @@ impl Shell {
             self.notebook = acquire_notebook(scope, cx);
             self._notebook_events = cx.subscribe(&self.notebook, Self::on_index);
         }
-        self.mount_page(page, path, Some(base), at, true, window, cx);
+        self.mount_page(page, path, Some((base, modified)), at, true, window, cx);
         Ok(())
     }
 

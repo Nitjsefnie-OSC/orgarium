@@ -280,8 +280,7 @@ impl Shell {
             };
             let _ = this.update_in(cx, |s, window, cx| {
                 s.chosen = chosen;
-                s.finish_nav(from, to, read, keys_stay, window, cx);
-                s.chosen = true;
+                s.finish_nav(from, to, read, keys_stay, window, cx)
             });
         }));
     }

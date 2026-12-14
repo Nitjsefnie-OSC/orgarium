@@ -58,6 +58,7 @@ pub(super) fn changed(change: notebook::PathChange, cx: &mut App) {
 
 pub(super) fn forget(path: &Path, cx: &mut App) {
     edit_recent(cx, |list| _ = list.remove(path));
+    cx.defer(super::files::refresh_dashboards);
 }
 
 fn edit_recent(cx: &mut App, edit: impl FnOnce(&mut RecentNotes)) {

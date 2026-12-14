@@ -151,4 +151,36 @@ fn a_note_listed_but_unread_is_never_taken_for_one_read() {
 
     let unsorted = notebook::Index::default().with_unread(true, vec![listed(&c), listed(&b)]);
     assert!(unsorted.has(&b) && unsorted.has(&c));
+
+    let mut idx = LiveIndex::new(root.clone());
+    let scan = idx.next_gen();
+    let opened = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(7);
+    idx.upsert_read(a.clone(), parsed(), Some(opened));
+    idx.list(scan, &[listed(&a)]);
+    idx.apply_changes(scan, vec![(a.clone(), parsed())], vec![]);
+    idx.finish_scan(scan, &[a.clone()].into_iter().collect());
+    let time = idx
+        .snapshot()
+        .notes()
+        .iter()
+        .find(|n| n.path == a)
+        .map(|n| n.modified);
+    assert_eq!(
+        time,
+        Some(Some(opened)),
+        "a note opened before its scan keeps the time it was read with"
+    );
+    let older = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(3);
+    idx.upsert_read(a.clone(), parsed(), Some(older));
+    let time = idx
+        .snapshot()
+        .notes()
+        .iter()
+        .find(|n| n.path == a)
+        .map(|n| n.modified);
+    assert_eq!(
+        time,
+        Some(Some(opened)),
+        "an older read never takes back a newer time"
+    );
 }
