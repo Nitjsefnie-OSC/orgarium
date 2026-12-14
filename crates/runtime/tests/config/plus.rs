@@ -1,5 +1,5 @@
 use super::setup;
-use runtime::{Look, Nesting, Query, Sources, Tab, nesting};
+use runtime::{Look, Nesting, Query, Sources, Tab, check_id, nesting};
 use std::fs;
 use std::path::PathBuf;
 
@@ -50,6 +50,41 @@ fn a_link_into_a_notebook_is_inside_it() {
     std::os::unix::fs::symlink(home.join("notes/work"), home.join("link")).unwrap();
     let answer = nesting(&home.join("link"), &[home.join("notes")]);
     assert_eq!(answer, Nesting::Inside(home.join("notes")));
+}
+
+#[test]
+fn an_id_is_checked_and_suggested_from_a_name() {
+    let taken = ["work", "notes", "notes-2"];
+    let checks = [
+        ("work-2", Ok(())),
+        ("", Err("An id cannot be empty.")),
+        (
+            "Work",
+            Err("An id is lowercase letters, digits, and dashes."),
+        ),
+        (
+            "a b",
+            Err("An id is lowercase letters, digits, and dashes."),
+        ),
+        ("work", Err("The view work has that id already.")),
+    ];
+    for (id, want) in checks {
+        let got = check_id(id, taken);
+        assert_eq!(got, want.map_err(str::to_owned), "{id:?}");
+    }
+    let suggested = [
+        ("Recipes", "recipes"),
+        ("My  Work!", "my-work"),
+        ("Été 2026", "t-2026"),
+        ("work", "work-2"),
+        ("Notes", "notes-3"),
+        ("…", "view"),
+    ];
+    for (name, want) in suggested {
+        let got = runtime::suggest_id(name, taken);
+        assert_eq!(got, want, "{name:?}");
+        assert_eq!(check_id(&got, taken), Ok(()), "{name:?}");
+    }
 }
 
 fn over(id: &str, folder: PathBuf, name: &str, theme: &str) -> Tab {

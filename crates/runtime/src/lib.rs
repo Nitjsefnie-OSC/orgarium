@@ -20,8 +20,8 @@ pub mod test_support;
 mod watch;
 
 pub use config::{
-    Config, ConfigFile, Look, Nested, Nesting, Problem, Query, Removal, Sources, Tab, nested,
-    nesting, resolve_folder,
+    Config, ConfigFile, Look, Nested, Nesting, Problem, Query, Removal, Sources, Tab, check_id,
+    nested, nesting, resolve_folder, suggest_id,
 };
 pub use copy::{Copied, Links, copy_as, copy_free, new_ids};
 pub use files::{

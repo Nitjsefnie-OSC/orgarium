@@ -1,4 +1,5 @@
 use super::ConfigFile;
+use super::id::is_id;
 use super::model::{Config, Look, Problem, Query, Sources, Tab};
 use super::nest::{left_out, resolve_folder};
 use serde::Deserialize;
@@ -192,11 +193,6 @@ impl ConfigFile {
             look,
         })
     }
-}
-
-fn is_id(id: &str) -> bool {
-    let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
-    !id.is_empty() && id.chars().all(allowed)
 }
 
 fn unique(tab: Tab, tabs: &[Tab], at: &[usize]) -> Result<Tab, String> {

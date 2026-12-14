@@ -1,3 +1,4 @@
+mod id;
 mod model;
 mod nest;
 mod parse;
@@ -9,6 +10,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Component, MAIN_SEPARATOR, Path, PathBuf};
 use toml_edit::DocumentMut;
 
+pub use id::{check_id, suggest_id};
 pub use model::{Config, Look, Problem, Query, Removal, Sources, Tab};
 pub use nest::{Nested, Nesting, nested, nesting, resolve_folder};
 
