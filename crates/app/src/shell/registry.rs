@@ -97,7 +97,7 @@ pub(super) fn indexed_note(path: &std::path::Path, cx: &App) -> Option<notebook:
     for nb in live_notebooks(cx) {
         let snap = nb.read(cx).snapshot();
         if let Some(n) = snap.notes().iter().find(|n| !n.heading && n.path == path) {
-            return Some(n.clone());
+            return Some(notebook::Note::clone(n));
         }
     }
     None

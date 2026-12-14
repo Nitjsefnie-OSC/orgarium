@@ -222,7 +222,7 @@ fn a_list_draws_once_the_keys_it_sorts_and_filters_by_are_known() {
     let (frame, work, cx) = page_on_plan(&mut app, &real(&dir));
     let notebook = with_page(&frame, cx, |p, _| p.notebook().clone());
     let read = notebook.read_with(cx, |n, _| n.snapshot());
-    let walked = |n: &notebook::Note| Listed {
+    let walked = |n: &std::sync::Arc<notebook::Note>| Listed {
         path: n.path.clone(),
         modified: n.modified,
     };
@@ -234,7 +234,7 @@ fn a_list_draws_once_the_keys_it_sorts_and_filters_by_are_known() {
         path: under(&work, "meetings/found.org"),
         modified: None,
     };
-    let rescanned = Index::from_notes(work.clone(), read.notes().to_vec(), true)
+    let rescanned = Index::from_shared(work.clone(), read.notes().to_vec(), true)
         .with_unread(true, vec![found])
         .with_folders(read.folders().to_vec());
     let (listed, rescanned) = (std::sync::Arc::new(listed), std::sync::Arc::new(rescanned));

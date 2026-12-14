@@ -143,7 +143,8 @@ fn notebooks(top: &Path) -> (PathBuf, PathBuf, [Index; 3]) {
     let lone = work.join("lone.org");
     let unsaved = notebook::notes_in(&org_syntax::parse("[[file:a.org]]\n"), &lone);
     let notes = index.notes().iter().filter(|n| n.path != lone).cloned();
-    let live = Index::from_notes(work.clone(), notes.chain(unsaved).collect(), true);
+    let unsaved = unsaved.into_iter().map(std::sync::Arc::new);
+    let live = Index::from_shared(work.clone(), notes.chain(unsaved).collect(), true);
     (work, other, [index, there, live])
 }
 
