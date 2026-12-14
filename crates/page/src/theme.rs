@@ -161,7 +161,11 @@ pub fn named(name: &str) -> Option<Theme> {
 
 /// A fixed hash, so a repository takes the same theme wherever it is cloned.
 pub fn for_folder(folder: &str) -> Theme {
-    Theme::of_hue(HUES[(fnv1a(folder) % 12) as usize].1)
+    named(hue_for(folder)).expect("one of the hues")
+}
+
+pub fn hue_for(folder: &str) -> &'static str {
+    HUES[(fnv1a(folder) % 12) as usize].0
 }
 
 pub fn fnv1a(text: &str) -> u32 {

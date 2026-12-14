@@ -1,4 +1,4 @@
-use note_page::theme::{HUES, Theme, fnv1a, for_folder, named, names};
+use note_page::theme::{HUES, Theme, fnv1a, for_folder, hue_for, named, names};
 
 #[test]
 fn fnv1a_is_the_standard_32_bit_hash() {
@@ -24,6 +24,11 @@ fn a_theme_is_named_in_any_case_and_any_other_name_is_refused() {
 fn without_a_name_the_folder_picks_the_same_theme_every_time_among_the_12() {
     assert_eq!(for_folder("work"), for_folder("work"));
     assert_eq!(Some(for_folder("work")), named("red"));
+    assert_eq!(
+        hue_for("work"),
+        "red",
+        "a tab turned into a view keeps its hue by name"
+    );
     assert_eq!(Some(for_folder("notes")), named("violet"));
     let all: std::collections::HashSet<String> = (0..200)
         .map(|i| format!("{:?}", for_folder(&format!("folder-{i}")).hue))
