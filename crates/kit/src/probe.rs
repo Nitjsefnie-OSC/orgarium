@@ -25,6 +25,8 @@ pub struct Controls {
     pub sheets: Vec<Hsla>,
     pub ends: Vec<(i32, i32)>,
     pub full: Vec<SharedString>,
+    /// Opaque fills over the window's body, with the radius of their bottom-right corner.
+    pub papers: Vec<(Bounds<Pixels>, f32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,6 +145,7 @@ impl Controls {
         c.sheets.clear();
         c.ends.clear();
         c.full.clear();
+        c.papers.clear();
     }
 
     pub fn get(cx: &App, name: &str) -> Option<Bounds<Pixels>> {
