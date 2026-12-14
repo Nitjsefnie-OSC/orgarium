@@ -101,9 +101,11 @@ impl Frame {
     }
 
     fn show(&mut self, shown: Shown, window: &mut Window, cx: &mut Context<Self>) {
+        let was = self.lit(cx);
         self._shown_events = Self::listen(&shown, window, cx);
-        self.shown = shown;
+        let left = std::mem::replace(&mut self.shown, shown);
         self.sync_drawer(window, cx);
+        self.start_sweep(left, was, window, cx);
         self.focus_page(window, cx);
     }
 
@@ -357,12 +359,7 @@ impl Render for Frame {
         let lit = runtime::spine::find(&self.lit(cx), &spine);
         note_page::theme::set(super::spine_tabs::theme(&lit, &spine));
         self.sidebar_works = self.sidebar_works(window, cx);
-        let body = match &self.shown {
-            Shown::Note(shell) => shell.clone().into_any_element(),
-            Shown::Dashboard(d) => d.clone().into_any_element(),
-            Shown::Notebook(p) => p.clone().into_any_element(),
-            Shown::Empty(tab) => super::notebook_page::empty(tab, cx),
-        };
+        let body = self.body_of(&self.shown, cx);
         let below = div()
             .relative()
             .size_full()

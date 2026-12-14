@@ -84,6 +84,7 @@ mod spine_model_tests;
 mod spine_tabs;
 #[cfg(test)]
 mod spine_tests;
+mod sweep;
 #[cfg(test)]
 mod tests;
 pub mod ui_state;

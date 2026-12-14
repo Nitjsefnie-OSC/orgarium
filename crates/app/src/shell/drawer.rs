@@ -51,6 +51,8 @@ pub(super) struct Drawer {
     pub rise: Cell<f32>,
     pub drawn: Cell<bool>,
     pub parting: RefCell<Option<Key>>,
+    pub sweep: RefCell<Option<super::sweep::Sweep>>,
+    pub drawn_at: Cell<(f32, bool)>,
     pub focus: FocusHandle,
     _events: Vec<Subscription>,
 }
@@ -84,6 +86,8 @@ impl Drawer {
             rise: Cell::new(RISE),
             drawn: Cell::new(false),
             parting: RefCell::default(),
+            sweep: RefCell::default(),
+            drawn_at: Cell::default(),
             focus: cx.focus_handle(),
             _events: Vec::new(),
         }
