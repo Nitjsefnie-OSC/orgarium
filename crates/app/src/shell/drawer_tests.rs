@@ -411,3 +411,42 @@ fn the_drawer_goes_when_the_pointer_leaves_it_slowly_through_its_edge() {
     rest(cx, right + 40., 600.);
     assert_eq!(drawer(cx), (false, false), "further on, it goes");
 }
+
+/// GPUI keeps the last place the pointer was in the window after it leaves.
+fn out_of_window(cx: &mut VisualTestContext, x: f32, y: f32) {
+    let at = gpui::point(px(x), px(y));
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    let left = gpui::MouseExitEvent {
+        position: at,
+        ..Default::default()
+    };
+    cx.simulate_event(left);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(500));
+    cx.run_until_parked();
+}
+
+#[test]
+fn the_drawer_goes_when_the_pointer_leaves_the_window_and_does_not_open_once_it_has() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let (_, _, cx) = plan(&mut app, &real(&dir));
+    out_of_window(cx, 1., 600.);
+    assert_eq!(
+        drawer(cx),
+        (false, false),
+        "out through the spine, it opens not"
+    );
+    on_spine(cx);
+    rest(cx, 150., 600.);
+    assert_eq!(drawer(cx), (true, false));
+    out_of_window(cx, 150., 1.);
+    assert_eq!(
+        drawer(cx),
+        (false, false),
+        "out through the drawer, it goes"
+    );
+    on_spine(cx);
+    out_of_window(cx, 1., 600.);
+    assert_eq!(drawer(cx), (false, false), "out through the spine, it goes");
+}
