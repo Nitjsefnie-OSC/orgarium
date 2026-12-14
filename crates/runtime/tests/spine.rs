@@ -9,17 +9,15 @@ fn notebook(root: &str) -> runtime::Tab {
     }
 }
 
-fn view(name: &str, sources: Sources, filter: Option<&str>) -> runtime::Tab {
+fn view(id: &str, sources: Sources, filter: Option<&str>) -> runtime::Tab {
     runtime::Tab::View {
+        id: id.to_owned(),
         query: Query {
             sources,
             filter: filter.map(str::to_owned),
         },
         inbox: None,
-        look: Look {
-            name: Some(name.to_owned()),
-            theme: None,
-        },
+        look: Look::default(),
     }
 }
 
@@ -29,9 +27,9 @@ fn folders(of: &[(&str, &str)]) -> Sources {
 }
 
 fn spine(config: Vec<runtime::Tab>) -> (Vec<Tab>, Vec<String>) {
-    let labels = config.iter().map(|t| match (t.root(), &t.look().name) {
-        (Some(root), _) => root.display().to_string(),
-        (None, name) => name.clone().unwrap_or_default(),
+    let labels = config.iter().map(|t| match t {
+        runtime::Tab::Notebook { root, .. } => root.display().to_string(),
+        runtime::Tab::View { id, .. } => id.clone(),
     });
     let built_in = ["Home".to_owned(), "Inbox".to_owned()].into_iter();
     let labels = built_in.chain(labels).collect();
@@ -40,8 +38,7 @@ fn spine(config: Vec<runtime::Tab>) -> (Vec<Tab>, Vec<String>) {
         ..Default::default()
     };
     let inbox = Tab::inbox(inbox.inbox_folder());
-    let tabs = config.into_iter().enumerate();
-    let tabs = tabs.map(|(at, t)| Tab::of_config(at, t));
+    let tabs = config.into_iter().map(Tab::of_config);
     ([Tab::HOME, inbox].into_iter().chain(tabs).collect(), labels)
 }
 
@@ -167,10 +164,22 @@ fn a_notebook_shows_a_tree_of_its_folder_and_a_view_over_one_folder_a_list_of_it
         let tab = &tabs[labels.iter().position(|l| l == tab).unwrap()];
         assert_eq!(tab.reach(&tabs), want, "{:?}", tab.key());
     }
-    let git = Tab::of_config(9, notebook("/g"));
+    let git = Tab::of_config(notebook("/g"));
     assert_eq!(
         git.reach(&tabs),
         Some(reach("/g", "/g", "/g", true)),
         "off the spine"
     );
+}
+
+#[test]
+fn a_tab_puts_nothing_where_no_notebook_on_the_spine_holds_it() {
+    let mut stray = view("stray", folders(&[("/a", "x")]), None);
+    if let runtime::Tab::View { inbox, .. } = &mut stray {
+        *inbox = Some(PathBuf::from("/c/new"));
+    }
+    let (tabs, _) = spine(vec![notebook("/a"), stray]);
+    assert_eq!(tabs[3].put(&tabs), None);
+    let kept = tabs[2].put(&tabs).map(|p| p.tab);
+    assert_eq!(kept, Some(Key::Notebook("/a".into())));
 }

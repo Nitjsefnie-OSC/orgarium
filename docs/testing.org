@@ -30,7 +30,7 @@ A test earns its place in ~make test~ by guarding an invariant, a reference, dat
 
 Where nothing independent can answer, a test states what the code promises, never a second copy of the code: a copy makes the same mistakes. ~testkit::Machine~ runs random steps through the real code. ~choose~ picks a step from what can happen now, ~apply~ runs it, and named rules see the state before, the step's effects, and the state after. A failure shrinks to the fewest steps that break the same rule, and ~replay~ pins them as a test. Each rule has a case in which it fails, so a rule that cannot fail is noticed.
 
-~NoteState~ is tested this way: every save is answered, or waits for the page; nothing waits on a task that was dropped; one operation at a time, and only a read is replaced; a stale answer changes nothing; and no reload while the page holds the note, or over edits nobody asked to drop.
+~NoteState~ is tested this way: every save is answered, or waits for the page; nothing waits on a task that was dropped; one operation at a time, and only a read is replaced; a stale answer changes nothing; and no reload while the page holds the note, or over edits nobody asked to drop. The spine is too, over random edits of ~config.toml~ run through its real writer: a tab keeps what it puts only where it lists it, and else names the tab that shows it; what a tab puts lands in a notebook; the spine lists the notebooks and the folder views in order; and a key stays with its tab.
 
 * Inputs and privacy
 

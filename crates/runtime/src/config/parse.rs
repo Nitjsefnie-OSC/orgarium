@@ -21,7 +21,7 @@ struct Top {
 #[derive(Deserialize)]
 #[serde(
     untagged,
-    expecting = "a tab is a notebook (notebook, name, theme) or a view (folders, filter, inbox, name, theme)"
+    expecting = "a tab is a notebook (notebook, name, theme) or a view (id, folders, filter, inbox, name, theme)"
 )]
 enum RawTab {
     Notebook(RawNotebook),
@@ -39,6 +39,7 @@ struct RawNotebook {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawView {
+    id: Option<String>,
     folders: Option<Vec<String>>,
     filter: Option<String>,
     inbox: Option<String>,
@@ -57,7 +58,7 @@ impl ConfigFile {
         };
         let new_notebooks = path("new_notebooks", top.new_notebooks)?;
         let inbox = path("inbox", top.inbox)?;
-        let listed_notebooks = self.listed(doc);
+        let (listed_notebooks, listed_views) = self.listed(doc);
         let entries = self.decode(doc)?;
         let (roots, mut out) = self.nesting(&entries);
         let inbox = inbox.map(|w| locate(&w, &roots).ok_or(w));
@@ -69,7 +70,8 @@ impl ConfigFile {
             if out.iter().any(|(j, _)| *j == i) {
                 continue;
             }
-            match entry.and_then(|raw| self.resolve(raw, &roots)) {
+            let tab = entry.and_then(|raw| self.resolve(raw, &roots));
+            match tab.and_then(|tab| unique(tab, &tabs, &at)) {
                 Ok(tab) => {
                     tabs.push(tab);
                     at.push(i);
@@ -83,20 +85,26 @@ impl ConfigFile {
             inbox: inbox.and_then(Result::ok),
             tabs,
             listed_notebooks,
+            listed_views,
             problems: out.into_iter().map(|(_, p)| p).collect(),
         };
         Ok(Loaded { config, at })
     }
 
-    fn listed(&self, doc: &DocumentMut) -> Vec<PathBuf> {
+    /// What the file names, problems and all, so what the app keeps for a tab outlasts a
+    /// mistake in its entry.
+    fn listed(&self, doc: &DocumentMut) -> (Vec<PathBuf>, Vec<String>) {
         let Some(Item::ArrayOfTables(list)) = doc.get("tab") else {
-            return Vec::new();
+            return Default::default();
         };
-        let written = list.iter().filter_map(|t| t.get("notebook")?.as_str());
-        written
-            .filter(|w| !w.is_empty())
-            .map(|w| self.expand(w))
-            .collect()
+        let written = |key: &'static str| {
+            let each = list.iter().filter_map(move |t| t.get(key)?.as_str());
+            each.filter(|w| !w.is_empty())
+        };
+        let notebooks = written("notebook").map(|w| self.expand(w)).collect();
+        let views = list.iter().filter(|t| !t.contains_key("notebook"));
+        let ids = views.filter_map(|t| Some(t.get("id")?.as_str()?.to_owned()));
+        (notebooks, ids.collect())
     }
 
     fn decode(&self, doc: &DocumentMut) -> io::Result<Vec<Result<RawTab, String>>> {
@@ -152,6 +160,15 @@ impl ConfigFile {
             }
             RawTab::View(view) => view,
         };
+        let id = match view.id {
+            None => return Err("a view needs an id".into()),
+            Some(id) if !is_id(&id) => {
+                return Err(format!(
+                    "id {id:?} is not lowercase letters, digits, and dashes"
+                ));
+            }
+            Some(id) => id,
+        };
         let sources = match (view.folders, &view.filter) {
             (Some(list), _) if !list.is_empty() => {
                 Sources::Folders(list.iter().map(resolve).collect::<Result<_, _>>()?)
@@ -168,7 +185,29 @@ impl ConfigFile {
             name: view.name,
             theme: view.theme,
         };
-        Ok(Tab::View { query, inbox, look })
+        Ok(Tab::View {
+            id,
+            query,
+            inbox,
+            look,
+        })
+    }
+}
+
+fn is_id(id: &str) -> bool {
+    let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+    !id.is_empty() && id.chars().all(allowed)
+}
+
+fn unique(tab: Tab, tabs: &[Tab], at: &[usize]) -> Result<Tab, String> {
+    let taken = (tab.id()).and_then(|id| tabs.iter().position(|t| t.id() == Some(id)));
+    match taken {
+        Some(k) => Err(format!(
+            "id {:?} is taken by tab {}",
+            tab.id().unwrap_or_default(),
+            at[k] + 1
+        )),
+        None => Ok(tab),
     }
 }
 

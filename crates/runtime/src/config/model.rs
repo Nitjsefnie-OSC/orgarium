@@ -8,6 +8,7 @@ pub struct Config {
     pub inbox: Option<PathBuf>,
     pub tabs: Vec<Tab>,
     pub listed_notebooks: Vec<PathBuf>,
+    pub listed_views: Vec<String>,
     pub problems: Vec<Problem>,
 }
 
@@ -15,8 +16,10 @@ pub struct Config {
 pub enum Tab {
     /// A tracked folder: new notes go where they are put in its tree, else its root.
     Notebook { root: PathBuf, look: Look },
-    /// The notes a query keeps, as a list; new notes go to its inbox, else the Inbox.
+    /// The notes a query keeps, as a list; new notes go to its inbox, else the Inbox. Its id
+    /// is what the app keeps its state by, and its name unless it has one.
     View {
+        id: String,
         query: Query,
         inbox: Option<PathBuf>,
         look: Look,
@@ -72,6 +75,13 @@ impl Tab {
         match self {
             Tab::Notebook { root, .. } => Some(root),
             Tab::View { .. } => None,
+        }
+    }
+
+    pub fn id(&self) -> Option<&str> {
+        match self {
+            Tab::Notebook { .. } => None,
+            Tab::View { id, .. } => Some(id),
         }
     }
 

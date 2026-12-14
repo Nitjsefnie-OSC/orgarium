@@ -8,12 +8,12 @@ const NOTEBOOKS: &str = "new_notebooks = \"~/Notes\"\ninbox = \"~/notes/inbox\"\
     [[tab]]\nnotebook = \"~/notes\"\nname = \"Notes\"\ntheme = \"orange\"\n\n\
     [[tab]]\nnotebook = \"~/school\"\n";
 
-const VIEWS: &str = "\n[[tab]]\nfolders = [\"~/notes/work\"]\n\n\
-    [[tab]]\nfolders = [\"~/notes\"]\nfilter = \"#travel\"\ninbox = \"~/notes/travel\"\nname = \"Travel\"\n\n\
-    [[tab]]\nfolders = [\"~/notes\", \"~/school\"]\nfilter = \"#exam\"\ninbox = \"~/school/exams\"\ntheme = \"red\"\n\n\
-    [[tab]]\nfilter = \"#todo\"\n\n\
-    [[tab]]\nfolders = [\"~/notes/a\", \"~/school/b\"]\n\n\
-    [[tab]]\nfolders = [\"~/notes/c\"]\ninbox = \"~/school/d\"\n";
+const VIEWS: &str = "\n[[tab]]\nid = \"work\"\nfolders = [\"~/notes/work\"]\n\n\
+    [[tab]]\nid = \"travel\"\nfolders = [\"~/notes\"]\nfilter = \"#travel\"\ninbox = \"~/notes/travel\"\nname = \"Travel\"\n\n\
+    [[tab]]\nid = \"exams\"\nfolders = [\"~/notes\", \"~/school\"]\nfilter = \"#exam\"\ninbox = \"~/school/exams\"\ntheme = \"red\"\n\n\
+    [[tab]]\nid = \"todo\"\nfilter = \"#todo\"\n\n\
+    [[tab]]\nid = \"a-and-b\"\nfolders = [\"~/notes/a\", \"~/school/b\"]\n\n\
+    [[tab]]\nid = \"c\"\nfolders = [\"~/notes/c\"]\ninbox = \"~/school/d\"\n";
 
 fn put(file: &ConfigFile, text: &str) {
     fs::create_dir_all(file.path.parent().unwrap()).unwrap();
@@ -35,9 +35,16 @@ fn look(name: Option<&str>, theme: Option<&str>) -> Look {
     }
 }
 
-fn view(sources: Sources, filter: Option<&str>, inbox: Option<PathBuf>, look: Look) -> Tab {
+fn view(
+    id: &str,
+    sources: Sources,
+    filter: Option<&str>,
+    inbox: Option<PathBuf>,
+    look: Look,
+) -> Tab {
     let filter = filter.map(Into::into);
     Tab::View {
+        id: id.into(),
         query: Query { sources, filter },
         inbox,
         look,
@@ -50,11 +57,7 @@ fn names(config: &Config) -> Vec<String> {
             .name
             .clone()
             .unwrap_or_else(|| root.file_name().unwrap().to_string_lossy().into_owned()),
-        Tab::View { query, look, .. } => look
-            .name
-            .clone()
-            .or(query.filter.clone())
-            .unwrap_or_default(),
+        Tab::View { id, look, .. } => look.name.clone().unwrap_or_else(|| id.clone()),
     };
     config.tabs.iter().map(name).collect()
 }
@@ -80,27 +83,37 @@ fn the_tabs_read_as_written_and_views_written_by_the_app_read_back_the_same() {
                 root: school.clone(),
                 look: Look::default(),
             },
-            view(folders(&[(&notes, "work")]), None, None, Look::default()),
             view(
+                "work",
+                folders(&[(&notes, "work")]),
+                None,
+                None,
+                Look::default(),
+            ),
+            view(
+                "travel",
                 folders(&[(&notes, "")]),
                 Some("#travel"),
                 inbox(&notes, "travel"),
                 look(Some("Travel"), None),
             ),
             view(
+                "exams",
                 folders(&[(&notes, ""), (&school, "")]),
                 Some("#exam"),
                 inbox(&school, "exams"),
                 look(None, Some("red")),
             ),
-            view(Sources::All, Some("#todo"), None, Look::default()),
+            view("todo", Sources::All, Some("#todo"), None, Look::default()),
             view(
+                "a-and-b",
                 folders(&[(&notes, "a"), (&school, "b")]),
                 None,
                 None,
                 Look::default(),
             ),
             view(
+                "c",
                 folders(&[(&notes, "c")]),
                 None,
                 inbox(&school, "d"),
@@ -108,6 +121,9 @@ fn the_tabs_read_as_written_and_views_written_by_the_app_read_back_the_same() {
             ),
         ],
         listed_notebooks: vec![notes.clone(), school.clone()],
+        listed_views: ["work", "travel", "exams", "todo", "a-and-b", "c"]
+            .map(Into::into)
+            .into(),
         problems: Vec::new(),
     };
     let config = file.load().unwrap();
@@ -122,10 +138,16 @@ fn the_tabs_read_as_written_and_views_written_by_the_app_read_back_the_same() {
     assert_eq!((own[5], own[6]), (None, None), "the app's Inbox");
     put(&file, NOTEBOOKS);
     for tab in &config.tabs[2..] {
-        let Tab::View { query, inbox, look } = tab else {
+        let Tab::View {
+            id,
+            query,
+            inbox,
+            look,
+        } = tab
+        else {
             unreachable!()
         };
-        file.add_view(query, inbox.as_deref(), look).unwrap();
+        file.add_view(id, query, inbox.as_deref(), look).unwrap();
     }
     assert_eq!(text(&file), format!("{NOTEBOOKS}{VIEWS}"));
     assert_eq!(file.load().unwrap(), want);
@@ -137,43 +159,70 @@ fn an_entry_with_a_problem_is_reported_and_left_out() {
     let no_notebook = "\"~/c\" is not inside any notebook";
     let empty = |key: &str| format!("tab 3: {key} names an empty path");
     let (empty_folders, empty_inbox) = (empty("folders"), empty("inbox"));
+    let bad_id =
+        |id: &str| format!("tab 3: id {id:?} is not lowercase letters, digits, and dashes");
     let cases: &[(&str, Option<&str>)] = &[
-        ("folders = [\"~/a/x/y\"]", None),
-        ("folders = [\"~/a\"]", None),
-        ("filter = \"t\"", None),
-        ("filter = \"t\"\ninbox = \"~/b/x\"", None),
+        ("id = \"v\"\nfolders = [\"~/a/x/y\"]", None),
+        ("id = \"v\"\nfolders = [\"~/a\"]", None),
+        ("id = \"v\"\nfilter = \"t\"", None),
+        ("id = \"v\"\nfilter = \"t\"\ninbox = \"~/b/x\"", None),
         (
-            "folders = [\"~/a\"]\nfilter = \"t\"\ninbox = \"~/b/x\"",
+            "id = \"v\"\nfolders = [\"~/a\"]\nfilter = \"t\"\ninbox = \"~/b/x\"",
             None,
         ),
-        ("folders = [\"~/a/x\"]\ninbox = \"~/b/y\"", None),
-        ("folders = [\"~/c\"]\nfilter = \"t\"", Some(no_notebook)),
-        ("folders = [\"~/a\", \"~/c\"]", Some(no_notebook)),
-        ("filter = \"t\"\ninbox = \"~/c\"", Some(no_notebook)),
+        ("id = \"v\"\nfolders = [\"~/a/x\"]\ninbox = \"~/b/y\"", None),
         (
-            "name = \"Nothing\"",
+            "id = \"v\"\nfolders = [\"~/c\"]\nfilter = \"t\"",
+            Some(no_notebook),
+        ),
+        (
+            "id = \"v\"\nfolders = [\"~/a\", \"~/c\"]",
+            Some(no_notebook),
+        ),
+        (
+            "id = \"v\"\nfilter = \"t\"\ninbox = \"~/c\"",
+            Some(no_notebook),
+        ),
+        (
+            "id = \"v\"\nname = \"Nothing\"",
             Some("tab 3: a view needs folders or filter"),
         ),
         (
-            "folders = []",
+            "id = \"v\"\nfolders = []",
             Some("tab 3: a view needs folders or filter"),
         ),
-        ("folders = \"~/a\"", Some(serde)),
-        ("in = [\"~/a\"]", Some(serde)),
+        ("id = \"v\"\nfolders = \"~/a\"", Some(serde)),
+        ("id = \"v\"\nin = [\"~/a\"]", Some(serde)),
         ("notebook = \"~/c\"\nfolders = [\"~/a\"]", Some(serde)),
         ("notebook = \"~/c\"\nfilter = \"t\"", Some(serde)),
         ("notebook = \"~/c\"\ninbox = \"~/c/p\"", Some(serde)),
-        ("folders = [\"~/a\"]\nfolder = \"x\"", Some(serde)),
+        (
+            "id = \"v\"\nfolders = [\"~/a\"]\nfolder = \"x\"",
+            Some(serde),
+        ),
         ("notebook = \"~/c\"\nname = true", Some(serde)),
-        ("folders = [\"~/a\", 1]", Some(serde)),
-        ("filter = 2", Some(serde)),
+        ("id = \"v\"\nfolders = [\"~/a\", 1]", Some(serde)),
+        ("id = \"v\"\nfilter = 2", Some(serde)),
+        ("folders = [\"~/a\"]", Some("tab 3: a view needs an id")),
+        ("id = \"\"\nfolders = [\"~/a\"]", Some(&bad_id(""))),
+        ("id = \"Work\"\nfolders = [\"~/a\"]", Some(&bad_id("Work"))),
+        (
+            "id = \"my work\"\nfolders = [\"~/a\"]",
+            Some(&bad_id("my work")),
+        ),
         (
             "notebook = \"\"",
             Some("tab 3: notebook names an empty path"),
         ),
-        ("folders = [\"\"]", Some(&empty_folders)),
-        ("folders = [\"~/a\", \"\"]", Some(&empty_folders)),
-        ("filter = \"t\"\ninbox = \"\"", Some(&empty_inbox)),
+        ("id = \"v\"\nfolders = [\"\"]", Some(&empty_folders)),
+        (
+            "id = \"v\"\nfolders = [\"~/a\", \"\"]",
+            Some(&empty_folders),
+        ),
+        (
+            "id = \"v\"\nfilter = \"t\"\ninbox = \"\"",
+            Some(&empty_inbox),
+        ),
         ("notebook = \"~/a/.\"", Some(" has a tab already")),
         ("notebook = \"~/b/in\"", Some(" is inside the notebook")),
     ];
@@ -202,12 +251,32 @@ fn an_entry_with_a_problem_is_reported_and_left_out() {
 }
 
 #[test]
+fn a_view_whose_id_is_taken_is_reported_and_left_out_and_not_added() {
+    let (_dir, file) = setup();
+    let home = file.home.clone().unwrap();
+    let text = "[[tab]]\nnotebook = \"~/a\"\n[[tab]]\nid = \"work\"\nfolders = [\"~/a/x\"]\n\
+                [[tab]]\nid = \"work\"\nfolders = [\"~/a/y\"]\n";
+    put(&file, text);
+    let config = file.load().unwrap();
+    let problems: Vec<_> = config.problems.iter().map(ToString::to_string).collect();
+    assert_eq!(problems, ["tab 3: id \"work\" is taken by tab 2"]);
+    assert_eq!(names(&config), ["a", "work"]);
+    let query = Query {
+        sources: Sources::Folders(vec![home.join("a/z")]),
+        filter: None,
+    };
+    let err = file.add_view("work", &query, None, &Look::default());
+    assert_eq!(err.unwrap_err().kind(), ErrorKind::InvalidInput);
+    assert_eq!(self::text(&file), text, "a refused view writes nothing");
+}
+
+#[test]
 fn tabs_are_added_moved_and_removed_and_a_bad_entry_stays_in_the_file() {
     let (_dir, file) = setup();
     let home = file.home.clone().unwrap();
-    let start = "[[tab]]\nnotebook = \"~/a\"\n[[tab]]\nfolders = [\"~/a\"]\nfilter = \"one\"\n\
-                 [[tab]]\nfolders = [\"~/gone\"]\nfilter = \"bad\"\n\
-                 [[tab]]\nnotebook = \"~/b\"\n[[tab]]\nfilter = \"two\"\n";
+    let start = "[[tab]]\nnotebook = \"~/a\"\n[[tab]]\nid = \"one\"\nfolders = [\"~/a\"]\n\
+                 [[tab]]\nid = \"bad\"\nfolders = [\"~/gone\"]\n\
+                 [[tab]]\nnotebook = \"~/b\"\n[[tab]]\nid = \"two\"\nfilter = \"two\"\n";
     let moves: [((usize, usize), [&str; 4]); 5] = [
         ((0, 0), ["a", "one", "b", "two"]),
         ((0, 3), ["one", "b", "two", "a"]),
@@ -235,7 +304,9 @@ fn tabs_are_added_moved_and_removed_and_a_bad_entry_stays_in_the_file() {
         sources: Sources::Folders(vec![home.join("c")]),
         filter: Some("t".into()),
     };
-    let err = file.add_view(&bad, None, &Look::default()).unwrap_err();
+    let err = file
+        .add_view("c", &bad, None, &Look::default())
+        .unwrap_err();
     assert!(
         err.to_string()
             .contains("tab 6: \"~/c\" is not inside any notebook"),
@@ -243,9 +314,7 @@ fn tabs_are_added_moved_and_removed_and_a_bad_entry_stays_in_the_file() {
     );
     assert_eq!(text(&file), start, "a refused view writes nothing");
     let removed = file.remove_tab(1).unwrap();
-    assert!(
-        matches!(removed.tab, Tab::View { query, .. } if query.filter.as_deref() == Some("one"))
-    );
+    assert!(matches!(removed.tab, Tab::View { id, .. } if id == "one"));
     assert_eq!(names(&file.load().unwrap()), ["a", "b", "two"]);
     assert!(text(&file).contains("bad"));
 }
@@ -257,19 +326,22 @@ fn removing_a_notebook_s_tab_drops_what_its_views_read_there_and_rewrites_no_pat
     let b = home.join("b");
     let before_text = "inbox = \"~/a/inbox\" # mine\n\
          [[tab]]\nnotebook = \"~/a\"\n[[tab]]\nnotebook = \"~/b\"\n\
-         [[tab]]\nfolders = [\"~/a/work\"]\n\
-         [[tab]]\nfolders = [\"~/a\"]\nfilter = \"only a\"\n\
-         [[tab]]\nfolders = [\"~/a/x\", \"~/b\"] # both\nfilter = \"both\"\n\
-         [[tab]]\nfilter = \"all\"\ninbox = \"~/a/x\"\n\
-         [[tab]]\nfolders = [\"~/b/y\", \"~/a/z\"]\ninbox = \"~/b/p\"\nname = \"two folders\"\n\
-         [[tab]]\nfolders = [\"~/a/z\"]\nfilter = \"t\"\ninbox = \"~/a/z\"\n\
-         [[tab]]\nfolders = [\"~/b\"]\nfilter = \"only b\"\n\
-         [[tab]]\nfilter = \"keep\"\ninbox = \"~/b/q\"\n";
+         [[tab]]\nid = \"work\"\nfolders = [\"~/a/work\"]\n\
+         [[tab]]\nid = \"only-a\"\nfolders = [\"~/a\"]\nfilter = \"only a\"\n\
+         [[tab]]\nid = \"both\"\nfolders = [\"~/a/x\", \"~/b\"] # both\nfilter = \"both\"\n\
+         [[tab]]\nid = \"all\"\nfilter = \"all\"\ninbox = \"~/a/x\"\n\
+         [[tab]]\nid = \"two\"\nfolders = [\"~/b/y\", \"~/a/z\"]\ninbox = \"~/b/p\"\nname = \"two folders\"\n\
+         [[tab]]\nid = \"z\"\nfolders = [\"~/a/z\"]\nfilter = \"t\"\ninbox = \"~/a/z\"\n\
+         [[tab]]\nid = \"only-b\"\nfolders = [\"~/b\"]\nfilter = \"only b\"\n\
+         [[tab]]\nid = \"keep\"\nfilter = \"keep\"\ninbox = \"~/b/q\"\n";
     put(&file, before_text);
     let before = file.load().unwrap();
     let tab = |i: usize| before.tabs[i].clone();
     let with = |i: usize, sources: Option<Sources>, inbox: Option<PathBuf>| match tab(i) {
-        Tab::View { query, look, .. } => Tab::View {
+        Tab::View {
+            id, query, look, ..
+        } => Tab::View {
+            id,
             query: Query {
                 sources: sources.unwrap_or(query.sources),
                 ..query
