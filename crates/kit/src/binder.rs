@@ -333,6 +333,7 @@ pub fn sheet(
 
 impl Sheet {
     /// Draws the card out from its left edge only so far, from 0 to 1, its content held in place.
+    /// Its outline, shadow, and content come in with it; its paper is never see-through.
     pub fn reveal(mut self, part: f32) -> Self {
         self.reveal = part.clamp(0., 1.);
         self
@@ -349,7 +350,7 @@ impl RenderOnce for Sheet {
         let (card, floating, fill, edge, ink) =
             (self.card, self.floating, self.fill, self.edge, self.ink);
         let round = if floating { CARD_ROUND } else { 0. };
-        let out = card.width * self.reveal;
+        let (reveal, out) = (self.reveal, card.width * self.reveal);
         let tab = self.tab.clone();
         let paint = canvas(
             |_, _, _| {},
@@ -371,13 +372,13 @@ impl RenderOnce for Sheet {
                     window.paint_path(path, fill);
                 }
                 if let Some(path) = smooth(&crisp(&corners), Some(1.)) {
-                    window.paint_path(path, edge);
+                    window.paint_path(path, edge.opacity(reveal));
                 }
             },
         );
         let shadow = (floating && out >= 1.).then(|| {
             let fall = gpui::BoxShadow {
-                color: ink.opacity(0.12),
+                color: ink.opacity(0.12 * reveal * reveal),
                 offset: point(px(3.), px(6.)),
                 blur_radius: px(20.),
                 spread_radius: px(0.),
@@ -416,7 +417,11 @@ impl RenderOnce for Sheet {
                     }
                 })
         });
-        let held = div().relative().h_full().w(px(card.width));
+        let held = div()
+            .relative()
+            .h_full()
+            .w(px(card.width))
+            .opacity(0.5 + 0.5 * reveal);
         let content = div()
             .absolute()
             .left(px(card.left))
