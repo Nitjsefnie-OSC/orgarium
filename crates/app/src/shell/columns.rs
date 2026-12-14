@@ -5,7 +5,7 @@ use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div,
 use note_page::{style, theme};
 use runtime::spine::Key;
 use ui_kit::motion::presence;
-use ui_kit::{Card, Eased, Opening, Probed, Tab};
+use ui_kit::{Card, Eased, Opening, Tab};
 
 impl Frame {
     pub(super) fn columns(
@@ -22,7 +22,8 @@ impl Frame {
         }
         self.drawer.drawn.set(shown);
         let out = presence("drawer", shown, window, cx);
-        let lift = presence("drawer-lift", !docks, window, cx);
+        let flat = docks || (self.on_page() && self.drawer.pinned);
+        let lift = presence("drawer-lift", !flat, window, cx);
         if shown {
             *self.drawer.parting.borrow_mut() = Some(self.drawer.shows().clone());
         }
@@ -30,21 +31,14 @@ impl Frame {
         let drawer_tab = (shown || parts)
             .then(|| self.drawer.parting.borrow().clone())
             .flatten();
-        let settles = shown && !self.on_page() && lift != if docks { 0. } else { 1. };
-        let laid = docks && !settles;
-        let card = drawer_tab.clone().filter(|_| !laid);
+        let sweeping = self.sweeping(window, cx);
+        let settles = shown && !self.on_page() && lift != if flat { 0. } else { 1. };
+        let laid = docks && !settles && !sweeping;
+        let card = drawer_tab.clone().filter(|_| !laid && !sweeping);
         let (tabs, eased, openings) = self.spine_tabs(drawer_tab, window, cx);
         let covered = floats && out >= 1. && lift >= 1.;
-        let content = div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .flex_col()
-            .child(self.header(!docks && !covered && !settles, covered, cx))
-            .child(div().flex_1().min_h_0().child(body))
-            .probe("page-column")
-            .into_any_element();
+        let header = self.header(!docks && !covered && !settles, covered, cx);
+        let content = self.content(header.into_any_element(), body, cx);
         let width = self.fitted(self.drawer_width(window), window);
         let docked = self.fitted(self.drawer.width, window);
         let floating = self.fitted(self.drawer.float_width, window);
@@ -52,6 +46,12 @@ impl Frame {
         if shown {
             self.fit_drawer(if laid { width } else { card_width }, cx);
         }
+        let drawn = match (laid, card.is_some()) {
+            (true, _) => (width, true),
+            (false, true) => (card_width * out, false),
+            (false, false) => (0., false),
+        };
+        self.drawer.drawn_at.set(drawn);
         let (under, main, grip) = match laid {
             true => self.docked(content, width, window, cx),
             false => (None, content, None),
