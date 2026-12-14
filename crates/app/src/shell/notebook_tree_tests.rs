@@ -1,4 +1,6 @@
-use super::notebook_commands_tests::{blur, page_on_plan, rescan, selected, with_page};
+use super::notebook_commands_tests::{
+    blur, page_on_plan, rescan, selected, with_page, with_page_in,
+};
 use super::registry::recent;
 use super::tests::{app, real, under};
 use gpui::VisualTestContext;
@@ -209,4 +211,74 @@ fn drags_light_only_where_they_would_move(
     cx.simulate_prompt_answer("Keep both");
     cx.run_until_parked();
     assert!(work.join("archive 2").is_dir() && !under(work, "archive/meetings/archive").exists());
+}
+
+#[test]
+fn a_list_draws_once_the_keys_it_sorts_and_filters_by_are_known() {
+    use super::notebook_tree::Key::{Modified, Tags, Title};
+    use notebook::{Index, Listed};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let (frame, work, cx) = page_on_plan(&mut app, &real(&dir));
+    let notebook = with_page(&frame, cx, |p, _| p.notebook().clone());
+    let read = notebook.read_with(cx, |n, _| n.snapshot());
+    let walked = |n: &notebook::Note| Listed {
+        path: n.path.clone(),
+        modified: n.modified,
+    };
+    let from_walk = read.notes().iter().filter(|n| !n.heading).map(walked);
+    let listed = Index::from_notes(work.clone(), Vec::new(), false)
+        .with_unread(true, from_walk.collect())
+        .with_folders(read.folders().to_vec());
+    let found = Listed {
+        path: under(&work, "meetings/found.org"),
+        modified: None,
+    };
+    let rescanned = Index::from_notes(work.clone(), read.notes().to_vec(), true)
+        .with_unread(true, vec![found])
+        .with_folders(read.folders().to_vec());
+    let (listed, rescanned) = (std::sync::Arc::new(listed), std::sync::Arc::new(rescanned));
+    let id = |rel: &str| -> gpui::SharedString { runtime::encode_path(&under(&work, rel)).into() };
+    let (plan, new) = (id("meetings/plan.org"), id("meetings/found.org"));
+    let cases = [
+        (&listed, true, Title, "", true, false),
+        (&listed, false, Title, "", false, false),
+        (&listed, false, Modified, "", true, false),
+        (&listed, false, Tags, "", false, false),
+        (&listed, false, Modified, "plan", false, false),
+        (&read, false, Title, "", true, false),
+        (&read, false, Modified, "plan", true, false),
+        (&rescanned, false, Title, "", true, false),
+        (&rescanned, false, Modified, "", true, true),
+    ];
+    for (snap, in_tree, key, filter, shows, shows_new) in cases {
+        notebook.update(cx, |_, cx| cx.emit(snap.clone()));
+        with_page_in(&frame, cx, |p, window, cx| {
+            p.set_tree(in_tree, cx);
+            let at = p.view.keys().iter().position(|k| *k == key).unwrap();
+            p.list
+                .update(cx, |_, cx| cx.emit(ui_kit::ListEvent::Sort(at)));
+            p.filter.update(cx, |f, cx| f.set_value(filter, window, cx));
+        });
+        cx.run_until_parked();
+        let drawn = |row: &gpui::SharedString, cx: &mut VisualTestContext| {
+            with_page(&frame, cx, |p, cx| {
+                p.show(cx);
+                p.list.update(cx, |l, cx| {
+                    l.clear_selection(cx);
+                    l.select(row, cx);
+                });
+                p.list.read(cx).selected(cx).is_some()
+            })
+        };
+        let case = format!("{key:?} in the tree {in_tree}, filter {filter:?}");
+        assert_eq!(drawn(&plan, cx), shows, "{case}, read {}", snap.is_read());
+        assert_eq!(
+            drawn(&new, cx),
+            shows_new,
+            "{case}, a note found by a rescan"
+        );
+        let empty = with_page(&frame, cx, |p, cx| p.empty(cx));
+        assert_eq!(empty == "Reading the notebook…", !shows, "{case}");
+    }
 }

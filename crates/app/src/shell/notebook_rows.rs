@@ -2,6 +2,7 @@ use super::notebook_commands::FOLDER_ID;
 use super::notebook_tree::{Key, Note};
 use super::shown;
 use gpui::SharedString;
+use notebook::Index;
 use std::collections::BTreeMap;
 use std::path::Path;
 use ui_kit::{Cell, Column, Icon, Row};
@@ -147,7 +148,42 @@ pub(super) fn matches(note: &Note, filter: &str) -> bool {
     })
 }
 
+pub(super) fn notes_under(index: &Index, folder: &Path) -> Vec<Note> {
+    let read = (index.notes().iter()).filter(|n| !n.heading && n.path.starts_with(folder));
+    let read = read.map(|n| Note {
+        path: n.path.clone(),
+        title: n.title.clone(),
+        titled: n.titled,
+        folder: inside(folder, &n.path),
+        tags: n.tags.clone(),
+        id: n.id.clone(),
+        modified: n.modified,
+        read: true,
+    });
+    let unread = (index.unread().iter()).filter(|n| n.path.starts_with(folder));
+    let unread = unread.map(|n| Note {
+        path: n.path.clone(),
+        title: notebook::stem(&n.path),
+        titled: false,
+        folder: inside(folder, &n.path),
+        tags: Vec::new(),
+        id: None,
+        modified: n.modified,
+        read: false,
+    });
+    read.chain(unread).collect()
+}
+
+pub(super) fn needs_read(key: Key, tree: bool, filter: &str) -> bool {
+    let by_content = matches!((key, tree), (Key::Tags, _) | (Key::Title, false));
+    by_content || !filter.trim().is_empty()
+}
+
 pub(super) fn compare(key: Key, tree: bool, a: &Note, b: &Note) -> std::cmp::Ordering {
+    by_key(key, tree, a, b).then_with(|| a.path.cmp(&b.path))
+}
+
+fn by_key(key: Key, tree: bool, a: &Note, b: &Note) -> std::cmp::Ordering {
     let text = |s: &str| s.to_lowercase();
     match key {
         Key::Title if tree => text(&a.file_name()).cmp(&text(&b.file_name())),

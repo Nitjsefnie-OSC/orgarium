@@ -36,12 +36,8 @@ pub(super) fn snapshot_for_rewrite(root: &Path, cx: &App) -> RewriteSnapshot {
     for nb in live_notebooks(cx) {
         if nb.read(cx).root() == root {
             let snap = nb.read(cx).snapshot();
-            let notes = snap.notes().iter().filter(|n| !n.heading);
-            closed.extend(
-                notes
-                    .filter(|n| !open_set.contains(&n.path))
-                    .map(|n| n.path.clone()),
-            );
+            let files = snap.note_files().filter(|p| !open_set.contains(*p));
+            closed.extend(files.map(Path::to_path_buf));
             break;
         }
     }

@@ -26,6 +26,7 @@ The app writes nothing into a notebook: no marker, no settings folder, no cache.
 * What a scan reads
 
 - The ~.org~ files under the notebook, skipping hidden folders.
+- The walk lists every note with its file's modified time before reading any of them. The index keeps the notes not yet read apart from those read, so nothing that needs a note's title, tags, ids, or links takes a guess for them: link completion and Home's recent notes leave them out, Copy link and Rename title read the note first, and a move into another notebook waits until the one it leaves is read, so it counts every link it breaks.
 - In a git repository, the scan follows ~.gitignore~, ~.git/info/exclude~, and the global git excludes, through the ~ignore~ crate. Outside one there is nothing to follow.
 - The watcher skips what the scan skips, so a build writing to ~target/~ does not wake the index. On Linux the scan adds a watch to each folder it keeps, before reading it, so a skipped folder is never watched and opening a notebook walks only what the scan reads. Elsewhere one watch covers the whole notebook, and changes in skipped folders are dropped as they arrive.
 
@@ -159,6 +160,7 @@ The page lists a tab's notes, newest first, with a filter that matches titles an
 - The columns are Title, Folder, Tags, and Modified in the list; the tree shows filenames (=plan.org=) under their folders (with Name, Tags, and Modified) and drops the Folder column, which the rows already say. Folder is the note's folder inside the notebook, and empty at its top. Tags are the note's ~#+FILETAGS~, as Org reads them.
 - A notebook's tab switches between the list (by title) and the tree (by filename and folder), with a switch of two icons, not a word, so it does not read as a filter. A view, the Inbox among them, shows the list alone, with no New folder.
 - A column's title sorts by it; pressed again, it reverses. A page starts newest first and a drawer by name, and each tab keeps the order picked for its page and for its drawer apart, like the list or the tree, so both hold into the next launch. Back and Forward change neither.
+- A list draws once it knows the order it shows, so its rows never move while the notebook is read. Modified, Folder, and the tree's filenames are known once the notes are listed; Title and Tags in the list, and any filter, wait for every note to be read, and "Reading the notebook…" shows until then. Titles and tags fill in where their rows stand, and a note a rescan finds later joins such a list once it is read, where it sorts.
 - There is no column for when a note was last opened. The recent notes keep at most 100, so most rows would have none. Home lists the recent notes instead.
 - The tree shows every folder the tab covers, with notes or without, while the filter is empty. A filter shows only the folders that hold a note it keeps.
 

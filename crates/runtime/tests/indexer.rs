@@ -78,7 +78,9 @@ fn deleted_note_stays_gone_when_older_refresh_arrives_after_scan() {
 }
 
 #[gpui::test]
-async fn background_scan_publishes_batches_and_matches_full_scan(cx: &mut TestAppContext) {
+async fn background_scan_lists_every_note_from_the_walk_then_reads_them_in_batches(
+    cx: &mut TestAppContext,
+) {
     let dir = tempfile::tempdir().unwrap();
     let root = runtime::canonicalize(dir.path()).unwrap();
     for i in 0..5 {
@@ -117,16 +119,24 @@ async fn background_scan_publishes_batches_and_matches_full_scan(cx: &mut TestAp
     pause.release();
     cx.run_until_parked();
     assert!(pause.try_take_started(), "batch 1 paused");
-    assert!(!nb.read_with(cx, |n, _| n.snapshot().is_ready()));
+    let listed = nb.read_with(cx, |n, _| n.snapshot());
+    assert!(listed.is_listed() && !listed.is_ready() && listed.notes().is_empty());
+    let from_walk: Vec<_> = (listed.unread().iter())
+        .map(|n| (n.path.clone(), n.modified))
+        .collect();
+    let on_disk = (0..5).map(|i| {
+        let path = root.join(format!("n{i}.org"));
+        let modified = fs::metadata(&path).unwrap().modified().ok();
+        (path, modified)
+    });
+    assert_eq!(from_walk, on_disk.collect::<Vec<_>>());
     let ready = nb.update(cx, |n, cx| n.when_ready(cx));
 
-    for expected in [2, 4, 5] {
+    for (read, unread) in [(2, 3), (4, 1), (5, 0)] {
         pause.release();
         cx.run_until_parked();
-        assert_eq!(
-            nb.read_with(cx, |n, _| n.snapshot().notes().len()),
-            expected
-        );
+        let snap = nb.read_with(cx, |n, _| n.snapshot());
+        assert_eq!((snap.notes().len(), snap.unread().len()), (read, unread));
     }
 
     let snap = nb.read_with(cx, |n, _| n.snapshot());

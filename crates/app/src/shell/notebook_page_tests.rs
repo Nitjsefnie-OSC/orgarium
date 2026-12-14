@@ -166,6 +166,7 @@ fn the_filter_keeps_notes_by_words_of_their_title_and_by_tag() {
         tags: tags.iter().map(|t| t.to_string()).collect(),
         id: None,
         modified: None,
+        read: true,
     };
     let plan = note("Quarterly planning", &["planning", "q1"]);
     assert!(matches(&plan, ""));
@@ -186,6 +187,33 @@ fn the_filter_keeps_notes_by_words_of_their_title_and_by_tag() {
         matches(&renamed_file, "q1-notes"),
         "filter matches filenames too"
     );
+}
+
+#[test]
+fn rows_alike_in_what_they_sort_by_keep_one_order_by_path_read_or_not() {
+    use super::notebook_tree::Key;
+    let note = |name: &str, read: bool| Note {
+        path: PathBuf::from(format!("/n/{name}.org")),
+        title: "Same".into(),
+        titled: false,
+        folder: String::new(),
+        tags: Vec::new(),
+        id: None,
+        modified: None,
+        read,
+    };
+    for key in [Key::Title, Key::Folder, Key::Tags, Key::Modified] {
+        for tree in [false, true] {
+            let mut rows = [note("z", true), note("a", false), note("m", true)];
+            rows.sort_by(|a, b| super::notebook_rows::compare(key, tree, a, b));
+            let names: Vec<_> = rows.iter().map(|n| n.path.display().to_string()).collect();
+            assert_eq!(
+                names,
+                ["/n/a.org", "/n/m.org", "/n/z.org"],
+                "{key:?}, in the tree {tree}"
+            );
+        }
+    }
 }
 
 #[test]

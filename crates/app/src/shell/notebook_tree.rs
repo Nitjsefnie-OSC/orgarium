@@ -1,7 +1,7 @@
 use super::history::Listing;
 pub(super) use super::notebook_rows::matches;
 use super::notebook_rows::{
-    View, columns, compare, folders, inside, note_row, relative, row_shown,
+    View, columns, compare, folders, needs_read, note_row, notes_under, relative, row_shown,
 };
 use super::registry::acquire_notebook;
 use super::ui_state::Side;
@@ -46,6 +46,7 @@ pub struct Note {
     pub tags: Vec<String>,
     pub id: Option<String>,
     pub modified: Option<SystemTime>,
+    pub read: bool,
 }
 
 pub struct NotebookTree {
@@ -64,7 +65,8 @@ pub struct NotebookTree {
     folders: Vec<String>,
     pub(super) held: Vec<super::naming::Held>,
     sort: (Key, bool),
-    ready: bool,
+    listed: bool,
+    read: bool,
     pick: Option<Option<SharedString>>,
     pub(super) menu: Option<super::notebook_commands::Open>,
     pub(super) reveal: Option<SharedString>,
@@ -148,7 +150,8 @@ impl NotebookTree {
             folders: Vec::new(),
             held,
             sort: kept.sort,
-            ready: false,
+            listed: false,
+            read: false,
             pick: (!side).then_some(listing.selected),
             menu: None,
             reveal: None,
@@ -334,35 +337,22 @@ impl NotebookTree {
 
     fn load(&mut self, index: &Index, cx: &mut Context<Self>) {
         let folder = self.folder.clone();
-        let note = |n: &notebook::Note| Note {
-            path: n.path.clone(),
-            title: n.title.clone(),
-            titled: n.titled,
-            folder: inside(&folder, &n.path),
-            tags: n.tags.clone(),
-            id: n.id.clone(),
-            modified: n.modified,
-        };
-        self.notes = index
-            .notes()
-            .iter()
-            .filter(|n| !n.heading && n.path.starts_with(&folder))
-            .map(note)
-            .collect();
+        self.notes = notes_under(index, &folder);
         let under = index.folders().iter().filter(|f| f.starts_with(&folder));
         self.folders = under.map(|f| relative(&folder, f)).collect();
-        self.ready = index.is_ready();
+        (self.listed, self.read) = (index.is_listed(), index.is_read());
         self.show(cx);
-        if self.ready
-            && let Some(pick) = self.pick.take()
-        {
-            self.select(pick, cx);
-        }
     }
 
     pub(super) fn show(&mut self, cx: &mut Context<Self>) {
         let filter = self.filter.read(cx).value().to_string();
-        let mut kept: Vec<&Note> = self.notes.iter().filter(|n| matches(n, &filter)).collect();
+        let (known, needs) = (
+            self.known(&filter),
+            needs_read(self.sort.0, self.tree(), &filter),
+        );
+        let mut kept: Vec<&Note> = (self.notes.iter())
+            .filter(|n| known && (n.read || !needs) && matches(n, &filter))
+            .collect();
         let (key, last_first) = self.sort;
         let is_tree = self.tree();
         kept.sort_by(|a, b| {
@@ -372,7 +362,7 @@ impl NotebookTree {
         let now = chrono::Local::now();
         let view = self.view;
         let row = |n: &Note| note_row(n, view, now);
-        let dirs = match filter.trim().is_empty() {
+        let dirs = match known && filter.trim().is_empty() {
             true => &self.folders[..],
             false => &[],
         };
@@ -405,7 +395,37 @@ impl NotebookTree {
         if let Some(id) = reveal.filter(|_| std::mem::take(&mut self.edit_revealed)) {
             self.edit_later(id, cx);
         }
+        if let Some(pick) = self.pick.take_if(|_| known) {
+            self.select(pick, cx);
+        }
         cx.notify();
+    }
+
+    pub(super) fn after_read(
+        &mut self,
+        path: &Path,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> bool {
+        if self.notes.iter().any(|n| n.path == path && n.read) {
+            return false;
+        }
+        let (window, path) = (self.window, path.to_path_buf());
+        let read = self.notebook.update(cx, |nb, cx| {
+            nb.refresh_paths([path], cx);
+            nb.when_refreshed(cx)
+        });
+        cx.spawn(async move |this, cx| {
+            read.await;
+            _ = window.update(cx, |_, window, cx| {
+                this.update(cx, |t, cx| {
+                    t.load(&t.notebook.read(cx).snapshot(), cx);
+                    then(t, window, cx)
+                })
+            });
+        })
+        .detach();
+        true
     }
 
     fn edit_later(&mut self, id: SharedString, cx: &mut Context<Self>) {
@@ -434,16 +454,24 @@ impl NotebookTree {
         }
     }
 
+    fn known(&self, filter: &str) -> bool {
+        match needs_read(self.sort.0, self.tree(), filter) {
+            true => self.read,
+            false => self.listed,
+        }
+    }
+
     pub(super) fn empty(&self, cx: &App) -> &'static str {
         if self.pending_new_note.is_some() {
             return "";
         }
+        let filter = self.filter.read(cx).value();
         match (
-            self.ready,
+            self.known(&filter),
             self.notes.is_empty(),
-            self.filter.read(cx).value().is_empty(),
+            filter.is_empty(),
         ) {
-            (false, true, _) => "Reading the notebook…",
+            (false, _, _) => "Reading the notebook…",
             (true, true, _) => "No notes yet.",
             (_, false, false) => "No note matches the filter.",
             _ => "",

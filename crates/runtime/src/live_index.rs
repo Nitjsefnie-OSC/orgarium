@@ -1,8 +1,9 @@
 use crate::marks::Marks;
-use notebook::{Index, Note};
+use notebook::{Index, Listed, Note};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Arrivals {
@@ -11,14 +12,28 @@ pub struct Arrivals {
     pub others: Vec<PathBuf>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+enum State {
+    Listed(Option<SystemTime>),
+    Read(Vec<Note>),
+    Gone,
+}
+
+impl State {
+    fn shown(&self) -> Option<&Self> {
+        (*self != State::Gone).then_some(self)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct LiveIndex {
     root: PathBuf,
-    files: BTreeMap<PathBuf, (u64, Option<Vec<Note>>)>,
+    files: BTreeMap<PathBuf, (u64, State)>,
     folders: Marks,
     others: Marks,
     gen_seq: u64,
     scan_floor: u64,
+    listed: bool,
     ready: bool,
 }
 
@@ -31,6 +46,7 @@ impl LiveIndex {
             others: Marks::default(),
             gen_seq: 0,
             scan_floor: 0,
+            listed: false,
             ready: false,
         }
     }
@@ -44,9 +60,24 @@ impl LiveIndex {
         self.gen_seq
     }
 
+    fn floor(&self, path: &Path) -> u64 {
+        let at = self.files.get(path).map_or(0, |(g, _)| *g);
+        at.max(self.scan_floor)
+    }
+
+    fn set(&mut self, path: PathBuf, op_gen: u64, next: State) -> bool {
+        let before = self.files.get(&path).and_then(|(_, s)| s.shown());
+        let changed = before != next.shown();
+        self.files.insert(path, (op_gen, next));
+        changed
+    }
+
     pub fn upsert(&mut self, path: PathBuf, mut entries: Vec<Note>) -> bool {
-        let read = self.files.get(&path).and_then(|(_, v)| v.as_ref()?.first());
-        let modified = read.and_then(|n| n.modified);
+        let modified = match self.files.get(&path).map(|(_, s)| s) {
+            Some(State::Read(notes)) => notes.first().and_then(|n| n.modified),
+            Some(State::Listed(at)) => *at,
+            Some(State::Gone) | None => None,
+        };
         entries.iter_mut().for_each(|n| n.modified = modified);
         let g = self.next_gen();
         self.apply_changes(g, vec![(path, entries)], Vec::new())
@@ -63,21 +94,25 @@ impl LiveIndex {
         parsed: Vec<(PathBuf, Vec<Note>)>,
         removed: Vec<PathBuf>,
     ) -> bool {
+        let updates = (parsed.into_iter())
+            .map(|(p, v)| (p, State::Read(v)))
+            .chain(removed.into_iter().map(|p| (p, State::Gone)));
         let mut changed = false;
-        let updates = parsed
-            .into_iter()
-            .map(|(p, v)| (p, Some(v)))
-            .chain(removed.into_iter().map(|p| (p, None)));
         for (path, next) in updates {
-            let floor = self
-                .files
-                .get(&path)
-                .map_or(self.scan_floor, |(g, _)| (*g).max(self.scan_floor));
-            if floor > op_gen {
-                continue;
+            if self.floor(&path) <= op_gen {
+                changed |= self.set(path, op_gen, next);
             }
-            changed |= self.files.get(&path).and_then(|(_, v)| v.as_ref()) != next.as_ref();
-            self.files.insert(path, (op_gen, next));
+        }
+        changed
+    }
+
+    pub fn list(&mut self, op_gen: u64, listed: &[Listed]) -> bool {
+        let mut changed = !std::mem::replace(&mut self.listed, true);
+        for note in listed {
+            let read = matches!(self.files.get(&note.path), Some((_, State::Read(_))));
+            if self.floor(&note.path) <= op_gen && !read {
+                changed |= self.set(note.path.clone(), op_gen, State::Listed(note.modified));
+            }
         }
         changed
     }
@@ -105,10 +140,10 @@ impl LiveIndex {
         self.others.mark(path, g, on)
     }
 
-    pub fn moved(&mut self, from: &Path, to: &Path) -> (bool, Arrivals) {
+    pub fn moved(&mut self, from: &Path, to: &Path) -> (bool, Arrivals, Vec<PathBuf>) {
         let g = self.next_gen();
         let mut out = Arrivals::default();
-        let moved_files = self.remap_files(from, to, g, &mut out);
+        let (moved_files, reread) = self.remap_files(from, to, g, &mut out);
         let dirs = self.folders.remap(from, to, g);
         let others = self.others.remap(from, to, g);
         let changed = moved_files || !dirs.is_empty() || !others.is_empty();
@@ -125,48 +160,52 @@ impl LiveIndex {
                 false => out.others.push(next),
             }
         }
-        (changed, out)
+        (changed, out, reread)
     }
 
-    fn remap_files(&mut self, from: &Path, to: &Path, g: u64, out: &mut Arrivals) -> bool {
-        let moved: Vec<(PathBuf, PathBuf, Vec<Note>)> = self
-            .files
-            .iter()
-            .filter_map(|(p, (_, v))| {
+    fn remap_files(
+        &mut self,
+        from: &Path,
+        to: &Path,
+        g: u64,
+        out: &mut Arrivals,
+    ) -> (bool, Vec<PathBuf>) {
+        let moved: Vec<(PathBuf, PathBuf, Option<Vec<Note>>)> = (self.files.iter())
+            .filter_map(|(p, (_, state))| {
                 let next = notebook::remap_path(p, from, to)?;
-                let mut notes = v.clone()?;
-                for n in &mut notes {
-                    n.links = n.links.iter().map(|l| l.moved(p, &next)).collect();
-                    n.path = next.clone();
-                    if !n.heading && !n.titled {
-                        n.title = notebook::stem(&next);
-                    }
-                }
+                let notes = match state {
+                    State::Read(notes) => Some(moved_notes(notes, p, &next)),
+                    State::Listed(_) => None,
+                    State::Gone => return None,
+                };
                 Some((p.clone(), next, notes))
             })
             .collect();
-        let changed = !moved.is_empty();
-        for (old, next, notes) in moved {
-            self.files.insert(old, (g, None));
-            match next.starts_with(&self.root) {
-                true => _ = self.files.insert(next, (g, Some(notes))),
-                false => out.files.push(next),
+        let mut reread = Vec::new();
+        for (old, next, notes) in &moved {
+            self.files.insert(old.clone(), (g, State::Gone));
+            match (next.starts_with(&self.root), notes) {
+                (true, Some(notes)) => {
+                    _ = self
+                        .files
+                        .insert(next.clone(), (g, State::Read(notes.clone())))
+                }
+                (true, None) => reread.push(next.clone()),
+                (false, _) => out.files.push(next.clone()),
             }
         }
-        changed
+        (!moved.is_empty(), reread)
     }
 
     pub fn remove_under(&mut self, path: &Path) -> bool {
         let g = self.next_gen();
-        let files: Vec<PathBuf> = self
-            .files
-            .iter()
-            .filter(|(p, (_, v))| v.is_some() && p.starts_with(path))
+        let there: Vec<PathBuf> = (self.files.iter())
+            .filter(|(p, (_, state))| state.shown().is_some() && p.starts_with(path))
             .map(|(p, _)| p.clone())
             .collect();
-        let mut changed = !files.is_empty();
-        for p in files {
-            self.files.insert(p, (g, None));
+        let mut changed = !there.is_empty();
+        for p in there {
+            self.files.insert(p, (g, State::Gone));
         }
         changed |= self.folders.remove_under(path, g);
         changed | self.others.remove_under(path, g)
@@ -183,15 +222,10 @@ impl LiveIndex {
     pub fn finish_scan(&mut self, scan_gen: u64, seen: &HashSet<PathBuf>) -> bool {
         let mut changed = false;
         self.scan_floor = self.scan_floor.max(scan_gen);
-        self.files.retain(|p, (g, v)| {
-            if *g > scan_gen {
-                return true;
-            }
-            if !seen.contains(p) {
-                changed |= v.is_some();
-                return false;
-            }
-            v.is_some()
+        self.files.retain(|p, (g, state)| {
+            let keep = *g > scan_gen || matches!(state, State::Read(_)) && seen.contains(p);
+            changed |= !keep && state.shown().is_some();
+            keep
         });
         if !self.ready {
             self.ready = true;
@@ -201,16 +235,33 @@ impl LiveIndex {
     }
 
     pub fn snapshot(&self) -> Arc<Index> {
-        let notes = self
-            .files
-            .values()
-            .filter_map(|(_, v)| v.as_ref())
-            .flatten()
-            .cloned()
-            .collect();
+        let (mut notes, mut unread) = (Vec::new(), Vec::new());
+        for (path, (_, state)) in &self.files {
+            match state {
+                State::Read(read) => notes.extend(read.iter().cloned()),
+                State::Listed(modified) => unread.push(Listed {
+                    path: path.clone(),
+                    modified: *modified,
+                }),
+                State::Gone => {}
+            }
+        }
         let folders = self.folders.on().cloned().collect();
         let others = self.others.on().cloned().collect();
-        let index = Index::from_notes(self.root.clone(), notes, self.ready);
+        let index = Index::from_notes(self.root.clone(), notes, self.ready)
+            .with_unread(self.listed, unread);
         Arc::new(index.with_folders(folders).with_others(others))
     }
+}
+
+fn moved_notes(notes: &[Note], from: &Path, to: &Path) -> Vec<Note> {
+    let mut notes = notes.to_vec();
+    for n in &mut notes {
+        n.links = n.links.iter().map(|l| l.moved(from, to)).collect();
+        n.path = to.to_path_buf();
+        if !n.heading && !n.titled {
+            n.title = notebook::stem(to);
+        }
+    }
+    notes
 }

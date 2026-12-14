@@ -228,13 +228,24 @@ impl NotebookTree {
         let Some(Row::Note(p)) = self.row(id).filter(|_| !self.waiting(cx)) else {
             return;
         };
+        let (later, at) = (id.to_owned(), p.clone());
+        let then = move |t: &mut Self, w: &mut Window, cx: &mut Context<Self>| {
+            if t.list.read(cx).editing().is_none() {
+                t.ask_title(&later, &at, w, cx);
+            }
+        };
+        if self.after_read(&p, cx, then) {
+            return;
+        }
+        self.ask_title(id, &p, window, cx);
+    }
+
+    fn ask_title(&mut self, id: &str, p: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let note = self.notes.iter().find(|n| n.path == p && n.read);
+        let Some(name) = note.map(|n| n.title.clone()).filter(|_| !self.waiting(cx)) else {
+            return;
+        };
         self.rename_file_only = false;
-        let name = self
-            .notes
-            .iter()
-            .find(|n| n.path == p)
-            .map(|n| n.title.clone())
-            .unwrap_or_else(|| notebook::stem(&p));
         let hint = Hint::new("Note title", "rename", "keep");
         self.ask_name(id, &name, hint, super::naming::title_check(), window, cx);
     }
@@ -401,12 +412,19 @@ impl NotebookTree {
     }
 
     #[cfg(test)]
-    pub(super) fn copy_link_for_test(&mut self, path: &PathBuf, cx: &mut Context<Self>) {
+    pub(super) fn copy_link_for_test(&mut self, path: &Path, cx: &mut Context<Self>) {
         self.copy_link(path, cx);
     }
 
-    fn copy_link(&mut self, path: &PathBuf, cx: &mut Context<Self>) {
-        let Some(note) = self.notes.iter().find(|n| &n.path == path) else {
+    fn copy_link(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let later = path.to_path_buf();
+        if !self.after_read(path, cx, move |t, _, cx| t.write_link(&later, cx)) {
+            self.write_link(path, cx);
+        }
+    }
+
+    fn write_link(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let Some(note) = self.notes.iter().find(|n| n.path == path && n.read) else {
             return;
         };
         let target = match &note.id {

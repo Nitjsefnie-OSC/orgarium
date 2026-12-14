@@ -237,3 +237,75 @@ fn a_row_dropped_on_another_notebook_s_tab_goes_to_its_root_and_held_there_opens
         "into a folder there"
     );
 }
+
+#[test]
+fn a_row_moved_out_of_a_notebook_still_being_read_waits_for_the_read_to_count_its_links() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let (frame, work, cx) = page_on_plan(&mut app, &real(&dir));
+    let personal = real(&dir).join("personal");
+    fs::create_dir_all(&personal).unwrap();
+    fs::write(work.join("alone.org"), "").unwrap();
+    rescan(&frame, cx);
+    track(&[&work, &personal], cx);
+    show(&frame, &work, cx);
+    fs::write(work.join("late.org"), "[[file:alone.org]]\n").unwrap();
+
+    let pause = runtime::test_support::IoPause::before();
+    let notebook = with_page(&frame, cx, |p, _| p.notebook().clone());
+    let rescan = runtime::WatchEvent::Rescan;
+    notebook.update(cx, |nb, cx| nb.dispatch_watch_event(&rescan, cx));
+    cx.run_until_parked();
+    assert!(pause.try_take_started(), "the walk paused");
+    pause.release();
+    cx.run_until_parked();
+    assert!(
+        pause.try_take_started(),
+        "the read of the note found paused"
+    );
+    let tab = format!("tab-{}", runtime::encode_path(&personal));
+    drag_onto(cx, &row_id(&work, "alone.org"), &tab);
+    assert!(cx.pending_prompt().is_none() && work.join("alone.org").exists());
+
+    pause.disarm();
+    pause.release();
+    cx.run_until_parked();
+    let asked = cx.pending_prompt().map(|(m, _)| m);
+    assert_eq!(
+        asked,
+        BREAKS.map(String::from),
+        "the note read late links to it"
+    );
+}
+
+#[test]
+fn a_note_moved_while_its_notebook_is_read_rewrites_the_links_in_notes_not_read_yet() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let (frame, work, cx) = page_on_plan(&mut app, &real(&dir));
+    fs::write(work.join("alone.org"), "").unwrap();
+    rescan(&frame, cx);
+    super::notebook_tree_tests::tree(&frame, cx);
+    let late = work.join("late.org");
+    fs::write(&late, "[[file:alone.org]]\n").unwrap();
+
+    let pause = runtime::test_support::IoPause::before();
+    let notebook = with_page(&frame, cx, |p, _| p.notebook().clone());
+    let rescan = runtime::WatchEvent::Rescan;
+    notebook.update(cx, |nb, cx| nb.dispatch_watch_event(&rescan, cx));
+    cx.run_until_parked();
+    assert!(pause.try_take_started(), "the walk paused");
+    pause.release();
+    cx.run_until_parked();
+    assert!(
+        pause.try_take_started(),
+        "the read of the note found paused"
+    );
+    pause.disarm();
+    drag_onto(cx, &row_id(&work, "alone.org"), "row-folder:meetings");
+    pause.release();
+    cx.run_until_parked();
+    assert!(work.join("meetings/alone.org").exists());
+    let text = fs::read_to_string(&late).unwrap();
+    assert_eq!(text, "[[file:meetings/alone.org]]\n");
+}

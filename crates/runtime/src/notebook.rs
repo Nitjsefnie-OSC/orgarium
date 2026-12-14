@@ -159,10 +159,11 @@ impl Notebook {
 
     pub fn record_moved(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) -> Arrivals {
         self.pending_refresh.retain(|p| !p.starts_with(from));
-        let (changed, arrivals) = self.index.moved(from, to);
+        let (changed, arrivals, reread) = self.index.moved(from, to);
         if changed {
             self.publish(cx);
         }
+        self.refresh_paths(reread, cx);
         arrivals
     }
 
@@ -290,7 +291,8 @@ impl Notebook {
                     .update(cx, |nb, cx| {
                         nb.filter = Arc::new(filter);
                         let dirs = nb.index.set_folders(scan_gen, folders);
-                        if nb.index.set_others(scan_gen, others) | dirs {
+                        let listed = nb.index.list(scan_gen, &files);
+                        if nb.index.set_others(scan_gen, others) | dirs | listed {
                             nb.publish(cx);
                         }
                     })
@@ -298,6 +300,7 @@ impl Notebook {
             {
                 return;
             }
+            let files: Vec<PathBuf> = files.into_iter().map(|n| n.path).collect();
             let mut seen: HashSet<PathBuf> = files.iter().cloned().collect();
             for chunk in files.chunks(batch_size) {
                 if cancel.load(Ordering::Acquire) {
