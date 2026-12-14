@@ -75,6 +75,7 @@ impl Shell {
         scope: Scope,
         base: DiskState,
         caret: Option<usize>,
+        chosen: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -93,9 +94,11 @@ impl Shell {
             last_title: String::new(),
             pending_nav: None,
             keys_stay: false,
+            chosen,
             pending_close: None,
         };
         shell.mount_page(page, path, Some(base), caret, false, window, cx);
+        shell.chosen = true;
         shell
     }
 
@@ -143,7 +146,7 @@ impl Shell {
         (self.page, self.path) = (page, path);
         self.last_title = self.title(cx);
         let (path, caret) = (self.path.clone(), self.caret(cx));
-        if is_new {
+        if is_new && self.chosen {
             opened(&path, caret, cx);
         } else {
             left(&path, caret, cx);
