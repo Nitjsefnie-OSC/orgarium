@@ -40,11 +40,12 @@ tools/ui type groc
 tools/ui key Escape
 tools/ui shot filtered
 tools/ui shot filtered-field --crop 300x40+480+38 --zoom 2
+tools/ui record open-inbox 1.5 -- click 89 113
 tools/ui stop
 tools/ui publish my-branch target/ui/filtered.png
 #+end_src
 
-~publish~ commits the shots to the orphan ~screenshots~ branch without checking it out, pushes it, and prints the raw.githubusercontent.com links for a pull request.
+~record~ saves 60 frames a second to ~target/ui/NAME/~ while it runs the commands after each ~--~, and a contact sheet of them in ~target/ui/NAME-sheet.png~, for checking an animation. ~publish~ commits the shots to the orphan ~screenshots~ branch without checking it out, pushes it, and prints the raw.githubusercontent.com links for a pull request.
 
 * Releases
 
