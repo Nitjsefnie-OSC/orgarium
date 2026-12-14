@@ -2,6 +2,7 @@ mod about;
 #[cfg(test)]
 mod alias_tests;
 mod chrome;
+mod columns;
 #[cfg(test)]
 mod corpus_tests;
 #[cfg(test)]
@@ -78,6 +79,8 @@ mod shown;
 mod shown_tests;
 mod spine;
 mod spine_menu;
+#[cfg(test)]
+mod spine_model_tests;
 mod spine_tabs;
 #[cfg(test)]
 mod spine_tests;

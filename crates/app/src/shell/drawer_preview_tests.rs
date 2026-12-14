@@ -373,8 +373,7 @@ fn each_tab_s_view_comes_in_as_its_own_though_the_inbox_shares_its_notebook_s_ro
     assert_eq!(ids.len(), tabs.len(), "{ids:?}");
 }
 
-/// The pointer over a control for no time at all.
-fn pass_over(cx: &mut VisualTestContext, name: &str) {
+pub(super) fn pass_over(cx: &mut VisualTestContext, name: &str) {
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
     let at = cx.update(|_, cx| Controls::get(cx, name)).unwrap().center();
@@ -382,7 +381,7 @@ fn pass_over(cx: &mut VisualTestContext, name: &str) {
     cx.run_until_parked();
 }
 
-fn pass(cx: &mut VisualTestContext, x: f32, y: f32, wait: u64) {
+pub(super) fn pass(cx: &mut VisualTestContext, x: f32, y: f32, wait: u64) {
     cx.simulate_mouse_move(gpui::point(px(x), px(y)), None, Modifiers::none());
     cx.executor().advance_clock(Duration::from_millis(wait));
     cx.run_until_parked();
