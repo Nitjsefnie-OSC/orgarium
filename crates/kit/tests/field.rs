@@ -294,3 +294,76 @@ fn a_check_says_what_is_wrong_as_you_type_and_enter_commits_only_what_passes(
         assert_eq!(h.read_with(cx, |h, _| h.events.clone()), want, "{what}");
     }
 }
+
+#[gpui::test]
+fn a_form_s_field_says_enter_and_escape_each_time_and_a_blur_leaves_it_be(cx: &mut TestAppContext) {
+    let new = |what: &str| PromptEvent::Commit(what.into());
+    let check: Check = Rc::new(|t| match t {
+        "Oat" => Err("Oat is there already".into()),
+        _ => Ok(()),
+    });
+    type Act = fn(&Entity<Asking>, &mut VisualTestContext);
+    let cases: [(&str, Act, &[PromptEvent]); 5] = [
+        (
+            "Enter twice",
+            |_, cx| cx.simulate_keystrokes("a enter b enter"),
+            &[new("a"), new("ab")],
+        ),
+        (
+            "Enter on what fails",
+            |_, cx| cx.simulate_keystrokes("O a t enter"),
+            &[],
+        ),
+        (
+            "Escape, then typing",
+            |_, cx| cx.simulate_keystrokes("escape a"),
+            &[PromptEvent::Cancel],
+        ),
+        ("a blur", blur, &[]),
+        (
+            "waiting, then resumed",
+            |h, cx| {
+                h.update(cx, |h, cx| h.field.update(cx, |f, cx| f.wait(cx)));
+                cx.simulate_keystrokes("a");
+                h.update(cx, |h, cx| h.field.update(cx, |f, cx| f.resume(cx)));
+                cx.simulate_keystrokes("b");
+            },
+            &[],
+        ),
+    ];
+    for (what, act, want) in cases {
+        let hint = Hint::new("Name", "create", "cancel").in_form();
+        let (h, cx) = ask(cx, "", hint, check.clone());
+        act(&h, cx);
+        cx.run_until_parked();
+        assert_eq!(h.read_with(cx, |h, _| h.events.clone()), want, "{what}");
+        let value = h.read_with(cx, |h, cx| h.field.read(cx).value(cx));
+        assert!(
+            !h.read_with(cx, |h, cx| h.field.read(cx).waiting()),
+            "{what}: it stays open"
+        );
+        if what.starts_with("waiting") {
+            assert_eq!(value, "b", "{what}: nothing typed while it waits");
+        }
+    }
+    let (h, cx) = ask(
+        cx,
+        "",
+        Hint::new("Name", "create", "cancel").in_form(),
+        check,
+    );
+    h.update_in(cx, |h, window, cx| {
+        h.field.update(cx, |f, cx| f.set_text("Oat", window, cx))
+    });
+    let shown = h.read_with(cx, |h, cx| {
+        (
+            h.field.read(cx).error().cloned(),
+            h.field.read(cx).passes(cx),
+        )
+    });
+    assert_eq!(
+        shown,
+        (Some("Oat is there already".into()), false),
+        "text set is checked too"
+    );
+}

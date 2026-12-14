@@ -22,6 +22,7 @@ pub struct Hint {
     pub commit: SharedString,
     pub cancel: SharedString,
     pub blur_cancels: bool,
+    pub form: bool,
 }
 
 impl Hint {
@@ -35,6 +36,7 @@ impl Hint {
             commit: commit.into(),
             cancel: cancel.into(),
             blur_cancels: false,
+            form: false,
         }
     }
 
@@ -43,6 +45,11 @@ impl Hint {
             blur_cancels: true,
             ..self
         }
+    }
+
+    /// One of a card's fields: a blur leaves it be, and Enter and Escape say so without ending it.
+    pub fn in_form(self) -> Self {
+        Hint { form: true, ..self }
     }
 
     pub fn keys(&self) -> SharedString {
@@ -87,6 +94,14 @@ impl PromptField {
             &input,
             window,
             |f, input, e: &InputEvent, window, cx| match e {
+                InputEvent::Blur if f.hint.form => {}
+                InputEvent::PressEnter { .. } if f.hint.form => {
+                    let value = input.read(cx).value().trim().to_owned();
+                    match (f.check)(&value) {
+                        Ok(()) => cx.emit(PromptEvent::Commit(value)),
+                        Err(e) => f.show(Some(e), cx),
+                    }
+                }
                 InputEvent::Blur if f.hint.blur_cancels => {
                     if window.is_window_active() {
                         f.cancel(cx);
@@ -116,6 +131,43 @@ impl PromptField {
 
     pub fn input(&self) -> &Entity<InputState> {
         &self.input
+    }
+
+    pub fn value(&self, cx: &App) -> String {
+        self.input.read(cx).value().trim().to_owned()
+    }
+
+    pub fn error(&self) -> Option<&SharedString> {
+        self.error.as_ref()
+    }
+
+    pub fn passes(&self, cx: &App) -> bool {
+        (self.check)(&self.value(cx)).is_ok()
+    }
+
+    pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.input
+            .update(cx, |i, cx| i.set_value(text.to_owned(), window, cx));
+        self.recheck(cx);
+    }
+
+    /// Checks again what is typed, as after what the check knows has changed.
+    pub fn recheck(&mut self, cx: &mut Context<Self>) {
+        let value = self.value(cx);
+        let error = (!value.is_empty()).then(|| (self.check)(&value).err());
+        self.show(error.flatten(), cx);
+    }
+
+    pub fn wait(&mut self, cx: &mut Context<Self>) {
+        self.waiting = true;
+        self.input.update(cx, |i, cx| i.set_readonly(true, cx));
+        cx.notify();
+    }
+
+    pub fn resume(&mut self, cx: &mut Context<Self>) {
+        self.waiting = false;
+        self.input.update(cx, |i, cx| i.set_readonly(false, cx));
+        cx.notify();
     }
 
     fn show(&mut self, error: Option<SharedString>, cx: &mut Context<Self>) {
@@ -152,7 +204,10 @@ impl PromptField {
     }
 
     pub fn cancel(&mut self, cx: &mut Context<Self>) {
-        self.end(PromptEvent::Cancel, cx);
+        match self.hint.form {
+            true => cx.emit(PromptEvent::Cancel),
+            false => self.end(PromptEvent::Cancel, cx),
+        }
     }
 
     fn end(&mut self, event: PromptEvent, cx: &mut Context<Self>) {
@@ -178,35 +233,55 @@ pub struct PromptView {
 }
 
 impl RenderOnce for PromptView {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (p, f) = (&self.p, self.state.read(cx));
         let (input, hint, error) = (f.input.clone(), f.hint.clone(), f.error.clone());
         let empty = input.read(cx).value().is_empty();
+        let focused = input.read(cx).focus_handle(cx).is_focused(window);
         apply_style(&input, p, cx);
         let weak = self.state.downgrade();
-        div()
+        let form = hint.form;
+        let field = div()
             .relative()
             .flex_1()
             .min_w(px(80.))
-            .max_w(px(420.))
             .h(px(22.))
-            .ml(px(-(PAD + 1.)))
             .px(px(PAD))
             .flex()
             .items_center()
             .gap(px(6.))
             .rounded(px(4.))
             .border_1()
-            .border_color(p.ring)
+            .border_color(if focused || !form { p.ring } else { p.edge })
             .bg(p.paper)
             .font_family(p.font)
             .text_size(px(13.))
             .text_color(p.ink)
             .on_action(move |_: &Escape, _, cx| _ = weak.update(cx, |f, cx| f.cancel(cx)))
             .child(div().flex_1().min_w_0().child(Input::new(&input)))
-            .child(keys(&hint, empty, p))
-            .children(error.map(|e| deferred(error_line(e, p)).with_priority(1)))
+            .when(focused || !form, |d| d.child(keys(&hint, empty, p)));
+        if form {
+            return div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(field.probe("prompt-field"))
+                .children(error.map(|e| error_line(e, p)))
+                .into_any_element();
+        }
+        field
+            .max_w(px(420.))
+            .ml(px(-(PAD + 1.)))
+            .children(error.map(|e| {
+                let line = error_line(e, p)
+                    .absolute()
+                    .top_full()
+                    .left(px(-1.))
+                    .right(px(-1.));
+                deferred(line.mt(px(2.))).with_priority(1)
+            }))
             .probe("prompt-field")
+            .into_any_element()
     }
 }
 
@@ -245,13 +320,8 @@ fn keycap(key: &'static str, p: &Palette) -> impl IntoElement {
         .child(key)
 }
 
-fn error_line(error: SharedString, p: &Palette) -> impl IntoElement {
+fn error_line(error: SharedString, p: &Palette) -> gpui::Div {
     div()
-        .absolute()
-        .top_full()
-        .left(px(-1.))
-        .right(px(-1.))
-        .mt(px(2.))
         .px(px(PAD))
         .py(px(3.))
         .rounded(px(4.))
