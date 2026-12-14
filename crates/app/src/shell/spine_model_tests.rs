@@ -141,20 +141,37 @@ fn next(work: &Path) -> PathBuf {
 fn every_frame_draws_each_tab_once_and_the_edge_whole_round_the_open_ones() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app();
+    super::chrome::FLOATING.with(|f| f.set(true));
     let (_, work, cx) = plan(&mut app, &real(&dir));
     cx.update(|_, cx| cx.set_reduce_motion(false));
+    let mut controls = BTreeMap::new();
     for c in cases() {
         let step = c.step;
         let (mut notes, mut sweeps) = (vec![left_of(cx, "note-body")], Vec::new());
         (c.act)(cx, &work);
+        let mut pages = Vec::new();
         for frame in 0..16 {
-            check(cx, &format!("{step}, frame {frame}"));
+            let at = format!("{step}, frame {frame}");
+            check(cx, &at);
+            in_place(cx, &mut controls, &at);
             notes.push(left_of(cx, "note-body"));
+            pages.extend(left_of(cx, "page-body"));
             sweeps.extend(width_of(cx, "sweep"));
             cx.executor().advance_clock(Duration::from_millis(16));
         }
         let notes: Vec<f32> = notes.into_iter().flatten().collect();
         smooth(&notes, &format!("{step}: the note"));
+        if c.sweep.is_some() {
+            let still = |at: &[f32]| at.windows(2).all(|w| w[0] == w[1]);
+            assert!(
+                still(&notes),
+                "{step}: the note moves under the sweep: {notes:?}"
+            );
+            assert!(
+                still(&pages),
+                "{step}: the page moves as it sweeps: {pages:?}"
+            );
+        }
         smooth(&sweeps, &format!("{step}: the sweep"));
         assert_eq!(!sweeps.is_empty(), c.sweep.is_some(), "{step}: swept");
         if let Some((from, to)) = c.sweep {
@@ -183,7 +200,7 @@ fn sweeps_from_to(cx: &mut VisualTestContext, sweeps: &[f32], (from, to): (f32, 
         "{step}: stopped at {last}, not {to}"
     );
     if to < out(cx, Out::Full) {
-        let note = left_of(cx, "note-body").unwrap();
+        let note = left_of(cx, "note-body").unwrap() - left_of(cx, "window-inner").unwrap();
         assert_eq!(
             note,
             WIDTH + to,
@@ -232,9 +249,27 @@ fn out(cx: &mut VisualTestContext, out: Out) -> f32 {
             Out::Spine => 0.,
             Out::Floating => f.fitted(f.drawer.float_width, window),
             Out::Docked => f.fitted(f.drawer.width, window),
-            Out::Full => f32::from(window.viewport_size().width) - WIDTH,
+            Out::Full => super::chrome::inner_width(window) - WIDTH,
         }
     })
+}
+
+const CONTROLS: [&str; 6] = [
+    "sidebar", "back", "forward", "minimize", "maximize", "close",
+];
+
+/// The header's controls stay where they were first drawn, whatever draws them.
+fn in_place(
+    cx: &mut VisualTestContext,
+    seen: &mut BTreeMap<&str, gpui::Bounds<gpui::Pixels>>,
+    at: &str,
+) {
+    for name in CONTROLS {
+        let now = cx.update(|_, cx| Controls::get(cx, name));
+        let now = now.unwrap_or_else(|| panic!("{at}: {name} not drawn"));
+        let first = *seen.entry(name).or_insert(now);
+        assert_eq!(now, first, "{at}: {name} moved");
+    }
 }
 
 fn left_of(cx: &mut VisualTestContext, name: &str) -> Option<f32> {
@@ -275,12 +310,19 @@ fn check(cx: &mut VisualTestContext, at: &str) {
             let bodies = layers.get(id).map_or(0, |n| n.0);
             assert_eq!(bodies, 0, "{at}: {id} open, yet drawn in the spine too");
         }
-        let top_or_bottom = |y: i32| y == 0 || y == (height * 100.) as i32;
+        let ys = c.ends.iter().map(|e| e.1);
+        let (top, bottom) = (ys.clone().min().unwrap_or(0), ys.max().unwrap_or(0));
+        let top_or_bottom = |y: i32| y == top || y == bottom;
         for end in c.ends.iter().filter(|e| !top_or_bottom(e.1)) {
             let met = c.ends.iter().filter(|e| *e == end).count();
             assert!(met > 1, "{at}: a stroke ends alone at {end:?}");
         }
         edge_is_whole(&c.edge, height, at);
+        if let Some(window) = c.drawn.get("window-inner") {
+            for (paper, corner) in &c.papers {
+                within_corner(*window, *paper, *corner, at);
+            }
+        }
         let eased = |f: &Foot| f.reach <= 540 * f.open / 100 + 3;
         let whole = |f: &Foot| f.open < 100 || f.reach >= 537;
         let feet = c.feet.iter().all(|f| eased(f) && whole(f));
@@ -333,7 +375,12 @@ fn edge_is_whole(edge: &[Edge], height: f32, at: &str) {
         };
         edge.iter().map(alpha).sum()
     };
-    for y in (0..height as i32).map(|y| y as f32 + 0.5) {
+    let runs = edge.iter().filter_map(|e| match *e {
+        Edge::Line { from, to, .. } => Some((from, to)),
+        _ => None,
+    });
+    let (top, bottom) = runs.fold((height, 0f32), |(t, b), (f, e)| (t.min(f), b.max(e)));
+    for y in (top.ceil() as i32..bottom.floor() as i32).map(|y| y as f32 + 0.5) {
         if near_foot(y) {
             continue;
         }
@@ -345,4 +392,29 @@ fn edge_is_whole(edge: &[Edge], height: f32, at: &str) {
             "{at}: line {got} at {y}, not {want}"
         );
     }
+}
+
+/// A fill reaching into the window's rounded bottom-right corner rounds at least as much, so
+/// nothing paints past the window's edge there.
+fn within_corner(
+    window: gpui::Bounds<gpui::Pixels>,
+    paper: gpui::Bounds<gpui::Pixels>,
+    corner: f32,
+    at: &str,
+) {
+    let radius = super::chrome::WINDOW_RADIUS - 1.;
+    let edge = |b: gpui::Bounds<gpui::Pixels>| (f32::from(b.right()), f32::from(b.bottom()));
+    let ((wr, wb), (pr, pb)) = (edge(window), edge(paper));
+    let (from_right, from_bottom) = (wr - pr, wb - pb);
+    if from_right >= radius || from_bottom >= radius {
+        return;
+    }
+    let inner = (pr - corner, pb - corner);
+    let outer = (wr - radius, wb - radius);
+    let (dx, dy) = ((inner.0 - outer.0).max(0.), (inner.1 - outer.1).max(0.));
+    let reach = (dx * dx + dy * dy).sqrt() + corner;
+    assert!(
+        reach <= radius + 0.5,
+        "{at}: a fill paints past the window's corner: {paper:?} rounding {corner} in {window:?}"
+    );
 }
