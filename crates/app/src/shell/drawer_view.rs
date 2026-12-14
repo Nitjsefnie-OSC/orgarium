@@ -190,13 +190,12 @@ impl Frame {
     ) -> Option<AnyElement> {
         let (id, tools, view) = match self.drawer.view_of(tab) {
             (Some(tree), _) => {
-                let t = tree.read(cx);
-                let id = format!("drawer-tree-{}", runtime::encode_path(&t.root));
+                let id = view_id(tab);
                 let tools = self.drawer_tools(&tree, window, cx).into_any_element();
                 (id, Some(tools), tree.into_any_element())
             }
             (None, Some(home)) => (
-                "drawer-home".to_owned(),
+                view_id(tab),
                 Some(self.home_tools(cx).into_any_element()),
                 home.into_any_element(),
             ),
@@ -364,4 +363,9 @@ impl Frame {
             .children(self.tab_menu.as_ref().map(|m| m.menu.clone()))
             .into_any_element()
     }
+}
+
+/// Each tab's view comes in as its own, though the Inbox's tree may share its notebook's root.
+pub(super) fn view_id(tab: &Key) -> String {
+    format!("drawer-view-{tab:?}")
 }
