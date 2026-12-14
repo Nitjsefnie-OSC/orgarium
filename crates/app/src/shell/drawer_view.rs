@@ -190,7 +190,7 @@ impl Frame {
         let (id, tools, view) = match (self.drawer.tree(), self.drawer.home()) {
             (Some(tree), _) => {
                 let t = tree.read(cx);
-                let id = format!("drawer-tree-{}", runtime::encode_path(&t.root));
+                let id = format!("drawer-tree-{}", runtime::encode_path(&t.reach.root));
                 let tools = self.drawer_tools(&tree, window, cx).into_any_element();
                 (id, Some(tools), tree.into_any_element())
             }

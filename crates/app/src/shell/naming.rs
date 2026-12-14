@@ -1,8 +1,9 @@
 use super::notebook_tree::{NotebookEvent, NotebookTree};
-use super::registry::{acquire_notebook, roots};
+use super::registry::acquire_notebook;
 use gpui::{App, Context, Entity, SharedString, Subscription, Task, Window};
 use notebook::{Index, Scope};
 use runtime::Notebook;
+use runtime::spine::Reach;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -10,39 +11,43 @@ use std::sync::Arc;
 use ui_kit::{Check, Hint};
 
 pub(super) struct Held {
-    root: PathBuf,
-    index: Rc<RefCell<Arc<Index>>>,
-    _notebook: Entity<Notebook>,
+    pub(super) root: PathBuf,
+    pub(super) index: Rc<RefCell<Arc<Index>>>,
+    pub(super) notebook: Entity<Notebook>,
     _events: Subscription,
 }
 
 impl NotebookTree {
-    pub(super) fn holding(
-        notebook: &Entity<Notebook>,
-        inbox: &Path,
-        cx: &mut Context<Self>,
-    ) -> Vec<Held> {
-        let own = Self::follow(notebook.clone(), cx);
-        let other = (!inbox.starts_with(&own.root))
-            .then(|| roots(cx).into_iter().find(|r| inbox.starts_with(r)))
-            .flatten()
-            .map(|root| Self::follow(acquire_notebook(Scope::Folder(root), cx), cx));
-        std::iter::once(own).chain(other).collect()
+    pub(super) fn holding(reach: &Reach, cx: &mut Context<Self>) -> Vec<Held> {
+        let mut held: Vec<Held> = Vec::new();
+        for root in std::iter::once(&reach.root).chain(&reach.notebooks) {
+            if !held.iter().any(|h| h.root == *root) {
+                let notebook = acquire_notebook(Scope::Folder(root.clone()), cx);
+                held.push(Self::follow(notebook, cx));
+            }
+        }
+        held
     }
 
     fn follow(notebook: Entity<Notebook>, cx: &mut Context<Self>) -> Held {
         let root = notebook.read(cx).root().to_path_buf();
         let index = Rc::new(RefCell::new(notebook.read(cx).snapshot()));
         let kept = index.clone();
-        let _events = cx.subscribe(&notebook, move |_, _, now: &Arc<Index>, _| {
-            *kept.borrow_mut() = now.clone()
+        let _events = cx.subscribe(&notebook, move |p, _, now: &Arc<Index>, cx| {
+            *kept.borrow_mut() = now.clone();
+            p.load(cx);
         });
         Held {
             root,
             index,
-            _notebook: notebook,
+            notebook,
             _events,
         }
+    }
+
+    pub(super) fn held_at(&self, path: &Path) -> &Held {
+        let held = self.held.iter().find(|h| path.starts_with(&h.root));
+        held.unwrap_or(&self.held[0])
     }
 
     pub(super) fn ask_name(
@@ -62,8 +67,7 @@ impl NotebookTree {
 
     pub(super) fn name_check(&self, path: PathBuf, note: bool) -> Check {
         let dir = path.parent().unwrap_or(&path);
-        let index = self.held.iter().find(|h| dir.starts_with(&h.root));
-        let index = index.map(|h| h.index.clone()).unwrap_or_default();
+        let index = self.held_at(dir).index.clone();
         Rc::new(move |name| {
             let taken = |to: &Path| held(&index.borrow(), to);
             let free = notebook::free_path(&path, name, note, taken);

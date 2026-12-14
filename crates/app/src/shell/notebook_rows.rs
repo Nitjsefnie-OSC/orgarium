@@ -18,14 +18,6 @@ pub(super) struct View {
 }
 
 impl View {
-    pub(super) fn page(tree: bool) -> Self {
-        View {
-            tree,
-            side: false,
-            width: f32::INFINITY,
-        }
-    }
-
     pub(super) fn keys(self) -> Vec<Key> {
         let at = |from: f32| self.width >= from;
         let mut keys = vec![Key::Title];

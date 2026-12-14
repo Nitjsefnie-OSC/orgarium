@@ -10,13 +10,13 @@ use gpui::{
 };
 use note_page::style;
 use runtime::spine::{Key, Reach};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use ui_kit::{Button, Icon, Segmented, field};
 
 pub struct NotebookPage {
     pub(super) tab: Key,
     name: String,
-    folder: PathBuf,
+    folder: Option<PathBuf>,
     pub(super) tree: Entity<NotebookTree>,
     _events: Subscription,
 }
@@ -31,7 +31,7 @@ impl NotebookPage {
         cx: &mut Context<Self>,
     ) -> Self {
         let (tab, name) = (listing.tab.clone(), name_of(&listing.tab, cx));
-        let folder = reach.folder.clone();
+        let folder = reach.folder().map(Path::to_path_buf);
         let tree = cx.new(|cx| NotebookTree::new(listing, reach, window, cx));
         let _events = cx.subscribe(&tree, |_, _, e: &NotebookEvent, cx| cx.emit(e.clone()));
         NotebookPage {
@@ -126,8 +126,11 @@ impl Render for NotebookPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = style::palette();
         let folder = self.folder.clone();
-        let name = Button::new("notebook-name", self.name.clone(), p)
-            .on_click(move |_, _, cx| cx.reveal_path(&folder));
+        let name = Button::new("notebook-name", self.name.clone(), p);
+        let name = match folder {
+            Some(folder) => name.on_click(move |_, _, cx| cx.reveal_path(&folder)),
+            None => name,
+        };
         let view = Segmented::new("view", "View", p)
             .tabs()
             .item(self.view_button(false, cx))

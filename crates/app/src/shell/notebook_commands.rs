@@ -71,7 +71,7 @@ impl NotebookTree {
             Some(rel) => Some(Row::Folder(
                 rel.split('/')
                     .filter(|s| !s.is_empty())
-                    .fold(self.folder.clone(), |p, part| p.join(part)),
+                    .fold(self.reach.root.clone(), |p, part| p.join(part)),
             )),
             None => runtime::decode_path(id).map(Row::Note),
         }
@@ -188,7 +188,7 @@ impl NotebookTree {
         match row {
             Row::Note(p) => runtime::encode_path(p).into(),
             Row::Folder(p) => {
-                let rel = p.strip_prefix(&self.folder).unwrap_or(p);
+                let rel = p.strip_prefix(&self.reach.root).unwrap_or(p);
                 let rel: Vec<_> = rel.iter().map(|n| n.to_string_lossy()).collect();
                 format!("{FOLDER_ID}{}", rel.join("/")).into()
             }
@@ -270,7 +270,7 @@ impl NotebookTree {
         };
         let file_only = self.rename_file_only;
         let from = row.path().clone();
-        let root = self.root.clone();
+        let root = self.held_at(&from).root.clone();
         let task = match &row {
             Row::Note(_) if !file_only => files::rename_title(root, from, to.to_owned(), cx),
             Row::Note(_) => files::rename_file(root, from, to.to_owned(), true, cx),
@@ -288,12 +288,13 @@ impl NotebookTree {
         let Some(row) = self.row(id) else {
             return;
         };
-        let task = files::trash_path(self.root.clone(), row.path().clone(), cx);
+        let root = self.held_at(row.path()).root.clone();
+        let task = files::trash_path(root, row.path().clone(), cx);
         self.after(task, |_, _| {}, cx);
     }
 
     fn made(&self, dir: &Path, cx: &App) -> bool {
-        *dir == self.root || self.here(cx).folders().iter().any(|f| f == dir)
+        *dir == self.reach.root || self.here(cx).folders().iter().any(|f| f == dir)
     }
 
     /// Where what is put at a row goes: the folder it is or is in, where the tree shows
@@ -301,8 +302,8 @@ impl NotebookTree {
     pub(super) fn dir_at(&self, id: Option<&str>) -> PathBuf {
         match id.and_then(|id| self.row(id)).filter(|_| self.view.tree) {
             Some(Row::Folder(dir)) => dir,
-            Some(Row::Note(note)) => note.parent().unwrap_or(&self.inbox).to_path_buf(),
-            None => self.inbox.clone(),
+            Some(Row::Note(note)) => note.parent().unwrap_or(&self.reach.inbox).to_path_buf(),
+            None => self.reach.inbox.clone(),
         }
     }
 
@@ -313,9 +314,7 @@ impl NotebookTree {
     pub(super) fn current(&self, cx: &App) -> bool {
         let spine = spine_tabs::spine(cx);
         let reach = runtime::spine::find(&self.tab, &spine).reach(&spine);
-        reach.is_some_and(|r| {
-            r.root == self.root && r.folder == self.folder && r.inbox == self.inbox
-        })
+        reach.is_some_and(|r| r == self.reach)
     }
 
     pub(super) fn new_note(&mut self, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
@@ -348,7 +347,7 @@ impl NotebookTree {
 
     pub(super) fn discard_pending_new_folder(&mut self, cx: &mut Context<Self>) {
         if let Some(path) = self.pending_new_folder.take() {
-            let task = files::discard_new_folder(self.root.clone(), path, cx);
+            let task = files::discard_new_folder(self.reach.root.clone(), path, cx);
             self.after(task, |p, cx| p.show(cx), cx);
         }
     }
@@ -358,7 +357,7 @@ impl NotebookTree {
         view: super::notebook_rows::View,
     ) -> Option<(String, ui_kit::Row)> {
         let dir = self.pending_new_note.as_ref()?;
-        let folder = super::notebook_rows::relative(&self.folder, dir);
+        let folder = super::notebook_rows::relative(&self.reach.root, dir);
         let row = ui_kit::Row {
             id: NEW_NOTE_ID.into(),
             cells: vec!["".into()],
@@ -372,7 +371,7 @@ impl NotebookTree {
         let Some(dir) = self.pending_new_note.clone() else {
             return self.settle(NEW_NOTE_ID, window, cx);
         };
-        let task = files::create_named_note(self.root.clone(), dir, name.to_owned(), cx);
+        let task = files::create_named_note(self.reach.root.clone(), dir, name.to_owned(), cx);
         let then = |p: &mut Self, path: PathBuf, cx: &mut Context<Self>| {
             p.pending_new_note = None;
             p.reveal = Some(p.id(&Row::Note(path.clone())));
@@ -386,7 +385,7 @@ impl NotebookTree {
         if self.waiting(cx) || !self.trees() {
             return;
         }
-        let task = files::create_folder(self.root.clone(), dir, cx);
+        let task = files::create_folder(self.reach.root.clone(), dir, cx);
         self.after_path(
             task,
             |p, path, cx| {

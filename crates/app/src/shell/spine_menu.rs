@@ -1,4 +1,5 @@
-use super::frame::Frame;
+use super::frame::{Frame, Shown};
+use super::history::Screen;
 use super::spine_tabs;
 use gpui::{
     AppContext, Context, Entity, PathPromptOptions, Pixels, Point, SharedString, Subscription,
@@ -6,7 +7,7 @@ use gpui::{
 };
 use note_page::style;
 use runtime::spine::Key;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use ui_kit::menu::{Commands, MenuEvent};
 
 #[derive(Clone, Copy)]
@@ -35,7 +36,7 @@ impl Frame {
         let spine = spine_tabs::spine(cx);
         let folder = runtime::spine::find(&tab, &spine)
             .reach(&spine)
-            .map(|r| r.folder);
+            .and_then(|r| r.folder().map(Path::to_path_buf));
         let there = runtime::spawn_io(cx, move || folder.filter(|f| f.is_dir()));
         cx.spawn_in(window, async move |this, cx| {
             let folder = there.await;
@@ -112,22 +113,36 @@ impl Frame {
         self.work = Some(cx.spawn_in(window, async move |this, cx| {
             let done = task.await;
             let _ = this.update_in(cx, |f, window, cx| match done {
-                Ok(()) => {
-                    let (spine, removed) = (spine_tabs::spine(cx), Key::Notebook(root));
-                    let off = |k: &Key| !spine.iter().any(|t| t.key() == k);
-                    let gone = |k: &Key| *k == removed || matches!(k, Key::View(_)) && off(k);
-                    if f.on_page() && gone(&f.lit(cx)) {
-                        f.go_home(window, cx);
-                    }
-                    let shown = [Some(f.drawer.chosen.clone()), f.drawer.preview.clone()];
-                    for tab in shown.into_iter().flatten().filter(gone) {
-                        f.drawer.forget(&tab);
-                    }
-                    cx.notify();
-                }
+                Ok(()) => f.unlisted(Key::Notebook(root), window, cx),
                 Err(e) => super::chrome::alert(&e, window, cx),
             });
         }));
+    }
+
+    fn unlisted(&mut self, removed: Key, window: &mut Window, cx: &mut Context<Self>) {
+        let spine = spine_tabs::spine(cx);
+        let off = |k: &Key| !spine.iter().any(|t| t.key() == k);
+        let gone = |k: &Key| *k == removed || matches!(k, Key::View(_)) && off(k);
+        if self.on_page() && gone(&self.lit(cx)) {
+            self.go_home(window, cx);
+        } else if let Shown::Notebook(page) = &self.shown
+            && !page.read(cx).tree.read(cx).current(cx)
+        {
+            let listing = page.read(cx).listing(cx);
+            let shown = self.page_of(listing.clone(), window, cx);
+            self.replace_shown(shown, Screen::Notebook(listing), window, cx);
+        }
+        let shown = [
+            Some(self.drawer.chosen.clone()),
+            self.drawer.preview.clone(),
+        ];
+        for tab in shown.into_iter().flatten().filter(gone) {
+            self.drawer.forget(&tab);
+        }
+        self.drawer.keep_current(cx);
+        let tab = self.drawer.chosen.clone();
+        self.choose(&tab, window, cx);
+        cx.notify();
     }
 
     pub(super) fn add_notebook(&mut self, window: &mut Window, cx: &mut Context<Self>) {

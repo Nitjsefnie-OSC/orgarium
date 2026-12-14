@@ -115,7 +115,7 @@ fn a_paste_into_another_notebook_asks_only_when_links_break_and_leaves_them_as_w
     rescan(&frame, cx);
     track(&[&work, &personal], cx);
     show(&frame, &personal, cx);
-    let inbox = with_page(&frame, cx, |p, _| p.inbox.clone());
+    let inbox = with_page(&frame, cx, |p, _| p.reach.inbox.clone());
     for row in CROSS {
         show(&frame, &work, cx);
         keys_on(&frame, Some(&row_id(&work, row.name)), row.keys, cx);
@@ -217,7 +217,7 @@ fn a_row_dropped_on_another_notebook_s_tab_goes_to_its_root_and_held_there_opens
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(700));
     cx.run_until_parked();
-    let page = with_page(&frame, cx, |p, _| p.root.clone());
+    let page = with_page(&frame, cx, |p, _| p.reach.root.clone());
     assert_eq!(
         page, personal,
         "held over its tab, the notebook's page shows"

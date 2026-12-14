@@ -3,17 +3,17 @@ use super::drawer_drag::Drag;
 use super::frame::{Frame, Move, Shown};
 use super::history::{Listing, Screen};
 use super::notebook_tree::{NotebookEvent, NotebookTree};
-use super::registry::recent;
+use super::registry::{indexed_note, recent};
 use super::spine_tabs;
 use super::ui_state;
 use gpui::{
     AppContext, Bounds, Context, Entity, FocusHandle, Pixels, Subscription, Task, Window, px,
 };
 use notebook::Scope;
-use runtime::spine::{Key, Note};
+use runtime::spine::{Key, Note, Reach};
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 const MIN_WINDOW: f32 = 640.;
@@ -88,6 +88,10 @@ impl Drawer {
         self.preview.as_ref().unwrap_or(&self.chosen)
     }
 
+    pub(super) fn keep_current(&mut self, cx: &gpui::App) {
+        self.trees.retain(|_, t| t.read(cx).current(cx));
+    }
+
     pub(super) fn forget(&mut self, tab: &Key) {
         if self.chosen == *tab {
             self.chosen = Key::Home;
@@ -130,12 +134,15 @@ impl Frame {
         let tab = match &self.shown {
             Shown::Note(shell) => {
                 let shell = shell.read(cx);
+                let (path, notebook) = (shell.path.as_path(), shell.notebook.read(cx));
+                let index = notebook.snapshot();
                 let note = Note {
-                    path: shell.path.as_path(),
-                    notebook: match shell.notebook.read(cx).scope() {
+                    path,
+                    notebook: match notebook.scope() {
                         Scope::Folder(root) => Some(root),
                         Scope::Loose(_) => None,
                     },
+                    indexed: index.notes_under(path).iter().find(|n| !n.heading),
                 };
                 let from = self.drawer.from.as_ref().filter(|(p, _)| p == note.path);
                 let from = from.and_then(|(_, key)| spine.iter().find(|t| t.key() == key));
@@ -352,8 +359,11 @@ impl Frame {
 
     pub(super) fn toggle_tab(&mut self, tab: &Key, window: &mut Window, cx: &mut Context<Self>) {
         let lit = self.lit(cx) == *tab;
-        let left_on = (!lit).then(|| self.drawer.left_on_note.get(tab));
-        if let Some(note) = left_on.flatten().cloned() {
+        let left_on = (!lit).then(|| self.drawer.left_on_note.get(tab)).flatten();
+        let spine = spine_tabs::spine(cx);
+        let reach = runtime::spine::find(tab, &spine).reach(&spine);
+        let left_on = left_on.filter(|n| reach.is_some_and(|r| lists(&r, n, cx)));
+        if let Some(note) = left_on.cloned() {
             return self.open_here_from(note, tab.clone(), false, window, cx);
         }
         let showing = self.drawer_shown(window) && self.drawer.shows() == tab;
@@ -399,7 +409,7 @@ impl Frame {
         let spine = spine_tabs::spine(cx);
         match (tab, runtime::spine::find(tab, &spine).reach(&spine)) {
             (Key::Home, _) => notes.next(),
-            (_, Some(reach)) => notes.find(|p| p.starts_with(&reach.folder)),
+            (_, Some(reach)) => notes.find(|p| lists(&reach, p, cx)),
             (_, None) => None,
         }
     }
@@ -448,4 +458,9 @@ impl Frame {
     ) {
         self.show_page(Key::Notebook(root), window, cx);
     }
+}
+
+fn lists(reach: &Reach, path: &Path, cx: &gpui::App) -> bool {
+    let indexed = reach.filter.as_ref().and_then(|_| indexed_note(path, cx));
+    reach.shows(path, indexed.as_ref())
 }

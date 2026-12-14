@@ -167,19 +167,19 @@ fn the_app_refuses_names_that_will_not_do_or_are_taken_and_the_disk_s_refusal_re
     let mut app = app();
     let (frame, work, cx) = page_on_plan(&mut app, &real(&dir));
     let file: Start = |p, w, cx| {
-        let id = runtime::encode_path(&p.folder.join("meetings").join("plan.org"));
+        let id = runtime::encode_path(&p.reach.root.join("meetings").join("plan.org"));
         p.start_rename_file(&id, w, cx)
     };
     let upper: Start = |p, w, cx| {
-        let id = runtime::encode_path(&p.folder.join("meetings").join("PLAN.org"));
+        let id = runtime::encode_path(&p.reach.root.join("meetings").join("PLAN.org"));
         p.start_rename_file(&id, w, cx)
     };
     let title: Start = |p, w, cx| {
-        let id = runtime::encode_path(&p.folder.join("meetings").join("plan.org"));
+        let id = runtime::encode_path(&p.reach.root.join("meetings").join("plan.org"));
         p.start_rename_title(&id, w, cx)
     };
     let folder: Start = |p, w, cx| p.start_rename("folder:meetings", w, cx);
-    let note: Start = |p, w, cx| p.new_note(p.folder.join("meetings"), w, cx);
+    let note: Start = |p, w, cx| p.new_note(p.reach.root.join("meetings"), w, cx);
     fs::write(work.join("notes.txt"), "").unwrap();
     rescan(&frame, cx);
     let taken = |name: &str| Err(format!("{name} is there already"));

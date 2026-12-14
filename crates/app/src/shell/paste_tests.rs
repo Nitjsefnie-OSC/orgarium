@@ -54,7 +54,7 @@ pub(super) fn row_id(work: &Path, rel: &str) -> String {
 }
 
 fn held(frame: &Frame, cx: &mut VisualTestContext) -> bool {
-    let work = with_page(frame, cx, |p, _| p.root.clone());
+    let work = with_page(frame, cx, |p, _| p.reach.root.clone());
     held_on(frame, &row_id(&work, "release.org"), cx)
 }
 

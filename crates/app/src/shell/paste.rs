@@ -18,7 +18,8 @@ pub(super) struct Clip {
 
 impl Clip {
     fn came_from(&self, tree: &NotebookTree, cx: &App) -> bool {
-        self.notebook.read(cx).root() == tree.root
+        let root = self.notebook.read(cx).root();
+        tree.held.iter().any(|h| h.root == root)
     }
 
     pub(super) fn to(self, to: Entity<Notebook>, dir: PathBuf) -> Put {
@@ -109,8 +110,9 @@ enum Choice {
 
 impl NotebookTree {
     pub(super) fn clip(&self, id: &str, how: How) -> Option<Clip> {
-        let notebook = self.notebook().clone();
-        self.row(id).map(|row| Clip { row, notebook, how })
+        let row = self.row(id)?;
+        let notebook = self.held_at(row.path()).notebook.clone();
+        Some(Clip { row, notebook, how })
     }
 
     pub(super) fn hold(&mut self, id: &str, how: How, cx: &mut Context<Self>) {
@@ -136,7 +138,8 @@ impl NotebookTree {
         let Some(clip) = held(cx) else {
             return;
         };
-        if !clip.came_from(self, cx) && !clip.notebook.read(cx).snapshot().is_ready() {
+        let here = clip.notebook.entity_id() == self.notebook().entity_id();
+        if !here && !clip.notebook.read(cx).snapshot().is_ready() {
             return self.paste_when_read(dir, clip.notebook, window, cx);
         }
         self.put(clip.to(self.notebook().clone(), dir), window, cx);
