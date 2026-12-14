@@ -47,9 +47,9 @@ fn failure(s: &str, check: &impl Fn(&str) -> Result<(), String>) -> Option<Strin
 
 pub(crate) fn quietly<T>(f: impl FnOnce() -> T) -> Result<T, String> {
     quiet_panics();
-    QUIET.set(true);
+    let was = QUIET.replace(true);
     let result = catch_unwind(AssertUnwindSafe(f));
-    QUIET.set(false);
+    QUIET.set(was);
     result.map_err(|payload| match payload.downcast_ref::<String>() {
         Some(m) => format!("panic: {m}"),
         None => format!("panic: {:?}", payload.downcast_ref::<&str>()),
