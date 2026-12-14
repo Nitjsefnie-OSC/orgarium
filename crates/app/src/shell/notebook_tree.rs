@@ -2,6 +2,7 @@ use super::history::Listing;
 use super::notebook_rows::{
     View, columns, compare, folders, inside, note_row, relative, row_shown,
 };
+use super::registry::names;
 use super::ui_state::Side;
 use gpui::{
     AnyWindowHandle, App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement,
@@ -31,6 +32,7 @@ pub enum NotebookEvent {
 pub enum Key {
     Title,
     Folder,
+    Notebook,
     Tags,
     Modified,
 }
@@ -41,6 +43,7 @@ pub struct Note {
     pub title: String,
     pub titled: bool,
     pub folder: String,
+    pub notebook: String,
     pub tags: Vec<String>,
     pub id: Option<String>,
     pub modified: Option<SystemTime>,
@@ -98,6 +101,7 @@ impl NotebookTree {
         filter.update(cx, |f, cx| f.set_value(listing.filter.clone(), window, cx));
         let view = View {
             tree: kept.tree && reach.tree,
+            notebooks: reach.notebooks.len() > 1,
             side,
             width: if side {
                 super::drawer::WIDTH
@@ -322,14 +326,17 @@ impl NotebookTree {
 
     pub(super) fn load(&mut self, cx: &mut Context<Self>) {
         let indexes: Vec<Arc<Index>> = self.held.iter().map(|h| h.index.borrow().clone()).collect();
+        let (names, home) = (names(cx), super::shown::home());
         let reach = &self.reach;
         let mut notes = Vec::new();
         for index in &indexes {
+            let notebook = super::shown::notebook(index.root(), &names, home.as_deref());
             let note = |n: &notebook::Note| Note {
                 path: n.path.clone(),
                 title: n.title.clone(),
                 titled: n.titled,
                 folder: inside(reach.folder_of(&n.path), &n.path),
+                notebook: notebook.clone(),
                 tags: n.tags.clone(),
                 id: n.id.clone(),
                 modified: n.modified,

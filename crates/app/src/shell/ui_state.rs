@@ -114,9 +114,10 @@ fn parse_tab(text: &str) -> Option<(String, bool, Side)> {
     Some((tab.to_owned(), drawer, side))
 }
 
-const KEYS: [(Key, &str); 4] = [
+const KEYS: [(Key, &str); 5] = [
     (Key::Title, "title"),
     (Key::Folder, "folder"),
+    (Key::Notebook, "notebook"),
     (Key::Tags, "tags"),
     (Key::Modified, "modified"),
 ];

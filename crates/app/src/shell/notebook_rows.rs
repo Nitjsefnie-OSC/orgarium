@@ -7,12 +7,13 @@ use std::path::Path;
 use ui_kit::{Cell, Column, Icon, Row};
 
 const MODIFIED_FROM: f32 = 380.;
-const TAGS_FROM: f32 = 540.;
-const FOLDER_FROM: f32 = 700.;
+const WIDE: f32 = 540.;
+const WIDER: f32 = 700.;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct View {
     pub tree: bool,
+    pub notebooks: bool,
     pub side: bool,
     pub width: f32,
 }
@@ -21,15 +22,17 @@ impl View {
     pub(super) fn keys(self) -> Vec<Key> {
         let at = |from: f32| self.width >= from;
         let mut keys = vec![Key::Title];
-        if !self.tree && at(FOLDER_FROM) {
-            keys.push(Key::Folder);
+        match self.notebooks {
+            true => {
+                keys.extend(at(WIDE).then_some(Key::Notebook));
+                keys.extend(at(WIDER).then_some(Key::Tags));
+            }
+            false => {
+                keys.extend((!self.tree && at(WIDER)).then_some(Key::Folder));
+                keys.extend(at(WIDE).then_some(Key::Tags));
+            }
         }
-        if at(TAGS_FROM) {
-            keys.push(Key::Tags);
-        }
-        if at(MODIFIED_FROM) {
-            keys.push(Key::Modified);
-        }
+        keys.extend(at(MODIFIED_FROM).then_some(Key::Modified));
         keys
     }
 }
@@ -38,6 +41,7 @@ pub(super) fn columns(view: View) -> Vec<Column> {
     let column = |k: &Key| match k {
         Key::Title => Column::fill(if view.tree { "Name" } else { "Title" }),
         Key::Folder => Column::fixed("Folder", 160.),
+        Key::Notebook => Column::fixed("Notebook", 160.),
         Key::Tags => Column::fixed("Tags", 200.),
         Key::Modified => Column::fixed("Modified", 100.).end(),
     };
@@ -57,6 +61,7 @@ pub(super) fn note_row(n: &Note, view: View, now: chrono::DateTime<chrono::Local
     let cell = |k: Key| match k {
         Key::Title => label.clone().into(),
         Key::Folder => n.folder.clone().into(),
+        Key::Notebook => n.notebook.clone().into(),
         Key::Tags => Cell::Tags(n.tags.iter().map(|t| t.clone().into()).collect()),
         Key::Modified => when.clone().into(),
     };
@@ -133,6 +138,7 @@ pub(super) fn compare(key: Key, tree: bool, a: &Note, b: &Note) -> std::cmp::Ord
         Key::Title if tree => text(&a.file_name()).cmp(&text(&b.file_name())),
         Key::Title => text(&a.title).cmp(&text(&b.title)),
         Key::Folder => text(&a.folder).cmp(&text(&b.folder)),
+        Key::Notebook => text(&a.notebook).cmp(&text(&b.notebook)),
         Key::Tags => a.tags.cmp(&b.tags),
         Key::Modified => a.modified.cmp(&b.modified),
     }
