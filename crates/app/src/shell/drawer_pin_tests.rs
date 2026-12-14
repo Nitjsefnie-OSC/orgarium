@@ -7,7 +7,7 @@ use super::frame::{Frame, Shown};
 use super::history::Step;
 use super::notebook_page_tests::drawn;
 use super::tests::{app, frame, real, step_key, under};
-use gpui::{Modifiers, VisualTestContext, px};
+use gpui::{Modifiers, Pixels, Point, VisualTestContext, px};
 use runtime::spine::Key;
 use std::cmp::Ordering;
 use std::path::PathBuf;
@@ -24,6 +24,19 @@ pub(super) fn let_go(cx: &mut VisualTestContext) {
     cx.update(|window, cx| frame.update(cx, |f, cx| f.let_edge(window, cx)));
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(500));
+    cx.run_until_parked();
+}
+
+fn grip_by_mouse(cx: &mut VisualTestContext, y: Pixels, by: Point<Pixels>) {
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let grip = cx.update(|_, cx| Controls::get(cx, "drawer-grip")).unwrap();
+    let from = gpui::point(grip.center().x, y);
+    let (left, none) = (gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_down(from, left, none);
+    cx.simulate_mouse_move(from + by / 2., left, none);
+    cx.simulate_mouse_move(from + by, left, none);
+    cx.simulate_mouse_up(from + by, left, none);
     cx.run_until_parked();
 }
 
@@ -75,6 +88,20 @@ fn the_drawer_s_edge_dragged_holds_it_and_far_enough_unpins_it_or_opens_the_page
     assert_eq!(drawer(cx), (false, false), "{unpinned}");
     cx.simulate_keystrokes(key());
     assert_eq!(drawer(cx), (true, true));
+    let page = frame(cx).read_with(cx, |f: &Frame, cx| f.shell().unwrap().read(cx).page.clone());
+    let end = page.read_with(cx, |p, _| p.text().len());
+    page.update(cx, |p, cx| p.set_caret(end, cx));
+    let sel = |cx: &mut VisualTestContext| page.read_with(cx, |p, _| p.editor.sel);
+    let (before, width) = (
+        sel(cx),
+        frame(cx).read_with(cx, |f: &Frame, _| f.drawer.width),
+    );
+    let y = page.read_with(cx, |p, _| p.row_point(0, px(0.)).unwrap().y);
+    grip_by_mouse(cx, y, gpui::point(px(-40.), px(200.)));
+    let pulled = frame(cx).read_with(cx, |f: &Frame, _| f.drawer.width);
+    assert!(pulled < width, "the mouse pulls the edge in");
+    let note = "pulling the edge leaves the note's caret and selection alone";
+    assert_eq!(sel(cx), before, "{note}");
     rest(cx, 150., 400.);
     drag_to(cx, 360.);
     assert_eq!(zone(cx), None, "an ordinary width says nothing");

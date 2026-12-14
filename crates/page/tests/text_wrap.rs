@@ -199,3 +199,33 @@ fn a_date_pill_breaks_before_itself_and_wraps_flush_under_a_todo_chip() {
         "wrapped row 1 aligns flush under the TODO chip: date={date_x:?}, plain={plain_x:?}"
     );
 }
+
+#[test]
+fn a_narrower_or_wider_column_keeps_the_caret_or_else_the_top_row_where_it_was_drawn() {
+    let org = paragraph().repeat(30);
+    let held = org.len() / 3;
+    let held = held + org[held..].find('\n').unwrap() + 1;
+    for (caret, below, what) in [(held, 120., "the caret"), (org.len(), 0., "the top row")] {
+        let mut cx = app();
+        let (view, cx) = open(&mut cx, &org);
+        cx.simulate_resize(size(px(900.), px(400.)));
+        cx.run_until_parked();
+        let y = |cx: &mut VisualTestContext| view.read_with(cx, |v, _| v.point_of(held).unwrap().y);
+        view.update(cx, |v, cx| {
+            v.editor.set_selection(Selection::caret(caret));
+            let to = v.scrolled() + v.point_of(held).unwrap().y - px(below);
+            v.scroll_to(to, cx);
+        });
+        cx.run_until_parked();
+        let at = y(cx);
+        for w in [520., 760., 430., 900.] {
+            cx.simulate_resize(size(px(w), px(400.)));
+            cx.run_until_parked();
+            let now = y(cx);
+            assert!(
+                (now - at).abs() < px(1.),
+                "at {w} px {what} moved from {at:?} to {now:?}"
+            );
+        }
+    }
+}

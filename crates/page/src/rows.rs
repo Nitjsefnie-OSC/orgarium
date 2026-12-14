@@ -40,6 +40,17 @@ impl TextLayout {
         Some((point(b.left + line.x(r, local), b.top + y), b.glyph.1))
     }
 
+    /// What holds its place in `view` while the column rewraps: the caret when it shows,
+    /// else the first row in view; with how far below the view's top it is drawn.
+    pub fn anchor(&self, caret: Spot, view: Range<Pixels>) -> Option<(Spot, Pixels)> {
+        let shown = self.caret_at(caret).filter(|(p, _)| view.contains(&p.y));
+        let spot = match shown {
+            Some(_) => caret,
+            None => self.spot_in_row(self.row_below(view.start)?, Pixels::MIN),
+        };
+        Some((spot, self.caret_at(spot)?.0.y - view.start))
+    }
+
     fn row_below(&self, y: Pixels) -> Option<Row> {
         let r = self.row_from(y)?;
         let (top, h) = self.place_of(r);

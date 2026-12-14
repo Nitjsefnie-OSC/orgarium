@@ -87,6 +87,10 @@ impl Element for TextElement {
         let (width, left) = column(bounds.size.width);
         let moved = self.view.update(cx, |v, _| {
             let scrolled = v.scroll;
+            let rewraps = v.layout.width != width && v.layout.matches_source(&v.editor.note);
+            let anchor = rewraps
+                .then(|| (v.layout).anchor(v.head(), v.scroll..v.scroll + v.bounds.size.height))
+                .flatten();
             v.bounds = bounds;
             v.column = left;
             if !v.layout.matches_source(&v.editor.note) {
@@ -102,6 +106,11 @@ impl Element for TextElement {
                 v.scroll = v.scroll.clamp(px(0.), max);
             };
             lay_out(v, window);
+            if let Some((spot, below)) = anchor
+                && let Some((p, _)) = v.layout.caret_at(spot)
+            {
+                v.scroll = p.y - below;
+            }
             if v.settle_drag() {
                 lay_out(v, window);
             }

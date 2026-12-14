@@ -128,6 +128,7 @@ impl RenderOnce for Grip {
             .id(self.id.clone())
             .probe(self.id)
             .cursor_col_resize()
+            .occlude()
             .on_drag(Gripped, |_, _, _, cx| cx.new(|_| Gripped))
             .on_drag_move::<Gripped>(move |e, window, cx| on_move(e.event.position.x, window, cx))
             .on_mouse_up(gpui::MouseButton::Left, move |_, window, cx| up(window, cx))
