@@ -222,11 +222,10 @@ pub fn find(key: &Key, spine: &[Tab]) -> Tab {
 /// can list.
 pub fn spine(config: &Config) -> Vec<Tab> {
     let tabs: Vec<_> = config.tabs.iter().cloned().map(Tab::of_config).collect();
-    let mut spine = vec![Tab::HOME, Tab::inbox(config.inbox_folder())];
-    spine.extend(tabs.iter().filter(|t| t.root().is_some()).cloned());
-    let lists = |t: &Tab| t.root().is_some() || t.reach(&spine).is_some();
-    let shown: Vec<_> = tabs.into_iter().filter(lists).collect();
-    spine.truncate(2);
-    spine.extend(shown);
-    spine
+    let inbox = Tab::inbox(config.inbox_folder());
+    let notebooks = tabs.iter().filter(|t| t.root().is_some()).cloned();
+    let base: Vec<_> = std::iter::once(inbox.clone()).chain(notebooks).collect();
+    let lists = |t: &Tab| t.root().is_some() || t.reach(&base).is_some();
+    let shown = tabs.into_iter().filter(lists);
+    [Tab::HOME, inbox].into_iter().chain(shown).collect()
 }
