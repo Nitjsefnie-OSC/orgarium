@@ -1,7 +1,6 @@
 use super::drawer_tests::click;
 use super::frame::{Frame, Shown};
 use super::history::Step;
-use super::notebook_tree::{Note, matches};
 use super::tests::{app, frame, real, step_key, under};
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use runtime::spine::Key;
@@ -153,38 +152,6 @@ fn a_page_s_first_frame_lists_the_last_modified_note_first() {
     assert!(
         y(cx, "release.org") < y(cx, "draft.org"),
         "the newer note is above before any later pass"
-    );
-}
-
-#[test]
-fn the_filter_keeps_notes_by_words_of_their_title_and_by_tag() {
-    let note = |title: &str, tags: &[&str]| Note {
-        path: PathBuf::from(format!("/n/{title}.org")),
-        title: title.into(),
-        titled: false,
-        folder: String::new(),
-        tags: tags.iter().map(|t| t.to_string()).collect(),
-        id: None,
-        modified: None,
-    };
-    let plan = note("Quarterly planning", &["planning", "q1"]);
-    assert!(matches(&plan, ""));
-    assert!(matches(&plan, "plan"));
-    assert!(matches(&plan, "QUARTER plan"), "every word, any case");
-    assert!(matches(&plan, "#q1"));
-    assert!(
-        matches(&plan, "#plan quarterly"),
-        "a tag by its start, with a word"
-    );
-    assert!(!matches(&plan, "#release"));
-    assert!(!matches(&plan, "standup"));
-    let renamed_file = Note {
-        path: PathBuf::from("/n/q1-notes.org"),
-        ..plan
-    };
-    assert!(
-        matches(&renamed_file, "q1-notes"),
-        "filter matches filenames too"
     );
 }
 

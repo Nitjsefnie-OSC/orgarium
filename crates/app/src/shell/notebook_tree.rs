@@ -1,5 +1,4 @@
 use super::history::Listing;
-pub(super) use super::notebook_rows::matches;
 use super::notebook_rows::{
     View, columns, compare, folders, inside, note_row, relative, row_shown,
 };
@@ -12,7 +11,7 @@ use gpui::{
 use note_page::style;
 use notebook::{Index, Scope};
 use runtime::Notebook;
-use runtime::spine::{Key as Tab, Reach};
+use runtime::spine::{Key as Tab, Reach, matches};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -362,7 +361,8 @@ impl NotebookTree {
 
     pub(super) fn show(&mut self, cx: &mut Context<Self>) {
         let filter = self.filter.read(cx).value().to_string();
-        let mut kept: Vec<&Note> = self.notes.iter().filter(|n| matches(n, &filter)).collect();
+        let shown = |n: &&Note| matches(&filter, &n.title, &n.path, &n.tags);
+        let mut kept: Vec<&Note> = self.notes.iter().filter(shown).collect();
         let (key, last_first) = self.sort;
         let is_tree = self.tree();
         kept.sort_by(|a, b| {

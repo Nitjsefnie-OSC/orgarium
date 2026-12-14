@@ -1,4 +1,4 @@
-use runtime::spine::{Key, Note, Reach, Tab, lit};
+use runtime::spine::{Key, Note, Reach, Tab, lit, matches};
 use runtime::{Look, Query, Sources};
 use std::path::{Path, PathBuf};
 
@@ -181,4 +181,42 @@ fn a_notebook_shows_a_tree_of_its_folder_and_a_view_over_one_folder_a_list_of_it
         Some(reach("/g", "/g", "/g", true)),
         "off the spine"
     );
+}
+
+#[test]
+fn the_filter_keeps_notes_by_words_of_their_title_or_file_and_by_the_start_of_a_tag() {
+    let cases: [(&str, &str, &str, &[&str], bool); 9] = [
+        ("", "Quarterly planning", "q1.org", &[], true),
+        ("plan", "Quarterly planning", "q1.org", &[], true),
+        ("QUARTER plan", "Quarterly planning", "q1.org", &[], true),
+        (
+            "#q1",
+            "Quarterly planning",
+            "x.org",
+            &["planning", "q1"],
+            true,
+        ),
+        (
+            "#plan quarterly",
+            "Quarterly planning",
+            "x.org",
+            &["planning"],
+            true,
+        ),
+        (
+            "#release",
+            "Quarterly planning",
+            "x.org",
+            &["planning"],
+            false,
+        ),
+        ("standup", "Quarterly planning", "x.org", &[], false),
+        ("q1-notes", "Quarterly planning", "q1-notes.org", &[], true),
+        ("#ning", "Quarterly planning", "x.org", &["planning"], false),
+    ];
+    for (filter, title, file, tags, want) in cases {
+        let tags: Vec<String> = tags.iter().map(|t| t.to_string()).collect();
+        let path = Path::new("/n").join(file);
+        assert_eq!(matches(filter, title, &path, &tags), want, "{filter:?}");
+    }
 }

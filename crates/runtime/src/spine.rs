@@ -189,6 +189,19 @@ impl Tab {
     }
 }
 
+pub fn matches(filter: &str, title: &str, path: &Path, tags: &[String]) -> bool {
+    let title = title.to_lowercase();
+    let file = path.file_name().unwrap_or_default();
+    let file = file.to_string_lossy().to_lowercase();
+    filter.split_whitespace().all(|word| {
+        let word = word.to_lowercase();
+        match word.strip_prefix('#') {
+            Some(tag) => tags.iter().any(|t| t.to_lowercase().starts_with(tag)),
+            None => title.contains(&word) || file.contains(&word),
+        }
+    })
+}
+
 impl Key {
     pub fn root(&self) -> Option<&Path> {
         match self {

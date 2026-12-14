@@ -135,18 +135,6 @@ pub(super) fn folders(
     rows(&mut top, "", row)
 }
 
-pub(super) fn matches(note: &Note, filter: &str) -> bool {
-    let title = note.title.to_lowercase();
-    let file = note.file_name().to_lowercase();
-    filter.split_whitespace().all(|word| {
-        let word = word.to_lowercase();
-        match word.strip_prefix('#') {
-            Some(tag) => note.tags.iter().any(|t| t.to_lowercase().starts_with(tag)),
-            None => title.contains(&word) || file.contains(&word),
-        }
-    })
-}
-
 pub(super) fn compare(key: Key, tree: bool, a: &Note, b: &Note) -> std::cmp::Ordering {
     let text = |s: &str| s.to_lowercase();
     match key {
