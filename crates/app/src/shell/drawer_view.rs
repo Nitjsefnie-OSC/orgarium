@@ -58,7 +58,7 @@ impl Frame {
         .into_any_element()
     }
 
-    fn drawer_header(&self, lift: f32, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn drawer_header(&self, lift: f32, cx: &mut Context<Self>) -> impl IntoElement {
         let quiet = ui_kit::Palette {
             ink: style::muted(),
             ..style::palette()
@@ -70,7 +70,7 @@ impl Frame {
                 let book = f.drawer.shows().clone();
                 f.show_page(book, w, cx)
             }));
-        let height = f32::from(super::chrome::HEADER_HEIGHT) - 2. * INSET * lift;
+        let height = f32::from(super::chrome::HEADER_HEIGHT) - 2. * (INSET * lift).round();
         self.header_keys(div(), cx)
             .flex_none()
             .overflow_hidden()

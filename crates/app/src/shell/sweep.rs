@@ -1,7 +1,7 @@
-use super::chrome::HEADER_HEIGHT;
 use super::frame::{Frame, Shown};
 use gpui::{
-    AnyElement, App, Context, IntoElement, ParentElement, Styled, Window, div, ease_out_quint, px,
+    AnyElement, App, Context, IntoElement, ParentElement, Styled, Window, div, ease_out_quint,
+    prelude::FluentBuilder, px,
 };
 use note_page::style;
 use runtime::spine::Key;
@@ -44,7 +44,7 @@ impl Frame {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let full = f32::from(window.viewport_size().width) - super::spine::WIDTH;
+        let full = super::chrome::inner_width(window) - super::spine::WIDTH;
         let (drawn, docked) = self.drawer.drawn_at.get();
         let now = self.lit(cx);
         let expands = matches!(left, Shown::Note(_))
@@ -91,23 +91,24 @@ impl Frame {
         sweep.is_some()
     }
 
-    pub(super) fn content(&self, header: AnyElement, body: AnyElement, cx: &mut App) -> AnyElement {
-        let column = |head: AnyElement, body: AnyElement| {
-            div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .child(head)
-                .child(div().flex_1().min_h_0().child(body))
-        };
+    pub(super) fn content(
+        &self,
+        header: AnyElement,
+        body: AnyElement,
+        window: &Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let column = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .child(header);
         let sweep = self.drawer.sweep.borrow();
         let Some(s) = sweep.as_ref() else {
-            return div()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .child(column(header, body))
-                .into_any_element();
+            let body = div().flex_1().min_h_0().child(body);
+            return column.child(body).into_any_element();
         };
         let elapsed = cx
             .background_executor()
@@ -115,18 +116,26 @@ impl Frame {
             .saturating_duration_since(s.start);
         let t = ease_out_quint()((elapsed.as_secs_f32() / SWEEP.as_secs_f32()).min(1.));
         let width = s.from + (s.to - s.from) * t;
+        let full = s.from.max(s.to);
         let kept = self.body_of(&s.kept, cx);
-        let blank = div().flex_none().h(HEADER_HEIGHT).into_any_element();
-        let (page, note) = match self.on_page() {
-            true => (column(header, body), column(blank, kept)),
-            false => (column(blank, kept), column(header, body)),
+        let (page, note) = if self.on_page() {
+            (body, kept)
+        } else {
+            (kept, body)
         };
-        let note = note
+        let radius = super::chrome::inner_radius(window);
+        let corner = (radius - (full - width)).clamp(0., radius);
+        let note = div()
             .absolute()
             .top_0()
             .bottom_0()
             .right_0()
-            .left(px(s.note_left));
+            .left(px(s.note_left))
+            .child(note);
+        let mark = gpui::canvas(
+            |_, _, _| {},
+            move |b, _, _, cx| ui_kit::probe::record(cx, |c| c.papers.push((b, corner))),
+        );
         let page = div()
             .absolute()
             .top_0()
@@ -135,17 +144,14 @@ impl Frame {
             .w(px(width))
             .overflow_hidden()
             .bg(style::paper())
-            .border_r_1()
-            .border_color(style::edge())
-            .child(page.w(px(s.from.max(s.to))))
+            .rounded_br(px(corner))
+            .when(width < full - 2., |d| {
+                d.border_r_1().border_color(style::edge())
+            })
+            .child(div().h_full().w(px(full)).child(page))
+            .child(mark.absolute().top_0().left_0().size_full())
             .probe("sweep");
-        div()
-            .relative()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .child(note)
-            .child(page)
-            .into_any_element()
+        let bodies = div().relative().flex_1().min_h_0().child(note).child(page);
+        column.child(bodies).into_any_element()
     }
 }

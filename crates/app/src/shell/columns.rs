@@ -37,8 +37,14 @@ impl Frame {
         let card = drawer_tab.clone().filter(|_| !laid && !sweeping);
         let (tabs, eased, openings) = self.spine_tabs(drawer_tab, window, cx);
         let covered = floats && out >= 1. && lift >= 1.;
-        let header = self.header(!docks && !covered && !settles, covered, cx);
-        let content = self.content(header.into_any_element(), body, cx);
+        let header = match sweeping && docks {
+            true => self.docked_header(window, cx),
+            false => {
+                let header = self.header(!docks && !covered && !settles, covered, cx);
+                header.into_any_element()
+            }
+        };
+        let content = self.content(header, body, window, cx);
         let width = self.fitted(self.drawer_width(window), window);
         let docked = self.fitted(self.drawer.width, window);
         let floating = self.fitted(self.drawer.float_width, window);
@@ -137,15 +143,30 @@ impl Frame {
         let panel = theme::within(shows, panel);
         let card = Card {
             left: WIDTH,
-            top: INSET * lift,
+            top: (INSET * lift).round(),
             width,
-            bottom: INSET * lift,
+            bottom: (INSET * lift).round(),
         };
         let colors = (shows.paper, shows.edge, shows.ink);
         let sheet = ui_kit::sheet(card, true, colors).reveal(out).lift(lift);
         let grip = (out >= 1. && lift >= 1.).then(|| self.grip(WIDTH + width, INSET, cx));
         let card = div().absolute().size_full().child(sheet.content(panel));
         Some(card.children(grip).into_any_element())
+    }
+
+    /// The header row as it lies once a drawer has docked beside the note.
+    fn docked_header(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let width = self.fitted(self.drawer.width, window);
+        let drawer = div()
+            .flex_none()
+            .w(px(width))
+            .px(px(4.))
+            .child(self.drawer_header(0., cx));
+        let note = div()
+            .flex_1()
+            .min_w_0()
+            .child(self.header(false, false, cx));
+        div().flex().child(drawer).child(note).into_any_element()
     }
 
     fn docked(
