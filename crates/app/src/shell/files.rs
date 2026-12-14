@@ -1,10 +1,9 @@
-use super::dashboard::Dashboard;
 use super::frame::{Frame, Shown};
 use super::history::{Listing, Screen};
 use super::move_links::snapshot_for_rewrite;
 use super::registry::{bin, changed, live_notebooks, live_shell_at, roots, store};
 use super::shown;
-use gpui::{App, AppContext, AsyncApp, Context, Entity, Task, Window};
+use gpui::{App, AsyncApp, Context, Entity, Task, Window};
 use notebook::PathChange;
 use runtime::spine::Key;
 use runtime::{CanonicalPath, Links};
@@ -445,8 +444,7 @@ impl Frame {
                     Screen::Notebook(listing),
                 )
             } else {
-                let dash = cx.new(|cx| Dashboard::new(window, cx));
-                (Shown::Dashboard(dash), Screen::Dashboard)
+                (Shown::Dashboard(self.home(window, cx)), Screen::Dashboard)
             };
             self.replace_shown(shown, screen, window, cx);
         }

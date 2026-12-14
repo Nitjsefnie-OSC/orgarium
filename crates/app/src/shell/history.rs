@@ -174,6 +174,7 @@ impl Trail {
 enum NavKind {
     Follow(String),
     Open(PathBuf),
+    Restore(PathBuf),
     Show(PathBuf),
     Step(Step, Visit),
 }
@@ -231,6 +232,10 @@ impl Shell {
         self.navigate(NavKind::Open(path), window, cx);
     }
 
+    pub fn restore(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.navigate(NavKind::Restore(path), window, cx);
+    }
+
     /// Opens the note and leaves the keys where they are.
     pub fn show_note(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.navigate(NavKind::Show(path), window, cx);
@@ -245,6 +250,7 @@ impl Shell {
             return;
         }
         let keys_stay = matches!(kind, NavKind::Show(_));
+        let chosen = !matches!(kind, NavKind::Restore(_));
         let (here, from_path) = (self.here(cx), self.path.clone());
         let leave = self
             .store
@@ -273,7 +279,9 @@ impl Shell {
                 here,
             };
             let _ = this.update_in(cx, |s, window, cx| {
-                s.finish_nav(from, to, read, keys_stay, window, cx)
+                s.chosen = chosen;
+                s.finish_nav(from, to, read, keys_stay, window, cx);
+                s.chosen = true;
             });
         }));
     }
@@ -356,7 +364,9 @@ async fn resolve_nav(
                 .ok()??;
             resolve_canon(this, raw, id, cx).await
         }
-        NavKind::Open(raw) | NavKind::Show(raw) => resolve_canon(this, raw, None, cx).await,
+        NavKind::Open(raw) | NavKind::Show(raw) | NavKind::Restore(raw) => {
+            resolve_canon(this, raw, None, cx).await
+        }
     }
 }
 

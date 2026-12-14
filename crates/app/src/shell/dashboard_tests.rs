@@ -201,3 +201,62 @@ fn selected_row(cx: &mut VisualTestContext) -> Option<String> {
             .map(|e| e.title.clone())
     })
 }
+
+#[test]
+fn home_shows_the_twelve_latest_names_a_loose_note_s_folder_and_keeps_its_order_between_visits() {
+    let dir = tempfile::tempdir().unwrap();
+    let loose = real(&dir).join("loose");
+    fs::create_dir_all(&loose).unwrap();
+    let paths: Vec<PathBuf> = (0..15)
+        .map(|i| {
+            let path = loose.join(format!("n{i:02}.org"));
+            fs::write(&path, format!("#+title: Note {i:02}\n")).unwrap();
+            path
+        })
+        .collect();
+    let notes: Vec<(&Path, usize)> = paths.iter().map(|p| (p.as_path(), 0)).collect();
+    let mut app = app();
+    let (_, cx) = dashboard(&mut app, &real(&dir), &notes);
+    let newest: Vec<String> = (0..12).map(|i| format!("Note {i:02}")).collect();
+    assert_eq!(rows(cx).0, newest, "the twelve newest");
+    let at = frame(cx);
+    let (first, place) = cx.update(|_, cx| {
+        let Shown::Dashboard(d) = &at.read(cx).shown else {
+            panic!("the window shows a note");
+        };
+        let e = &d.read(cx).entries[0];
+        (d.entity_id(), e.notebook.clone())
+    });
+    let folder = super::shown::folder(&loose, super::shown::home().as_deref());
+    assert_eq!(
+        place, folder,
+        "a note outside every notebook names its folder"
+    );
+
+    let column = cx.update(|_, cx| ui_kit::Controls::get(cx, "recent-column-0"));
+    cx.simulate_click(column.unwrap().center(), gpui::Modifiers::none());
+    cx.simulate_click(column.unwrap().center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    let sorted = rows(cx).0;
+    assert_eq!(
+        sorted.first().map(|s| s.as_ref()),
+        Some("Note 11"),
+        "by title, reversed"
+    );
+    cx.update(|window, cx| {
+        if let Shown::Dashboard(d) = &at.read(cx).shown {
+            super::dashboard::Dashboard::focus(&d.clone(), window, cx);
+        }
+    });
+    cx.simulate_keystrokes("down enter");
+    cx.run_until_parked();
+    assert!(shown(cx).is_some());
+    cx.simulate_keystrokes(super::tests::step_key(super::history::Step::Back));
+    cx.run_until_parked();
+    let again = cx.update(|_, cx| match &at.read(cx).shown {
+        Shown::Dashboard(d) => d.entity_id(),
+        _ => panic!("Back returns to Home"),
+    });
+    assert_eq!(again, first, "one Home for the window");
+    assert_eq!(rows(cx).0.first(), sorted.first(), "its order holds");
+}

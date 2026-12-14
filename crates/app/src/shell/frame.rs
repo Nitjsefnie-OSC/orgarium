@@ -27,10 +27,12 @@ pub(super) enum Shown {
 pub(super) enum Move {
     Step(Step),
     New,
+    Restore,
 }
 
 pub struct Frame {
     pub(super) shown: Shown,
+    home: Option<Entity<Dashboard>>,
     pub(super) history: Trail,
     pub(super) controls: Vec<FocusHandle>,
     pending: Option<Task<()>>,
@@ -49,7 +51,7 @@ impl Frame {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let shell = new_shell(loaded, caret, window, cx);
+        let shell = new_shell(loaded, caret, true, window, cx);
         let here = Screen::Note(shell.read(cx).here(cx));
         Self::showing(Shown::Note(shell), here, window, cx)
     }
@@ -59,10 +61,27 @@ impl Frame {
         Self::showing(Shown::Dashboard(dashboard), Screen::Dashboard, window, cx)
     }
 
+    pub(super) fn home(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<Dashboard> {
+        if let Some(home) = &self.home {
+            home.update(cx, |d, cx| d.refresh(cx));
+        }
+        let made = || cx.new(|cx| Dashboard::new(window, cx));
+        self.home.get_or_insert_with(made).clone()
+    }
+
     fn showing(shown: Shown, here: Screen, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let home = match &shown {
+            Shown::Dashboard(d) => Some(d.clone()),
+            _ => None,
+        };
         let mut frame = Frame {
             _shown_events: Self::listen(&shown, window, cx),
             shown,
+            home,
             history: Trail::new(here),
             controls: Control::ALL.iter().map(|_| cx.focus_handle()).collect(),
             pending: None,
@@ -249,7 +268,7 @@ impl Frame {
                 let path = v.path.as_path().to_path_buf();
                 return self.open_here(path, how, Some(v.caret), here, window, cx);
             }
-            Screen::Dashboard => Shown::Dashboard(cx.new(|cx| Dashboard::new(window, cx))),
+            Screen::Dashboard => Shown::Dashboard(self.home(window, cx)),
             Screen::Notebook(listing) => self.page_of(listing.clone(), window, cx),
         };
         self.show(shown, window, cx);
@@ -261,11 +280,11 @@ impl Frame {
     fn record(&mut self, how: Move, here: Screen, to: Screen) {
         match how {
             Move::Step(step) => self.history.stepped(step, here),
-            Move::New => self.history.followed(here, to),
+            Move::New | Move::Restore => self.history.followed(here, to),
         }
     }
 
-    fn open_here(
+    pub(super) fn open_here(
         &mut self,
         path: PathBuf,
         how: Move,
@@ -311,7 +330,8 @@ impl Frame {
         }
         match read {
             Ok(loaded) if !focus_existing(&loaded.path, cx) => {
-                let shell = new_shell(loaded, caret, window, cx);
+                let chosen = !matches!(how, Move::Restore);
+                let shell = new_shell(loaded, caret, chosen, window, cx);
                 let to = Screen::Note(shell.read(cx).here(cx));
                 self.show(Shown::Note(shell), window, cx);
                 self.record(how, here, to);
@@ -335,7 +355,7 @@ impl Frame {
         self.open_here(path, Move::New, None, here, window, cx);
     }
 
-    fn here(&self, cx: &App) -> Screen {
+    pub(super) fn here(&self, cx: &App) -> Screen {
         match &self.shown {
             Shown::Note(shell) => Screen::Note(shell.read(cx).here(cx)),
             Shown::Dashboard(_) => Screen::Dashboard,
@@ -393,11 +413,13 @@ impl Render for Frame {
 fn new_shell(
     loaded: LoadedNote,
     caret: Option<usize>,
+    chosen: bool,
     window: &mut Window,
     cx: &mut Context<Frame>,
 ) -> Entity<Shell> {
     let caret = caret.or_else(|| caret_of(&loaded.path, cx));
-    cx.new(|cx| Shell::new(loaded.path, loaded.scope, loaded.base, caret, window, cx))
+    let LoadedNote { path, scope, base } = loaded;
+    cx.new(|cx| Shell::new(path, scope, base, caret, chosen, window, cx))
 }
 
 fn options(cx: &App) -> WindowOptions {
