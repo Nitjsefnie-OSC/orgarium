@@ -88,11 +88,22 @@ fn every_frame_draws_each_tab_once_and_the_edge_whole_round_the_open_ones() {
     let (_, work, cx) = plan(&mut app, &real(&dir));
     cx.update(|_, cx| cx.set_reduce_motion(false));
     for (step, act, state, shows) in steps() {
+        let mut pages = vec![column(cx)];
         act(cx, &work);
         for frame in 0..14 {
             check(cx, &format!("{step}, frame {frame}"));
+            pages.push(column(cx));
             cx.executor().advance_clock(Duration::from_millis(16));
         }
+        let travel = (pages[pages.len() - 1] - pages[0]).abs();
+        let most = pages
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0., f32::max);
+        assert!(
+            most <= travel / 2. + 1.,
+            "{step}: the page jumps {most} of {travel}"
+        );
         assert_eq!(drawer(cx), state, "{step}");
         let paper = cx.update(|_, cx| super::columns::theme_of(&shows(&work), cx).paper);
         let (open, sheets) = cx.update(|_, cx| {
@@ -115,6 +126,10 @@ fn every_frame_draws_each_tab_once_and_the_edge_whole_round_the_open_ones() {
             );
         }
     }
+}
+
+fn column(cx: &mut VisualTestContext) -> f32 {
+    cx.update(|_, cx| Controls::get(cx, "page-column").map_or(0., |b| f32::from(b.left())))
 }
 
 fn check(cx: &mut VisualTestContext, at: &str) {
