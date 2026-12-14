@@ -178,7 +178,17 @@ fn a_page_keeps_the_drawer_as_pinned_as_it_was_and_contracts_to_its_notebook_s_l
     assert_eq!(page_of(cx).as_deref(), Some("work"));
     let sidebar = frame(cx).read_with(cx, |f: &Frame, _| f.enabled(super::header::Control::Drawer));
     assert!(!sidebar, "on a page, the sidebar button does nothing");
+    let recent = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|_, cx| super::registry::recent(cx).0.into_iter().map(|n| n.path))
+            .collect::<Vec<_>>()
+    };
+    let before = recent(cx);
     click(cx, "contract");
+    assert_eq!(
+        recent(cx),
+        before,
+        "the note it contracts to keeps its place"
+    );
     let plan = under(&work, "meetings/plan.org");
     assert_eq!(
         shell.read_with(cx, |s, _| s.path.as_path().to_path_buf()),
@@ -282,6 +292,17 @@ fn pinned_tabs_open_the_notes_they_were_left_on_and_the_lit_tab_opens_its_page()
         recent(cx),
         chosen,
         "a tab's note comes back without moving up the recent notes"
+    );
+    click(cx, &tab(&personal));
+    let row = format!("row-{}", runtime::encode_path(&ideas));
+    let at = cx.update(|_, cx| Controls::get(cx, &row)).unwrap();
+    cx.simulate_click(at.center(), Modifiers::none());
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        recent(cx).first(),
+        Some(&ideas),
+        "a note opened from its row still moves up"
     );
 }
 

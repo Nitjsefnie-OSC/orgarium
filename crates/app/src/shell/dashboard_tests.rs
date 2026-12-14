@@ -209,7 +209,7 @@ fn home_shows_the_twelve_latest_names_a_loose_note_s_folder_and_keeps_its_order_
     fs::create_dir_all(&loose).unwrap();
     let paths: Vec<PathBuf> = (0..15)
         .map(|i| {
-            let path = loose.join(format!("n{i:02}.org"));
+            let path = loose.join(format!("n{:02}.org", 14 - i));
             fs::write(&path, format!("#+title: Note {i:02}\n")).unwrap();
             path
         })
@@ -258,5 +258,69 @@ fn home_shows_the_twelve_latest_names_a_loose_note_s_folder_and_keeps_its_order_
         _ => panic!("Back returns to Home"),
     });
     assert_eq!(again, first, "one Home for the window");
-    assert_eq!(rows(cx).0.first(), sorted.first(), "its order holds");
+    assert_eq!(
+        rows(cx).0,
+        sorted,
+        "its order holds, sorted by what it reads, not by file names"
+    );
+
+    let home = |cx: &mut VisualTestContext| {
+        let home = at.read_with(cx, |f, _| match &f.shown {
+            Shown::Dashboard(d) => Some(d.clone()),
+            _ => None,
+        });
+        home.expect("the window shows Home")
+    };
+    let row = |path: &Path| format!("recent-row-{}", runtime::encode_path(path));
+    let one = cx.update(|_, cx| ui_kit::Controls::get(cx, &row(&paths[0])));
+    cx.simulate_click(one.unwrap().center(), gpui::Modifiers::none());
+    cx.simulate_keystrokes("shift-f10");
+    cx.run_until_parked();
+    let menu_open = |cx: &mut VisualTestContext| home(cx).read_with(cx, |d, _| d.menu.is_some());
+    assert!(menu_open(cx), "a row's menu");
+    cx.simulate_keystrokes(super::tests::step_key(super::history::Step::Forward));
+    cx.run_until_parked();
+    cx.simulate_keystrokes(super::tests::step_key(super::history::Step::Back));
+    cx.run_until_parked();
+    assert!(!menu_open(cx), "a visit leaves no menu open from the last");
+
+    let gone = runtime::encode_path(&paths[0]).into();
+    let list = home(cx).read_with(cx, |d, _| d.recent.clone());
+    list.update(cx, |_, cx| cx.emit(ui_kit::ListEvent::Remove(gone)));
+    cx.run_until_parked();
+    let left: Vec<PathBuf> = home(cx).read_with(cx, |d, _| {
+        d.entries.iter().map(|e| e.path.clone()).collect()
+    });
+    assert_eq!(
+        left.len(),
+        12,
+        "the next note takes the place of one removed"
+    );
+    assert!(!left.contains(&paths[0]), "and the one removed is gone");
+}
+
+#[test]
+fn a_window_that_starts_on_a_note_keeps_one_home_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, _) = two_notes(&real(&dir));
+    let mut app = app();
+    let (_, cx) = super::tests::open(&mut app, a.clone());
+    let at = frame(cx);
+    let home = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            at.update(cx, |f, cx| {
+                f.show_page(runtime::spine::Key::Home, window, cx)
+            })
+        });
+        cx.run_until_parked();
+        at.read_with(cx, |f, _| match &f.shown {
+            Shown::Dashboard(d) => d.entity_id(),
+            _ => panic!("the window shows Home"),
+        })
+    };
+    let first = home(cx);
+    cx.simulate_keystrokes(super::tests::step_key(super::history::Step::Back));
+    cx.run_until_parked();
+    assert_eq!(shown(cx).as_deref(), Some(a.as_path()));
+    assert_eq!(home(cx), first, "the Home made on the first visit");
 }
