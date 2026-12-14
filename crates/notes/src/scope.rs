@@ -1,6 +1,8 @@
 use ignore::Match;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use std::fs::{DirEntry, FileType};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Scope {
@@ -42,13 +44,9 @@ impl Scope {
         let mut filter = self.filter();
         let root = match self {
             Scope::Loose(file) => {
-                let notes = if file.is_file() {
-                    vec![file.clone()]
-                } else {
-                    Vec::new()
-                };
+                let notes = file.is_file().then(|| Listed::stat(file.clone()));
                 return Scan {
-                    notes,
+                    notes: notes.into_iter().collect(),
                     folders: Vec::new(),
                     others: Vec::new(),
                     filter,
@@ -95,7 +93,7 @@ impl Scope {
                     folders.push(path.clone());
                     stack.push(path);
                 } else if filter.covers(&path, false) {
-                    notes.push(path);
+                    notes.push(Listed::of(&entry, kind));
                 } else {
                     others.push(path);
                 }
@@ -113,9 +111,32 @@ impl Scope {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Listed {
+    pub path: PathBuf,
+    pub modified: Option<SystemTime>,
+}
+
+impl Listed {
+    fn of(entry: &DirEntry, kind: FileType) -> Self {
+        match kind.is_symlink() {
+            true => Self::stat(entry.path()),
+            false => Self {
+                modified: entry.metadata().and_then(|m| m.modified()).ok(),
+                path: entry.path(),
+            },
+        }
+    }
+
+    fn stat(path: PathBuf) -> Self {
+        let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+        Self { path, modified }
+    }
+}
+
 #[derive(Debug)]
 pub struct Scan {
-    pub notes: Vec<PathBuf>,
+    pub notes: Vec<Listed>,
     pub folders: Vec<PathBuf>,
     pub others: Vec<PathBuf>,
     pub filter: Filter,
