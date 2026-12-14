@@ -154,3 +154,86 @@ fn a_paste_into_another_notebook_asks_only_when_links_break_and_leaves_them_as_w
         "and let go when its notebook's tab is removed"
     );
 }
+
+fn press_drag(
+    cx: &mut VisualTestContext,
+    row: &str,
+    onto: &str,
+) -> (gpui::Point<gpui::Pixels>, gpui::MouseButton) {
+    let at = |cx: &mut VisualTestContext, name: &str| {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let drawn = cx.update(|_, cx| ui_kit::Controls::get(cx, name));
+        drawn
+            .unwrap_or_else(|| panic!("{name} is not drawn"))
+            .center()
+    };
+    let (from, to) = (at(cx, &format!("row-{row}")), at(cx, onto));
+    let (left, none) = (gpui::MouseButton::Left, gpui::Modifiers::none());
+    cx.simulate_mouse_down(from, left, none);
+    cx.simulate_mouse_move(from + gpui::point(gpui::px(0.), gpui::px(6.)), left, none);
+    cx.simulate_mouse_move(to, left, none);
+    cx.run_until_parked();
+    (to, left)
+}
+
+fn drag_onto(cx: &mut VisualTestContext, row: &str, onto: &str) {
+    let (to, left) = press_drag(cx, row, onto);
+    cx.simulate_mouse_up(to, left, gpui::Modifiers::none());
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_row_dropped_on_another_notebook_s_tab_goes_to_its_root_and_held_there_opens_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let (frame, work, cx) = page_on_plan(&mut app, &real(&dir));
+    let personal = real(&dir).join("personal");
+    fs::create_dir_all(personal.join("trips")).unwrap();
+    for (name, text) in [("alone.org", ""), ("linked.org", "[[file:release.org]]\n")] {
+        fs::write(work.join(name), text).unwrap();
+    }
+    rescan(&frame, cx);
+    track(&[&work, &personal], cx);
+    show(&frame, &work, cx);
+    let tab = format!("tab-{}", runtime::encode_path(&personal));
+    drag_onto(cx, &row_id(&work, "alone.org"), "tab-home");
+    assert!(work.join("alone.org").exists(), "Home takes no drop");
+    with_page(&frame, cx, |p, cx| p.set_tree(false, cx));
+    drag_onto(cx, &row_id(&work, "meetings/plan.org"), "body");
+    let plan = work.join("meetings/plan.org");
+    assert!(plan.exists(), "a list takes nothing of its own");
+    drag_onto(cx, &row_id(&work, "alone.org"), &tab);
+    assert!(personal.join("alone.org").exists() && !work.join("alone.org").exists());
+    drag_onto(cx, &row_id(&work, "linked.org"), &tab);
+    let asked = cx.pending_prompt().map(|(m, _)| m);
+    assert_eq!(asked, BREAKS.map(String::from), "as a paste asks");
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert!(work.join("linked.org").exists() && !personal.join("linked.org").exists());
+
+    super::notebook_tree_tests::tree(&frame, cx);
+    let (_, left) = press_drag(cx, &row_id(&work, "linked.org"), &tab);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(700));
+    cx.run_until_parked();
+    let page = with_page(&frame, cx, |p, _| p.root.clone());
+    assert_eq!(
+        page, personal,
+        "held over its tab, the notebook's page shows"
+    );
+    super::notebook_tree_tests::tree(&frame, cx);
+    let trips = cx
+        .update(|_, cx| ui_kit::Controls::get(cx, "row-folder:trips"))
+        .unwrap();
+    let none = gpui::Modifiers::none();
+    cx.simulate_mouse_move(trips.center(), left, none);
+    cx.simulate_mouse_up(trips.center(), left, none);
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Move anyway");
+    cx.run_until_parked();
+    assert!(
+        personal.join("trips/linked.org").exists(),
+        "into a folder there"
+    );
+}

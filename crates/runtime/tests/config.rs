@@ -42,7 +42,6 @@ fn paths_expand_the_home_and_start_from_the_config_folder() {
     let home = dir.path().join("home");
     let tab = |root: PathBuf, name: Option<&str>, theme: Option<&str>| Tab::Notebook {
         root,
-        inbox: None,
         look: Look {
             name: name.map(str::to_owned),
             theme: theme.map(str::to_owned),

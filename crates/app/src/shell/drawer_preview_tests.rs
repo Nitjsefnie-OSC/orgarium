@@ -262,7 +262,9 @@ fn pinned_beside_home(cx: &mut VisualTestContext, work: &Path) {
     std::fs::write(&loose, "#+title: Loose\n").unwrap();
     let frame = frame(cx);
     cx.update(|window, cx| {
-        frame.update(cx, |f, cx| f.open_here_from(loose, Key::Home, window, cx))
+        frame.update(cx, |f, cx| {
+            f.open_here_from(loose, Key::Home, false, window, cx)
+        })
     });
     cx.run_until_parked();
 }

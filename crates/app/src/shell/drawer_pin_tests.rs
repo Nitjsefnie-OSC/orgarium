@@ -367,3 +367,52 @@ fn a_window_launched_on_home_s_page_opens_a_recent_note_with_the_drawer_as_it_wa
         assert_eq!(drawer(cx), want, "{kept}: with the drawer as it was kept");
     }
 }
+
+#[test]
+fn a_note_opened_from_the_docked_drawer_keeps_its_row_s_keys_until_typing_turns_to_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let (_, work, cx) = plan(&mut app, &real(&dir));
+    cx.simulate_keystrokes(key());
+    assert_eq!(drawer(cx), (true, true), "docked");
+    let release = runtime::canonicalize(&under(&work, "release.org")).unwrap();
+    click(cx, &super::drawer_tests::row(&release));
+    assert_eq!(note(cx), Some(release.clone()), "the click opens it");
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-x"
+    } else {
+        "ctrl-x"
+    });
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let cut = format!("cut-{}", runtime::encode_path(&release));
+    let shown = cx.update(|_, cx| cx.global::<Controls>().shown.contains(cut.as_str()));
+    assert!(shown, "and Ctrl+X cuts it, as it would a folder");
+    let text = |cx: &mut VisualTestContext| {
+        frame(cx).read_with(cx, |f: &Frame, cx| {
+            f.shell().unwrap().read(cx).page.read(cx).text().to_owned()
+        })
+    };
+    assert!(!text(cx).contains('q'));
+    cx.simulate_keystrokes("q w");
+    cx.run_until_parked();
+    let typed = text(cx);
+    assert_eq!(
+        typed.matches("qw").count(),
+        1,
+        "typing goes into it once: {typed:?}"
+    );
+}
+
+#[test]
+fn a_drawer_row_s_note_that_fails_to_open_leaves_the_keys_to_the_next_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let (_, work, cx) = plan(&mut app, &real(&dir));
+    let shell = frame(cx).read_with(cx, |f: &Frame, _| f.shell().unwrap().clone());
+    let gone = under(&work, "gone.org");
+    cx.update(|window, cx| shell.update(cx, |s, cx| s.show_note(gone, window, cx)));
+    cx.run_until_parked();
+    let stays = shell.read_with(cx, |s, _| s.keys_stay);
+    assert!(!stays, "a later page, as on a reload, takes the keys");
+}

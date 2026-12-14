@@ -4,14 +4,31 @@ use super::frame::Frame;
 use super::notebook_tree::NotebookTree;
 use super::spine::{FONT, TOP, WIDTH};
 use gpui::{
-    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Styled, Window,
-    canvas, div, px,
+    AnyElement, Context, Entity, EntityInputHandler, Focusable, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, Styled, Window, canvas, div, prelude::FluentBuilder, px,
 };
 use note_page::style;
 use runtime::spine::Key;
 use ui_kit::{Button, Card, Icon};
 
 impl Frame {
+    /// Typing while a row keeps the keys turns to the note shown, and what is typed goes in.
+    fn type_into_note(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let m = &e.keystroke.modifiers;
+        let text = (e.keystroke.key_char.clone()).filter(|_| !(m.control || m.alt || m.platform));
+        let (Some(text), Some(shell), Some(tree)) = (text, self.shell(), self.drawer.tree()) else {
+            return;
+        };
+        let list = tree.read(cx).list.read(cx);
+        if list.editing().is_some() || !list.focus_handle().contains_focused(window, cx) {
+            return;
+        }
+        let page = shell.read(cx).page.clone();
+        window.focus(&page.focus_handle(cx), cx);
+        page.update(cx, |p, cx| p.replace_text_in_range(None, &text, window, cx));
+        cx.stop_propagation();
+    }
+
     fn fit_drawer(&self, width: f32, cx: &mut Context<Self>) {
         if let Some(tree) = self.drawer.tree() {
             tree.update(cx, |t, cx| t.fit(width, cx));
@@ -85,9 +102,9 @@ impl Frame {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let p = style::palette();
-        let (filter, is_tree) = {
+        let (filter, is_tree, trees) = {
             let t = tree.read(cx);
-            (t.filter.clone(), t.tree())
+            (t.filter.clone(), t.tree(), t.trees())
         };
         let view = |id: &'static str, icon, name: &'static str, to: bool| {
             let tree = tree.clone();
@@ -135,14 +152,18 @@ impl Frame {
                     .min_w_0()
                     .child(ui_kit::field(&filter, &p, window, cx)),
             )
-            .child(div().flex_none().w(px(64.)).child(views))
+            .when(trees, |d| {
+                d.child(div().flex_none().w(px(64.)).child(views))
+            })
             .child(new("drawer-new-note", Icon::Plus, "New note", false))
-            .child(new(
-                "drawer-new-folder",
-                Icon::FolderPlus,
-                "New folder",
-                true,
-            ))
+            .when(trees, |d| {
+                d.child(new(
+                    "drawer-new-folder",
+                    Icon::FolderPlus,
+                    "New folder",
+                    true,
+                ))
+            })
     }
 
     fn home_tools(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -185,6 +206,7 @@ impl Frame {
             .key_context(DRAWER)
             .track_focus(&self.drawer.focus)
             .on_action(cx.listener(|f, _: &super::CloseDrawer, w, cx| f.close_drawer(w, cx)))
+            .on_key_down(cx.listener(|f, e: &KeyDownEvent, w, cx| f.type_into_note(e, w, cx)))
             .size_full()
             .flex()
             .flex_col()

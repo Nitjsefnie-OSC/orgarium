@@ -1,4 +1,4 @@
-use crate::{Config, Folder, Look, Query, Sources};
+use crate::{Config, Look, Query, Sources};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -26,6 +26,8 @@ pub struct Reach {
     pub root: PathBuf,
     pub folder: PathBuf,
     pub inbox: PathBuf,
+    /// A notebook shows a tree of its folders; a view lists its notes.
+    pub tree: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,7 +46,6 @@ impl Tab {
     fn notebook(root: PathBuf) -> Tab {
         let user = crate::Tab::Notebook {
             root: root.clone(),
-            inbox: None,
             look: Look::default(),
         };
         Tab {
@@ -53,7 +54,8 @@ impl Tab {
         }
     }
 
-    pub fn inbox(folder: Option<Folder>) -> Tab {
+    /// The built-in view of the Inbox folder, which is its own inbox.
+    pub fn inbox(folder: Option<PathBuf>) -> Tab {
         let user = crate::Tab::View {
             query: Query {
                 sources: Sources::Folders(folder.iter().cloned().collect()),
@@ -102,38 +104,38 @@ impl Tab {
             crate::Tab::Notebook { root, .. } => root == notebook,
             crate::Tab::View { query, .. } if query.filter.is_some() => false,
             crate::Tab::View { query, .. } => match &query.sources {
-                Sources::Folders(folders) => folders
-                    .iter()
-                    .any(|f| f.notebook == notebook && note.path.starts_with(f.path())),
+                Sources::Folders(folders) => folders.iter().any(|f| note.path.starts_with(f)),
                 Sources::All => spine.iter().any(|t| t.root() == Some(notebook)),
             },
         }
     }
 
-    pub fn inbox_in(&self, spine: &[Tab]) -> Option<Folder> {
-        let own = self.user.as_ref().and_then(crate::Tab::own_inbox);
-        own.or_else(|| {
-            let inbox = spine.iter().find(|t| t.key == Key::Inbox)?;
-            inbox.user.as_ref()?.own_inbox()
-        })
+    pub fn own_inbox(&self) -> Option<&Path> {
+        self.user.as_ref().and_then(crate::Tab::own_inbox)
     }
 
+    pub fn inbox_in(&self, spine: &[Tab]) -> Option<PathBuf> {
+        let inbox = || spine.iter().find(|t| t.key == Key::Inbox)?.own_inbox();
+        self.own_inbox().or_else(inbox).map(Path::to_path_buf)
+    }
+
+    /// What a tab's drawer and page can show: a notebook's tree, or the list of a view
+    /// over one folder with no filter.
     pub fn reach(&self, spine: &[Tab]) -> Option<Reach> {
-        let folder = match self.user.as_ref()? {
-            crate::Tab::Notebook { root, .. } => Folder {
-                notebook: root.clone(),
-                dir: PathBuf::new(),
-            },
+        let (root, folder, tree) = match self.user.as_ref()? {
+            crate::Tab::Notebook { root, .. } => (root.as_path(), root, true),
             crate::Tab::View { query, .. } => match (&query.sources, &query.filter) {
-                (Sources::Folders(one), None) if one.len() == 1 => one[0].clone(),
+                (Sources::Folders(one), None) if one.len() == 1 => {
+                    (notebook_of(&one[0], spine)?, &one[0], false)
+                }
                 _ => return None,
             },
         };
-        let inbox = self.inbox_in(spine)?;
         Some(Reach {
-            root: folder.notebook.clone(),
-            folder: folder.path(),
-            inbox: inbox.path(),
+            root: root.to_path_buf(),
+            folder: folder.clone(),
+            inbox: self.inbox_in(spine)?,
+            tree,
         })
     }
 
@@ -154,13 +156,14 @@ impl Tab {
         let Some(crate::Tab::View { query, .. }) = &self.user else {
             return None;
         };
-        let one = match &query.sources {
-            Sources::Folders(f) => f
-                .first()
-                .filter(|a| f.iter().all(|b| b.notebook == a.notebook)),
-            Sources::All => None,
+        let Sources::Folders(folders) = &query.sources else {
+            return None;
         };
-        one.map(|folder| find(&Key::Notebook(folder.notebook.clone()), spine))
+        let mut roots = folders.iter().map(|f| notebook_of(f, spine));
+        let one = roots.next().flatten()?;
+        roots
+            .all(|r| r == Some(one))
+            .then(|| find(&Key::Notebook(one.to_path_buf()), spine))
     }
 }
 
@@ -180,6 +183,11 @@ pub fn lit(note: Note, from: Option<&Tab>, spine: &[Tab]) -> Tab {
         .cloned()
         .or_else(|| note.notebook.map(|n| Tab::notebook(n.to_path_buf())))
         .unwrap_or(Tab::HOME)
+}
+
+fn notebook_of<'a>(folder: &Path, spine: &'a [Tab]) -> Option<&'a Path> {
+    let mut roots = spine.iter().filter_map(Tab::root);
+    roots.find(|root| folder.starts_with(root))
 }
 
 pub fn find(key: &Key, spine: &[Tab]) -> Tab {

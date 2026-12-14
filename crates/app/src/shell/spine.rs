@@ -68,6 +68,9 @@ impl Frame {
                         _ = weak.update(cx, |f, cx| f.tab_menu(tab, at, window, cx));
                     }));
                 }
+                if tab.reach(&spine).is_some() {
+                    drawn.drops = Some(drops(key, cx));
+                }
                 drawn.front = hovered.as_ref() == Some(key);
                 drawn.joined = shown.as_ref() == Some(key);
                 drawn.merged = page == *key && !drawn.joined;
@@ -170,5 +173,18 @@ impl Frame {
             .lit(lit)
             .size(px(28.))
             .on_click(cx.listener(|f, _, window, cx| f.open_about(window, cx)))
+    }
+}
+
+fn drops(tab: &Key, cx: &mut Context<Frame>) -> ui_kit::Drops {
+    let (over, onto, weak, dropped) =
+        (tab.clone(), tab.clone(), cx.weak_entity(), cx.weak_entity());
+    ui_kit::Drops {
+        over: std::rc::Rc::new(move |on, window, cx| {
+            _ = weak.update(cx, |f, cx| f.drag_over_tab(over.clone(), on, window, cx));
+        }),
+        drop: std::rc::Rc::new(move |window, cx| {
+            _ = dropped.update(cx, |f, cx| f.drop_on_tab(&onto, window, cx));
+        }),
     }
 }

@@ -187,11 +187,13 @@ impl Frame {
             }
             return;
         }
-        let (NotebookEvent::Open(path), Shown::Notebook(page)) = (event, &self.shown) else {
+        let (NotebookEvent::Open(path) | NotebookEvent::Show(path), Shown::Notebook(page)) =
+            (event, &self.shown)
+        else {
             return;
         };
         let tab = page.read(cx).tab.clone();
-        self.open_here_from(path.clone(), tab, window, cx);
+        self.open_here_from(path.clone(), tab, false, window, cx);
     }
 
     pub fn step(&mut self, step: Step, window: &mut Window, cx: &mut Context<Self>) {

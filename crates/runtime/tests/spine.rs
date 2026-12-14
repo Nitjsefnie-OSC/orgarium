@@ -1,11 +1,10 @@
-use runtime::spine::{Key, Note, Tab, lit};
-use runtime::{Folder, Look, Query, Sources};
+use runtime::spine::{Key, Note, Reach, Tab, lit};
+use runtime::{Look, Query, Sources};
 use std::path::{Path, PathBuf};
 
 fn notebook(root: &str) -> runtime::Tab {
     runtime::Tab::Notebook {
         root: PathBuf::from(root),
-        inbox: None,
         look: Look::default(),
     }
 }
@@ -25,10 +24,7 @@ fn view(name: &str, sources: Sources, filter: Option<&str>) -> runtime::Tab {
 }
 
 fn folders(of: &[(&str, &str)]) -> Sources {
-    let folder = |&(notebook, dir): &(&str, &str)| Folder {
-        notebook: PathBuf::from(notebook),
-        dir: PathBuf::from(dir),
-    };
+    let folder = |&(notebook, dir): &(&str, &str)| Path::new(notebook).join(dir);
     Sources::Folders(of.iter().map(folder).collect())
 }
 
@@ -113,17 +109,14 @@ fn with_notebook_tabs_alone_a_note_lights_its_notebook_s_tab() {
 }
 
 #[test]
-fn a_tab_s_new_notes_go_to_its_own_inbox_else_the_inbox() {
-    let own = runtime::Tab::Notebook {
-        root: PathBuf::from("/b"),
-        inbox: Some(Folder {
-            notebook: PathBuf::from("/b"),
-            dir: PathBuf::from("new"),
-        }),
-        look: Look::default(),
-    };
+fn a_notebook_s_new_notes_go_to_its_root_and_a_view_s_to_its_inbox_else_the_inbox() {
+    let mut own = view("own", Sources::All, Some("#b"));
+    if let runtime::Tab::View { inbox, .. } = &mut own {
+        *inbox = Some(PathBuf::from("/b/new"));
+    }
     let (tabs, labels) = spine(vec![
         notebook("/a"),
+        notebook("/b"),
         own,
         view("work", folders(&[("/a", "work")]), None),
         view("travel", Sources::All, Some("#travel")),
@@ -132,15 +125,52 @@ fn a_tab_s_new_notes_go_to_its_own_inbox_else_the_inbox() {
         ("Home", Some("/a/inbox")),
         ("Inbox", Some("/a/inbox")),
         ("/a", Some("/a")),
-        ("/b", Some("/b/new")),
+        ("/b", Some("/b")),
+        ("own", Some("/b/new")),
         ("work", Some("/a/inbox")),
         ("travel", Some("/a/inbox")),
     ];
     for (tab, want) in cases {
         let tab = &tabs[labels.iter().position(|l| l == tab).unwrap()];
-        let got = tab.inbox_in(&tabs).map(|f| f.path());
+        let got = tab.inbox_in(&tabs);
         assert_eq!(got, want.map(PathBuf::from), "{:?}", tab.key());
     }
     let (alone, _) = spine(Vec::new());
     assert_eq!(alone[0].inbox_in(&alone), None);
+}
+
+#[test]
+fn a_notebook_shows_a_tree_of_its_folder_and_a_view_over_one_folder_a_list_of_it() {
+    let (tabs, labels) = spine(vec![
+        notebook("/a"),
+        view("work", folders(&[("/a", "work")]), None),
+        view("two", folders(&[("/a", "x"), ("/a", "y")]), None),
+        view("travel", folders(&[("/a", "")]), Some("#travel")),
+        view("lost", folders(&[("/c", "d")]), None),
+    ]);
+    let reach = |root: &str, folder: &str, inbox: &str, tree: bool| Reach {
+        root: root.into(),
+        folder: folder.into(),
+        inbox: inbox.into(),
+        tree,
+    };
+    let cases = [
+        ("Home", None),
+        ("Inbox", Some(reach("/a", "/a/inbox", "/a/inbox", false))),
+        ("/a", Some(reach("/a", "/a", "/a", true))),
+        ("work", Some(reach("/a", "/a/work", "/a/inbox", false))),
+        ("two", None),
+        ("travel", None),
+        ("lost", None),
+    ];
+    for (tab, want) in cases {
+        let tab = &tabs[labels.iter().position(|l| l == tab).unwrap()];
+        assert_eq!(tab.reach(&tabs), want, "{:?}", tab.key());
+    }
+    let git = Tab::of_config(9, notebook("/g"));
+    assert_eq!(
+        git.reach(&tabs),
+        Some(reach("/g", "/g", "/g", true)),
+        "off the spine"
+    );
 }

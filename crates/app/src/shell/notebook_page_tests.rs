@@ -38,7 +38,6 @@ pub(super) fn dashboard<'a>(
 ) -> (Entity<Frame>, &'a mut VisualTestContext) {
     let listed = runtime::Tab::Notebook {
         root: work.to_path_buf(),
-        inbox: None,
         look: runtime::Look {
             name: Some("Work".into()),
             theme: None,

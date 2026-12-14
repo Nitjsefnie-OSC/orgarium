@@ -88,7 +88,6 @@ pub(super) fn close_windows(app: &TestAppContext) {
 pub(super) fn folder(path: PathBuf) -> runtime::Tab {
     runtime::Tab::Notebook {
         root: path,
-        inbox: None,
         look: runtime::Look::default(),
     }
 }

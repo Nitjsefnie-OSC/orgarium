@@ -1,6 +1,6 @@
 use super::files;
 use super::notebook_tree::{NotebookEvent, NotebookTree};
-use super::paste::Hold;
+use super::paste::How;
 use super::spine_tabs;
 use gpui::{
     App, AppContext, ClipboardItem, Context, Entity, Pixels, Point, SharedString, Subscription,
@@ -79,16 +79,25 @@ impl NotebookTree {
 
     pub(super) fn show_menu(
         &mut self,
-        id: &str,
+        id: Option<&str>,
         at: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(row) = self.row(id) else {
+        let Some(row) = id.map_or(Some(Row::Folder(self.dir_at(None))), |id| self.row(id)) else {
             return;
         };
-        let entries: Vec<(&'static str, Action)> = match &row {
-            Row::Note(_) => vec![
+        let entries: Vec<(&'static str, Action)> = match (&row, id) {
+            (Row::Folder(_), None) => [
+                ("New note here", Action::NewNoteHere),
+                ("New folder here", Action::NewFolderHere),
+                ("Paste", Action::Paste),
+                ("Show in file manager", Action::Reveal),
+            ]
+            .into_iter()
+            .filter(|(_, a)| self.trees() || *a != Action::NewFolderHere)
+            .collect(),
+            (Row::Note(_), _) => vec![
                 ("Open", Action::Open),
                 ("Open in new window", Action::OpenNewWindow),
                 ("Rename title", Action::RenameTitle),
@@ -100,7 +109,7 @@ impl NotebookTree {
                 ("Show in file manager", Action::Reveal),
                 ("Copy link", Action::CopyLink),
             ],
-            Row::Folder(_) => vec![
+            (Row::Folder(_), Some(_)) => vec![
                 ("New note here", Action::NewNoteHere),
                 ("New folder here", Action::NewFolderHere),
                 ("Rename", Action::RenameFolder),
@@ -111,7 +120,7 @@ impl NotebookTree {
                 ("Show in file manager", Action::Reveal),
             ],
         };
-        let pastes = self.can_paste(Some(id), cx);
+        let pastes = self.can_paste(&self.dir_at(id), cx);
         let items = entries
             .iter()
             .map(|(l, a)| (SharedString::from(*l), *a != Action::Paste || pastes))
@@ -154,7 +163,7 @@ impl NotebookTree {
     fn run(&mut self, row: Row, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.id(&row);
         match (row, action) {
-            (Row::Note(p), Action::Open) => cx.emit(NotebookEvent::Open(p)),
+            (Row::Note(p), Action::Open) => cx.emit(NotebookEvent::Show(p)),
             (Row::Note(p), Action::OpenNewWindow) => {
                 super::dashboard_commands::open_new_window(p, cx)
             }
@@ -166,9 +175,10 @@ impl NotebookTree {
             (_, Action::Trash) => self.trash(&id, cx),
             (Row::Note(p) | Row::Folder(p), Action::Reveal) => cx.reveal_path(&p),
             (Row::Note(p), Action::CopyLink) => self.copy_link(&p, cx),
-            (_, Action::Cut) => self.hold(&id, Hold::Cut, cx),
-            (_, Action::Copy) => self.hold(&id, Hold::Copy, cx),
-            (_, Action::Paste) => self.paste(Some(&id), window, cx),
+            (_, Action::Cut) => self.hold(&id, How::Cut, cx),
+            (_, Action::Copy) => self.hold(&id, How::Copy, cx),
+            (Row::Folder(p), Action::Paste) => self.paste(p, window, cx),
+            (_, Action::Paste) => self.paste(self.dir_at(Some(&id)), window, cx),
             _ => {}
         }
     }
@@ -281,21 +291,18 @@ impl NotebookTree {
         self.after(task, |_, _| {}, cx);
     }
 
+    /// Where what is put at a row goes: the folder it is or is in, where the tree shows
+    /// folders, else where the tab's new notes go, which is a notebook's top.
+    pub(super) fn dir_at(&self, id: Option<&str>) -> PathBuf {
+        match id.and_then(|id| self.row(id)).filter(|_| self.view.tree) {
+            Some(Row::Folder(dir)) => dir,
+            Some(Row::Note(note)) => note.parent().unwrap_or(&self.inbox).to_path_buf(),
+            None => self.inbox.clone(),
+        }
+    }
+
     pub(super) fn target_dir(&self, cx: &App) -> PathBuf {
-        let Some(selected) = self.list.read(cx).selected(cx) else {
-            return self.inbox.clone();
-        };
-        if let Some(rel) = selected.strip_prefix(FOLDER_ID) {
-            return self.folder.join(rel);
-        }
-        if self.view.tree
-            && let Some(path) = runtime::decode_path(&selected)
-            && let Some(parent) = path.parent()
-            && parent.starts_with(&self.folder)
-        {
-            return parent.to_path_buf();
-        }
-        self.inbox.clone()
+        self.dir_at(self.list.read(cx).selected(cx).as_deref())
     }
 
     pub(super) fn current(&self, cx: &App) -> bool {
@@ -371,7 +378,7 @@ impl NotebookTree {
     }
 
     pub(super) fn new_folder(&mut self, dir: PathBuf, cx: &mut Context<Self>) {
-        if self.waiting(cx) {
+        if self.waiting(cx) || !self.trees() {
             return;
         }
         let task = files::create_folder(self.root.clone(), dir, cx);

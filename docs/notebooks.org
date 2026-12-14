@@ -11,7 +11,7 @@ Reading spans notebooks; writing stays inside one.
 
 * A notebook is a folder with a tab
 
-A notebook is tracked by having a tab on the spine. Its tab shows the whole notebook, and its inbox is the notebook's folder unless it names a folder inside it. Adding the tab starts tracking the folder; removing it stops. There is no other list of notebooks, so nothing the spine does not show decides links or fills the agenda.
+A notebook is tracked by having a tab on the spine. Its tab shows the whole notebook, and its new notes go where they are put in its tree, else into its folder. Adding the tab starts tracking the folder; removing it stops. There is no other list of notebooks, so nothing the spine does not show decides links or fills the agenda.
 
 A note belongs to:
 
@@ -33,27 +33,27 @@ The app writes nothing into a notebook: no marker, no settings folder, no cache.
 
 Every tab shows a set of notes in a drawer, and the same set at full width as its page. What sets a tab apart is what it shows and where its new notes go:
 
-| Tab          | Shows                                    | Inbox                         | Where it comes from       |
-|--------------+------------------------------------------+-------------------------------+---------------------------|
-| Home         | the recent notes, later the dashboard    | the Inbox                     | built in, first           |
-| Inbox        | the notes in the inbox folder            | the inbox folder              | built in, second          |
-| Notebook     | every note in the notebook               | its folder, unless one is set | the user, or a git repo   |
-| Folder view  | the notes under one folder of a notebook | that folder, unless one is set | the user                 |
-| Filter view  | the notes a filter keeps, under some folders or in every notebook | the Inbox, unless one is set | the user |
+| Tab      | Shows                                                      | New notes go                                    | Where it comes from     |
+|----------+------------------------------------------------------------+-------------------------------------------------+-------------------------|
+| Home     | the recent notes, later the dashboard                      | the Inbox                                       | built in, first         |
+| Inbox    | the notes in the inbox folder, as a list                   | the inbox folder                                | built in, second        |
+| Notebook | every note in the notebook, as a tree or a list            | where they are put in the tree, else its folder | the user, or a git repo |
+| View     | the notes its folders and filter keep, as a list           | its inbox, else the Inbox                       | the user                |
+
+Only a notebook has a tree, as only a notebook owns its folders. The Inbox is a view the app makes: of the inbox folder, writing into it.
 
 In types:
 
 #+begin_src rust
 enum Tab {
-    Notebook { root: Path, inbox: Option<Folder>, look: Look }, // None: the root
-    View { query: Query, inbox: Option<Folder>, look: Look }, // None: the Inbox
+    Notebook { root: Path, look: Look },
+    View { query: Query, inbox: Option<Path>, look: Look }, // None: the Inbox
 }
 struct Query { sources: Sources, filter: Option<Filter> }
-enum Sources { Folders(Vec<Folder>), All }
-struct Folder { notebook: Path, dir: RelPath } // the notebook holding the folder; "" is its root
+enum Sources { Folders(Vec<Path>), All }
 #+end_src
 
-A tab's own inbox is always a folder inside a tracked notebook; as notebooks never nest, its path alone says which. A view reads from the folders it names, each inside a notebook with a tab of its own, or from every tracked notebook. It has an inbox of its own, or writes into the Inbox. A filter is the drawer's filter, saved: words match titles and, after a =#=, tags. It is where queries over the index (see [[file:./vision.org][the vision]]) start, and a query later replaces it without changing what a tab is.
+A view's folders and its inbox are always inside tracked notebooks; as notebooks never nest, a folder's path alone says which. A view reads from the folders it names, each inside a notebook with a tab of its own, or from every tracked notebook. It has an inbox of its own, or writes into the Inbox. A filter is the drawer's filter, saved: words match titles and, after a =#=, tags. It is where queries over the index (see [[file:./vision.org][the vision]]) start, and a query later replaces it without changing what a tab is.
 
 A tab is saved in ~config.toml~ or lives for the session. A git notebook's tab is the only session tab: it shows while a note from it is open, and its menu pins it, which saves it.
 
@@ -69,17 +69,17 @@ The window draws in the theme of the lit tab. So following a link out of a view 
 
 * New notes go to the tab's inbox
 
-New note in a drawer makes the note in the tab's inbox, inside the folder selected in its tree if it shows one. Every tab has New note; New folder shows only where the drawer shows a tree.
+New note in a drawer makes the note inside the folder selected in its tree if it shows one, else where the tab's new notes go (see [[*Tabs are views][Tabs are views]]). Every tab has New note; New folder shows only where the drawer shows a tree.
 
-Ctrl+N makes a note in the lit tab's inbox, which for Home, or a view with none of its own, is the Inbox. It names the note in place, as New note does: in the tab's page when the window shows it, else in the drawer, opened on the tab whose inbox it is, floating with the keys where it cannot dock. On Home's page the Inbox's page shows, as no drawer opens over a page. Enter makes the file and opens it below its title; Escape leaves no file. The inbox's folder is made with its first note.
+Ctrl+N makes a note where the lit tab's new notes go: a notebook's folder, a view's inbox, or the Inbox for Home and a view with none of its own. It names the note in place, as New note does: in the tab's page when the window shows it, else in the drawer, opened on the tab whose inbox it is, floating with the keys where it cannot dock. On Home's page the Inbox's page shows, as no drawer opens over a page. Enter makes the file and opens it below its title; Escape leaves no file. The inbox's folder is made with its first note.
 
 The Inbox is every tab's inbox unless it has its own, as ~org-default-notes-file~ is in Org: a folder of notes, =inbox/= inside the first notebook added unless its menu sets another. It is built in and cannot be removed, since Ctrl+N always needs somewhere to go, so its menu has no Remove. It has no count of what is in it; it is there to be emptied. Until a notebook exists, the Inbox page offers to make one.
 
 * Tabs move by dragging
 
 - A tab dragged along the spine moves there, between Home and Inbox above and "+" below. A view need not sit by its notebook.
-- A note dragged from a drawer onto a tab moves into that tab's own inbox, as a drop on a folder in the tree does, rewriting the links it affects. Only tabs with an inbox of their own take it, the Inbox's tab among them, and only they light up during the drag. Home, and a view whose inbox is the Inbox, take no drops, so nothing lands in the Inbox unasked. Into another notebook, links cannot follow, since links do not cross notebooks: when notes of the old notebook link to it, or it links to them, the app asks first, saying how many links break, and moves it on Move anyway. With no such links it just moves.
-- A folder dragged from a drawer onto the spine adds a folder view of it where it is dropped.
+- A note or folder dragged from a drawer or a page onto a tab moves where that tab's new notes go, a notebook's folder or the Inbox, as a drop on a folder in the tree does, rewriting the links it affects. Home takes no drops. Held over a tab for 0.6 s, the tab opens as a click on it would, unless it is lit or the drawer shows it already, so the note can go into a folder there. Into another notebook, links cannot follow, since links do not cross notebooks: when notes of the old notebook link to it, or it links to them, the app asks first, saying how many links break, and moves it on Move anyway. With no such links it just moves.
+- A folder dragged from a drawer onto the spine adds a view of it where it is dropped.
 - A session tab dragged into the spine is pinned.
 
 Nothing is removed by dragging it off the spine; the tab's menu removes it.
@@ -89,10 +89,10 @@ Nothing is removed by dragging it off the spine; the tab's menu removes it.
 The spine's last tab, a "+", opens a card in the window, not the OS's picker:
 
 - New notebook: a name and a theme. It makes the folder in the default folder for notebooks (=~/Notes= unless ~notebooks~ in the config says otherwise), tracks it, and shows its page. The folder's path shows and can be edited.
-- New view: a folder of a notebook, or a filter over some folders or every notebook, with an inbox of its own if wanted; the folder or the filter names the view unless a name is typed.
+- New view: some folders, with a filter or not, or a filter over every notebook, with an inbox of its own if wanted; the folder or the filter names the view unless a name is typed.
 - Open existing folder…: the one place the OS's picker is used. It tracks a folder already on disk.
 
-A folder that would nest is not refused. Inside a tracked notebook, the card offers to add it as a folder view of that notebook. Holding tracked notebooks, it offers to turn them into folder views of the new one, keeping their tabs where they are with their names and themes, and says that their links, tags, and backlinks then span the new notebook. A config that nests or names a notebook twice, written by hand, is reported when it loads, and the inner or later tab is left out until the card can make the same offer; the app never fixes it silently.
+A folder that would nest is not refused. Inside a tracked notebook, the card offers to add it as a view of that notebook. Holding tracked notebooks, it offers to turn them into views of the new one, keeping their tabs where they are with their names and themes, and says that their links, tags, and backlinks then span the new notebook. A config that nests or names a notebook twice, written by hand, is reported when it loads, and the inner or later tab is left out until the card can make the same offer; the app never fixes it silently.
 
 A right click on a tab shows Open page, Show in file manager, and Remove. Removing a notebook's tab stops tracking it, which also changes the views that read from it: one reading only from folders in it goes, one reading from others too reads from those alone, and one whose own inbox was in it writes into the Inbox. The app asks first, naming each, and says the notebook's deadlines leave the agenda. When the Inbox was in it, the Inbox moves to =inbox/= in the first notebook left. Removing never touches the folder on disk.
 
@@ -113,11 +113,11 @@ name = "Notes"                  # optional: else the folder's name
 theme = "orange"                # optional: a built-in theme; else a hue from the folder's name
 
 [[tab]]
-in = "~/notes/work"             # a folder view: shows work/ as a tree, and is its inbox
+folders = ["~/notes/work"]      # a view: lists the notes under work/; new ones go to the Inbox
                                 # no theme: draws in the notebook's orange
 
 [[tab]]
-in = "~/notes"
+folders = ["~/notes"]
 filter = "#travel"              # shows the notes tagged travel, as a list
 inbox = "~/notes/travel"        # optional: else its new notes go to the Inbox
 name = "Travel"
@@ -127,16 +127,15 @@ notebook = "~/src/orgarium/docs"
 
 [[tab]]
 notebook = "~/school"
-inbox = "~/school/new"          # optional: else new notes go to ~/school itself
 
 [[tab]]
-in = ["~/notes", "~/school"]    # a view over two notebooks; without in, it reads every one
+folders = ["~/notes", "~/school"] # a view over two notebooks; without folders, it reads every one
 filter = "#exam"
 inbox = "~/school/exams"
 theme = "red"                   # else a hue from its name, as it has no one notebook
 #+end_src
 
-Every path is written in full. A view's ~in~ names a folder or a list of them, each inside a notebook with its own tab, a notebook's folder included; a list of one is the same as the folder alone. Without ~in~ a view reads every notebook, so it needs a ~filter~. A view of one folder with no filter is a folder view, and that folder is its inbox unless ~inbox~ names another; any other view writes into the Inbox unless ~inbox~ names a folder. A view's ~inbox~ is any folder inside a tracked notebook, and a notebook's is a folder inside that notebook; the top-level ~inbox~ is the Inbox itself, and one outside every tracked notebook is reported, and the Inbox stays at =inbox/= in the first. An entry that breaks these rules, or has a key a tab does not take, is reported and left out, and stays in the file as written. The tabs show in the order they are written.
+Every path is written in full. A view's ~folders~ is a list of folders, each inside a notebook with its own tab, a notebook's folder included. Without ~folders~ a view reads every notebook, so it needs a ~filter~. A view writes into the Inbox unless ~inbox~ names a folder, any folder inside a tracked notebook. A notebook takes no ~inbox~: its new notes go into its tree. The top-level ~inbox~ is the Inbox itself, and one outside every tracked notebook is reported, and the Inbox stays at =inbox/= in the first. An entry that breaks these rules, or has a key a tab does not take, is reported and left out, and stays in the file as written. The tabs show in the order they are written.
 
 The app edits ~config.toml~ with ~toml_edit~, which keeps the user's comments and layout. A config that does not parse is reported, and the app starts without it.
 
@@ -144,7 +143,7 @@ Settings that should travel with the notes are Org's own: ~#+TODO~, ~#+FILETAGS~
 
 * A tab is named by the user or by what it shows
 
-A tab shows its ~name~ from ~config.toml~. Without one, a notebook's tab and a folder view show their folder's name, such as =work= for =~/work=, and a filter view shows its filter. Its menu shows its folder in the file manager, when it has one.
+A tab shows its ~name~ from ~config.toml~. Without one, a notebook's tab shows its folder's name, such as =work= for =~/work=, and a view shows its filter. Its menu shows its folder in the file manager, when it has one.
 
 A folder deep in a repository, such as =~/src/orgarium/docs=, shows as =docs=, and two folders with the same name look alike. A ~name~ in the config tells them apart. The app makes up no longer names, so one rule covers every tab.
 
@@ -153,27 +152,31 @@ A folder deep in a repository, such as =~/src/orgarium/docs=, shows as =docs=, a
 The page lists a tab's notes, newest first, with a filter that matches titles and, after a =#=, tags. A filter view's own filter holds underneath, and the box narrows it further.
 
 - The columns are Title, Folder, Tags, and Modified in the list; the tree shows filenames (=plan.org=) under their folders (with Name, Tags, and Modified) and drops the Folder column, which the rows already say. Folder is the note's folder inside the notebook, and empty at its top. Tags are the note's ~#+FILETAGS~, as Org reads them.
-- A notebook's tab and a folder view switch between the list (by title) and the tree (by filename and folder), with a switch of two icons, not a word, so it does not read as a filter. A folder view's tree starts at its folder. A filter view shows the list alone.
+- A notebook's tab switches between the list (by title) and the tree (by filename and folder), with a switch of two icons, not a word, so it does not read as a filter. A view, the Inbox among them, shows the list alone, with no New folder.
 - A column's title sorts by it; pressed again, it reverses. A page starts newest first and a drawer by name, and each tab keeps the order picked for its page and for its drawer apart, like the list or the tree, so both hold into the next launch. Back and Forward change neither.
 - There is no column for when a note was last opened. The recent notes keep at most 100, so most rows would have none. Home lists the recent notes instead.
 - The tree shows every folder the tab covers, with notes or without, while the filter is empty. A filter shows only the folders that hold a note it keeps.
 
 * A tab's page changes its files
 
-| Row    | Commands                                                                                                             |
-|--------+----------------------------------------------------------------------------------------------------------------------|
+| Row    | Commands                                                                                                              |
+|--------+-----------------------------------------------------------------------------------------------------------------------|
 | Note   | Open, Open in new window, Rename title, Rename file, Cut, Copy, Paste, Move to trash, Show in file manager, Copy link |
-| Folder | New note here, New folder here, Rename, Cut, Copy, Paste, Move to trash, Show in file manager                        |
+| Folder | New note here, New folder here, Rename, Cut, Copy, Paste, Move to trash, Show in file manager                         |
+| No row | New note here, New folder here for a notebook, Paste, Show in file manager                                            |
 
-The bar has New note, and New folder where it shows a tree. They create inside the selected folder, or in the tab's inbox when none is selected. F2 renames in place (the filename in the tree, the title in the list, or the folder's name), Delete moves to the trash, Ctrl+X, Ctrl+C and Ctrl+V cut, copy and paste, and Shift+F10 shows the menu.
+A right click below the rows, or anywhere in an empty list, shows the menu for no row, which acts where the tab's new notes go.
+
+The bar has New note, and New folder for a notebook. What is made, pasted, or dropped at a row goes into the folder the row is or is in, where the tree shows folders; at no row, or in the list, it goes where the tab's new notes go: a notebook's folder, or a view's inbox. New note and New folder put it at the selected row. F2 renames in place (the filename in the tree, the title in the list, or the folder's name), Delete moves to the trash, Ctrl+X, Ctrl+C and Ctrl+V cut, copy and paste, and Shift+F10 shows the menu.
 
 - A note's title is its ~#+title:~, else its file's name (never its first heading).
 - New note names the note in place inside the selected folder, creating =<name>.org= with a matching ~#+title:~ line and opening it on Enter (Escape cancels without leaving a file on disk). New folder makes =Untitled folder= (or =Untitled folder 2= and on) in the tree with its name ready to type, clearing any filter that would hide it.
 - Rename title sets or inserts ~#+title:~ without touching the file name on disk. Rename file renames the file on disk (keeping =.org= for notes) without touching ~#+title:~. A file or folder name must work on Windows, macOS, and Linux, and never replaces another file.
 - A name or title typed in place is checked as it is typed, and what is wrong shows under the field: empty, a character or name one of those systems refuses, or a note, folder, or other file of that name the notebook already has there. Enter does nothing until it is right; a blur keeps the old name of a note or folder being renamed, and drops a new one. On Enter the field waits, unedited, while the file is made or renamed. Should the disk still refuse it, as when a file of that name has just appeared, the field stays open with the disk's answer under it and the name as typed, to be fixed or dropped with Escape. Anything else the tree could not do, such as a move to the trash or a paste, an alert says.
-- In the tree, a note or folder dragged onto a folder moves into it. Dropped on a note, it moves into that note's folder. Dropped below the rows, it moves to the top of the tab's folder. While it is dragged, the folder it would land in is lit, the whole list when that is the top, and nothing where it would not move: onto itself, or into the folder it is already in. Where a name is taken, it asks as a paste does. A closed folder held under it for 0.6 s opens, so it can go into a folder inside. Near the list's top or bottom edge the list scrolls, and opens nothing it scrolls past. Empty folders open and close as any folder does.
+- In the tree, a note or folder dragged onto a folder moves into it. Dropped on a note, it moves into that note's folder. Dropped below the rows, it moves to the top of the tab's folder. While it is dragged, the folder it would land in is lit with every row in it, as the whole list is when that is the top, and nothing where it would not move: onto itself, or into the folder it is already in. Where a name is taken, it asks as a paste does. A closed folder held under it for 0.6 s opens, so it can go into a folder inside. Near the list's top or bottom edge the list scrolls, and opens nothing it scrolls past. Empty folders open and close as any folder does.
+- A list, which shows no folders, takes a note or folder dragged from another tab, lit whole, and puts it where the tab's new notes go. Its own rows it does not take, so a drag never pulls a note out of its folder unseen.
 - Move to trash uses the OS's trash, so it can be undone.
-- Cut and Copy hold a note or folder; Paste puts it in the folder selected, or the selected note's folder, or the tab's inbox when none is selected. A cut row is greyed and a cut folder closes; Escape lets the cut go. A cut moves once, on its paste, and the one held follows it when it moves or is renamed; when it is gone, Paste says so. A copy gets a new ~:ID:~ wherever it had one so links by ID still reach the first, and has its relative ~file:~ links rewritten so they reach the same notes from where it is.
+- Cut and Copy hold a note or folder; Paste puts it at the selected row. A cut row is greyed and a cut folder closes; Escape lets the cut go. A cut moves once, on its paste, and the one held follows it when it moves or is renamed; when it is gone, Paste says so. A copy gets a new ~:ID:~ wherever it had one so links by ID still reach the first, and has its relative ~file:~ links rewritten so they reach the same notes from where it is.
 - When a paste lands on a name taken there, a dialog asks: Keep both (=plan 2.org=), Replace, which puts the one there in the trash, Rename, which keeps both and names the new one in place, or Cancel. Over the folder that holds it, there is no Replace. A name that appears on disk while it is being put there asks the same.
 - A paste on another notebook's page moves or copies it there and leaves its links as written. When links would break, it asks first, "2 links will break", with Move anyway (Copy anyway for a copy) or Cancel. The count comes from the index: ~file:~ links into what moves, relative ones out of it, and ~id:~ links between it and the rest of its notebook; for a copy, the links out of it, and ~id:~ links within it, which keep reaching the first since the copy gets new IDs. While its notebook is still being read, the paste waits for it. A name taken there then asks as any paste does.
 - Pasted into the folder it is already in, a cut or a copy does nothing, and a cut is let go. Paste is off on a folder held and on every folder under it.
@@ -186,7 +189,7 @@ The bar has New note, and New folder where it shows a tree. They create inside t
 
 The window is made of columns, each its full height with a header of its own: the spine, the drawer when it shows, and the page.
 
-Every tab stands for a book with a drawer and a page. Home's drawer lists the recent notes, which open in the window, and its page is the dashboard; later it gathers more, such as the calendar. A notebook's or a folder view's drawer is its tree, and a filter view's its list; their pages show the same at full width.
+Every tab stands for a book with a drawer and a page. Home's drawer lists the recent notes, which open in the window, and its page is the dashboard; later it gathers more, such as the calendar. A notebook's drawer is its tree or its list, and a view's its list; their pages show the same at full width.
 
 - The spine's header holds the mark, the logo at icon weight: muted at rest, in the accent and ink on hover. It opens the About card: the banner, the version, the build date and commit, the repo's description, the license, and a Licenses button that shows each bundled license and notice in a scrolling view. The × in its corner, Escape, or a press outside the card closes it. The rest of the header drags the window, and resting the pointer there does not open the drawer.
 - The spine shows on every screen of a window that has one (see [[*Windows][Windows]]). Down it run the binder's tabs, stacked as the tabs of pages one over the other: Home first, a neutral tab with the house as the binder's cover, then Inbox with its tray, then the user's tabs in their order, each in its pastel with its name turned up it in the colour's deeper shade, then a "+". GPUI lays text out only across, so ~ui_kit::sideways~ draws the name from the bundled Noto Sans outlines as an SVG path, cut short at 110 px.
@@ -211,7 +214,7 @@ Beside a note, unpinned, the drawer floats, a card over the page: flush with the
 - The pointer resting on the spine or on the sidebar button for 150 ms opens it on the lit tab, previewing the tab under the pointer when it rests on one. The note keeps the keys.
 - A click on a tab that is not lit opens the note it was left on, if there is one, previewed or not, and a floating drawer open at the time moves to that tab. Otherwise a click opens the tab's page when the drawer shows that tab, previewed or not, or is pinned; else it opens the drawer on that tab, or moves it there, its view coming in from below or above as the tab is below or above; back on the tab it showed, as when a page contracts, it only fades in. The pointer on a tab lights the tab, and resting on it for 150 ms previews it: the floating drawer shows that tab's book while staying on its own tab, so a tab can be looked into without a click. A note opened from a preview opens as a note of the previewed tab, and the drawer is then on that tab. When the pointer goes, the preview ends and the drawer goes back to the lit tab. Only a floating drawer previews; a docked drawer and a page do not, and a preview never docks the drawer. The drawer's own controls, its Open as a page button and its edge dragged to the page, act on what it shows, the preview if there is one; everything else, the sidebar button, a click on any other tab, and the keys, acts on the tab the drawer is on.
 - It stays while the pointer is on the spine, the sidebar button, or it, notes opened from it and all, and goes once the pointer has been more than 8 px away from them for 200 ms, back to the lit tab. A row's menu, a tab's menu, a name typed in place, or a drag of its edge keeps it until they are done. Escape closes it too. Ctrl+B is bold in a note.
-- A note opened from it opens in the window, as a link does, so Back returns. A note gone from its folder since the drawer read it opens nothing: the drawer says it was moved or deleted, and reads the folder again.
+- A note opened from it opens in the window, as a link does, so Back returns. Its row keeps the keys, as a folder's row does, so Ctrl+X, F2, Delete, and the rest act on it, until the note is turned to: typing goes into the note, and so do a click in it and Escape. A new note named in place takes the keys at once. A drawer that goes gives its keys to the page. A note gone from its folder since the drawer read it opens nothing: the drawer says it was moved or deleted, and reads the folder again.
 
 The sidebar button, left of Back, or Ctrl+\, pins and unpins beside a note. The button does not stay pressed: it is drawn once over the headers, so it stays one button as the drawer comes and goes.
 

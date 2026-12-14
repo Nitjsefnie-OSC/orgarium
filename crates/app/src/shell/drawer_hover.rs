@@ -7,6 +7,8 @@ use std::time::Duration;
 const REST: Duration = Duration::from_millis(150);
 const GRACE: Duration = Duration::from_millis(200);
 const MARGIN: f32 = 8.;
+/// As long as a closed folder takes to open under a drag.
+const SPRING: Duration = Duration::from_millis(600);
 
 impl Frame {
     pub(super) fn lock_drawer(&mut self) {
@@ -73,6 +75,36 @@ impl Frame {
         cx.notify();
     }
 
+    /// A row held over a tab opens it as a click would, unless it is lit or shown already.
+    pub(super) fn drag_over_tab(
+        &mut self,
+        tab: Key,
+        over: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let springing = self.drawer.spring.as_ref().is_some_and(|(k, _)| *k == tab);
+        if over == springing {
+            return;
+        }
+        self.drawer.spring = None;
+        let shown = self.drawer_shown(window) && *self.drawer.shows() == tab;
+        if !over || shown || self.lit(cx) == tab {
+            return;
+        }
+        let key = tab.clone();
+        let task = cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(SPRING).await;
+            _ = this.update_in(cx, |f, window, cx| {
+                f.drawer.spring = None;
+                if cx.has_active_drag() {
+                    f.toggle_tab(&key, window, cx);
+                }
+            });
+        });
+        self.drawer.spring = Some((tab, task));
+    }
+
     fn settle_after(&mut self, wait: Duration, window: &mut Window, cx: &mut Context<Self>) {
         self.drawer.hover = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(wait).await;
@@ -127,6 +159,14 @@ impl Frame {
             }
             self.back_to_lit(window, cx);
         }
+        self.keys_back_if_hidden(window, cx);
         cx.notify();
+    }
+
+    /// A drawer that no longer shows gives the keys it had to the page.
+    pub(super) fn keys_back_if_hidden(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.drawer_shown(window) && self.drawer.focus.contains_focused(window, cx) {
+            self.focus_page(window, cx);
+        }
     }
 }

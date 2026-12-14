@@ -92,6 +92,7 @@ impl Shell {
             notebook,
             last_title: String::new(),
             pending_nav: None,
+            keys_stay: false,
             pending_close: None,
         };
         shell.mount_page(page, path, Some(base), caret, false, window, cx);
@@ -131,7 +132,9 @@ impl Shell {
                 p.set_caret(p.text().floor_char_boundary(at.min(p.text().len())), cx);
             }
         });
-        window.focus(&gpui::Focusable::focus_handle(&page, cx), cx);
+        if !std::mem::take(&mut self.keys_stay) {
+            window.focus(&gpui::Focusable::focus_handle(&page, cx), cx);
+        }
         if self.path != path {
             let old = self.path.clone();
             self.store.update(cx, |s, cx| s.unregister(&old, cx));

@@ -40,7 +40,7 @@ impl Dashboard {
                 self.sort_by(key, cx)
             }
             ListEvent::Menu { id, at } => {
-                if let Some(p) = path(id) {
+                if let Some(p) = id.as_ref().and_then(path) {
                     self.show_menu(Row::Recent(p), *at, window, cx);
                 }
             }
@@ -55,6 +55,7 @@ impl Dashboard {
             | ListEvent::Paste(_)
             | ListEvent::Renamed { .. }
             | ListEvent::EditCancelled
+            | ListEvent::Drag(_)
             | ListEvent::Moved { .. }
             | ListEvent::Uncut => {}
         }

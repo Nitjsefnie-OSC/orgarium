@@ -1,20 +1,22 @@
 use super::{ListEvent, ListState, ROW};
 use crate::{AutoScroll, AutoScrolls, Icon, Palette, Probed};
 use gpui::{
-    App, AppContext, Bounds, Context, Entity, EntityId, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Pixels, Point, Render, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Task, Window, div, point, px,
+    App, AppContext, Bounds, Context, Entity, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Pixels, Point, Render, ScrollHandle, SharedString, StatefulInteractiveElement,
+    Styled, Task, Window, div, point, px,
 };
+use std::collections::HashSet;
 use std::time::Duration;
 
 const OPEN_AFTER: Duration = Duration::from_millis(600);
 
-pub type Moves = Box<dyn Fn(&str, Option<&str>, &App) -> bool>;
+/// Whether what is dragged would land in the folder, or at the top for none. The list
+/// says when a drag starts and where it lands; its owner keeps what is dragged.
+pub type Moves = Box<dyn Fn(Option<&str>, &App) -> bool>;
 
+/// A row being dragged, which any list that moves rows, or a tab that takes them, may take.
 #[derive(Clone)]
 pub(crate) struct Dragged {
-    list: EntityId,
-    id: SharedString,
     label: SharedString,
     icon: Option<Icon>,
     p: Palette,
@@ -50,14 +52,12 @@ pub(crate) fn row<E: StatefulInteractiveElement>(
     icon: Option<Icon>,
     p: Palette,
 ) -> E {
-    let dragged = Dragged {
-        list: state.entity_id(),
-        id: id.clone(),
-        label,
-        icon,
-        p,
-    };
-    el.on_drag(dragged, |d, _, _, cx| cx.new(|_| d.clone()))
+    let dragged = Dragged { label, icon, p };
+    let (from, id) = (state.downgrade(), id.clone());
+    el.on_drag(dragged, move |d, _, _, cx| {
+        _ = from.update(cx, |_, cx| cx.emit(ListEvent::Drag(id.clone())));
+        cx.new(|_| d.clone())
+    })
 }
 
 pub(crate) fn lit<E: Styled + ParentElement>(el: E, id: &str, p: &Palette) -> E {
@@ -66,19 +66,14 @@ pub(crate) fn lit<E: Styled + ParentElement>(el: E, id: &str, p: &Palette) -> E 
 }
 
 pub(crate) fn top<E: InteractiveElement>(el: E, state: &Entity<ListState>) -> E {
-    let list = state.entity_id();
     let (moved, dropped, out) = (state.downgrade(), state.downgrade(), state.downgrade());
     el.on_drag_move::<Dragged>(move |e, _, cx| {
-        let d = e.drag(cx);
-        if d.list == list {
-            let id = d.id.clone();
-            _ = moved.update(cx, |s, cx| s.drag_to(id, e.event.position, e.bounds, cx));
-        }
+        _ = moved.update(cx, |s, cx| s.drag_to(e.event.position, e.bounds, cx));
     })
-    .can_drop(move |d, _, _| d.downcast_ref::<Dragged>().is_some_and(|d| d.list == list))
-    .on_drop(move |d: &Dragged, window, cx| {
+    .can_drop(|d, _, _| d.is::<Dragged>())
+    .on_drop(move |_: &Dragged, window, cx| {
         let at = window.mouse_position();
-        _ = dropped.update(cx, |s, cx| s.drop_at(&d.id, at, cx));
+        _ = dropped.update(cx, |s, cx| s.drop_at(at, cx));
     })
     .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
         _ = out.update(cx, |s, cx| s.end_drag(cx));
@@ -87,7 +82,7 @@ pub(crate) fn top<E: InteractiveElement>(el: E, state: &Entity<ListState>) -> E 
 
 #[derive(Default)]
 pub(crate) struct Dropping {
-    dragged: Option<SharedString>,
+    over_list: bool,
     over: Option<Option<SharedString>>,
     at: Option<Point<Pixels>>,
     opening: Option<Task<()>>,
@@ -104,29 +99,28 @@ impl ListState {
         self.moves.is_some()
     }
 
-    fn drop_target(
-        &self,
-        id: &SharedString,
-        onto: Option<&SharedString>,
-        cx: &App,
-    ) -> Option<Option<SharedString>> {
+    fn drop_target(&self, onto: Option<&SharedString>, cx: &App) -> Option<Option<SharedString>> {
         let into = match onto {
             Some(row) if self.folders().contains(row) => Some(row.clone()),
             Some(row) => self.parents().get(row).cloned(),
             None => None,
         };
         let moves = self.moves.as_ref()?;
-        moves(id, into.as_deref(), cx).then_some(into)
-    }
-
-    fn can_drop_onto(&self, id: &SharedString, onto: Option<&SharedString>, cx: &App) -> bool {
-        self.drop_target(id, onto, cx).is_some()
+        moves(into.as_deref(), cx).then_some(into)
     }
 
     pub(crate) fn landing(&self, cx: &App) -> Option<Option<SharedString>> {
-        let d = &self.dropping;
-        let at = d.at.filter(|_| cx.has_active_drag())?;
-        self.drop_target(d.dragged.as_ref()?, self.row_at(at, cx).as_ref(), cx)
+        let at = self.dropping.at.filter(|_| cx.has_active_drag())?;
+        self.drop_target(self.row_at(at, cx).as_ref(), cx)
+    }
+
+    /// The rows a drop would land among: the folder's own and every row under it.
+    pub(crate) fn band(&self, landing: &Option<Option<SharedString>>) -> HashSet<SharedString> {
+        let Some(Some(folder)) = landing else {
+            return HashSet::new();
+        };
+        let under = self.parents().keys().filter(|id| self.holds(folder, id));
+        under.cloned().chain([folder.clone()]).collect()
     }
 
     fn scroller(&self, cx: &App) -> ScrollHandle {
@@ -141,16 +135,10 @@ impl ListState {
         self.tree.read(cx).entry(ix).map(|e| e.item().id.clone())
     }
 
-    fn drag_to(
-        &mut self,
-        id: SharedString,
-        at: Point<Pixels>,
-        bounds: Bounds<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
+    fn drag_to(&mut self, at: Point<Pixels>, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
         let inside = bounds.contains(&at);
         let over = inside.then(|| self.row_at(at, cx));
-        self.dropping.dragged = Some(id);
+        self.dropping.over_list = true;
         self.dropping.at = inside.then_some(at);
         let delta = AutoScroll::delta_near(at, bounds).filter(|d| self.can_scroll(*d, cx));
         let scrolled = self.dropping.scroll.is_active();
@@ -176,7 +164,7 @@ impl ListState {
         };
         let full = self.parents.values().any(|p| *p == folder);
         let shut = full && !self.expanded.borrow().contains(&folder);
-        let fits = self.can_drop_onto(self.dropping.dragged.as_ref()?, Some(&folder), cx);
+        let fits = self.drop_target(Some(&folder), cx).is_some();
         (shut && fits && !self.dropping.scroll.is_active()).then(|| {
             cx.spawn(async move |s, cx| {
                 cx.background_executor().timer(OPEN_AFTER).await;
@@ -213,20 +201,17 @@ impl ListState {
     }
 
     fn end_drag(&mut self, cx: &mut Context<Self>) {
-        if self.dropping.dragged.is_some() {
+        if self.dropping.over_list {
             self.dropping = Dropping::default();
             cx.notify();
         }
     }
 
-    fn drop_at(&mut self, id: &SharedString, at: Point<Pixels>, cx: &mut Context<Self>) {
+    fn drop_at(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
         let onto = self.row_at(at, cx);
         self.dropping = Dropping::default();
-        if let Some(into) = self.drop_target(id, onto.as_ref(), cx) {
-            cx.emit(ListEvent::Moved {
-                id: id.clone(),
-                into,
-            });
+        if let Some(into) = self.drop_target(onto.as_ref(), cx) {
+            cx.emit(ListEvent::Moved { into });
         }
         cx.notify();
     }

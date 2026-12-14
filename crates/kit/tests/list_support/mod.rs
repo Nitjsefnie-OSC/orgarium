@@ -12,6 +12,8 @@ gpui::actions!(harness, [Outer]);
 pub struct Harness {
     pub list: Entity<ListState>,
     pub events: Vec<ListEvent>,
+    /// The row a drag started from, kept as a list's owner keeps it.
+    pub dragged: std::rc::Rc<std::cell::RefCell<Option<SharedString>>>,
     pub outer: usize,
     pub side: bool,
 }
@@ -70,17 +72,21 @@ pub fn open(cx: &mut TestAppContext, rows: Vec<Row>) -> (Entity<Harness>, &mut V
         ];
         let list = cx.new(|cx| ListState::new(columns, cx));
         cx.subscribe(&list, |h: &mut Harness, _, e: &ListEvent, _| {
+            if let ListEvent::Drag(id) = e {
+                *h.dragged.borrow_mut() = Some(id.clone());
+            }
             h.events.push(e.clone())
         })
         .detach();
         list.update(cx, |l, cx| {
             l.set_rows(&rows, cx);
-            l.set_moves(Some(Box::new(|_, _, _| true)), cx);
+            l.set_moves(Some(Box::new(|_, _| true)), cx);
             l.focus(window, cx);
         });
         Harness {
             list,
             events: Vec::new(),
+            dragged: Default::default(),
             outer: 0,
             side: false,
         }

@@ -1,8 +1,10 @@
+mod asks;
 mod cut;
 mod drag;
 mod row;
 mod view;
 use crate::{Check, Hint, Icon, PromptEvent, PromptField};
+pub(crate) use drag::Dragged;
 pub use drag::Moves;
 use gpui::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Point,
@@ -101,8 +103,9 @@ pub(crate) struct Drawn {
 pub enum ListEvent {
     Open(SharedString),
     Sort(usize),
+    /// The row's menu, or with no row, the menu of the place the list stands for.
     Menu {
-        id: SharedString,
+        id: Option<SharedString>,
         at: Point<Pixels>,
     },
     Remove(SharedString),
@@ -115,8 +118,10 @@ pub enum ListEvent {
         to: String,
     },
     EditCancelled,
+    /// A row starts being dragged; it may land in this list, another, or on a tab.
+    Drag(SharedString),
+    /// What is dragged lands in the folder, or at the top for none.
     Moved {
-        id: SharedString,
         into: Option<SharedString>,
     },
     Uncut,
@@ -390,27 +395,8 @@ impl ListState {
         }
     }
 
-    pub(crate) fn paste(&mut self, cx: &mut Context<Self>) {
-        if self.editing.borrow().is_none() {
-            cx.emit(ListEvent::Paste(self.selected(cx)));
-        }
-    }
-
     pub fn editing(&self) -> Option<SharedString> {
         self.editing.borrow().as_ref().map(|e| e.id.clone())
-    }
-
-    fn ask(
-        &mut self,
-        ask: impl FnOnce(SharedString, Option<Point<Pixels>>) -> Option<ListEvent>,
-        cx: &mut Context<Self>,
-    ) {
-        if self.editing.borrow().is_none()
-            && let Some(id) = self.selected(cx)
-            && let Some(event) = ask(id, self.anchor.get())
-        {
-            cx.emit(event);
-        }
     }
 
     pub fn is_expanded(&self, id: &str) -> bool {

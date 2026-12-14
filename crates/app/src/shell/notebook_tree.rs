@@ -20,7 +20,10 @@ use ui_kit::{InputEvent, InputState, ListEvent, ListState, list};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotebookEvent {
+    /// Open the note to write in it, the keys going with it.
     Open(PathBuf),
+    /// Show the note, its row keeping the keys until the note is turned to.
+    Show(PathBuf),
     Lock(bool),
     Unnamed,
     Failed(String),
@@ -52,6 +55,8 @@ pub struct NotebookTree {
     pub(super) tab: Tab,
     pub(super) filter: Entity<InputState>,
     pub(super) view: View,
+    /// A notebook's folders show as a tree or a list; a view's notes only as a list.
+    trees: bool,
     current: Option<PathBuf>,
     _blur: Option<Subscription>,
     pub(super) list: Entity<ListState>,
@@ -99,13 +104,14 @@ impl NotebookTree {
         let filter =
             cx.new(|cx| InputState::new(window, cx).placeholder("Filter by title or #tag"));
         filter.update(cx, |f, cx| f.set_value(listing.filter.clone(), window, cx));
+        let tree = kept.tree && reach.tree;
         let view = match side {
             true => View {
-                tree: kept.tree,
+                tree,
                 side,
                 width: super::drawer::WIDTH,
             },
-            false => View::page(kept.tree),
+            false => View::page(tree),
         };
         let list = cx.new(|cx| ListState::new(columns(view), cx));
         let events = [
@@ -134,6 +140,7 @@ impl NotebookTree {
             tab: listing.tab,
             filter,
             view,
+            trees: reach.tree,
             current: None,
             _blur: None,
             list,
@@ -195,6 +202,10 @@ impl NotebookTree {
 
     pub(super) fn tree(&self) -> bool {
         self.view.tree
+    }
+
+    pub(super) fn trees(&self) -> bool {
+        self.trees
     }
 
     pub(super) fn on_path_moved(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
@@ -269,7 +280,7 @@ impl NotebookTree {
         match event {
             ListEvent::Open(id) => {
                 if let Some(path) = runtime::decode_path(id) {
-                    cx.emit(NotebookEvent::Open(path));
+                    cx.emit(NotebookEvent::Show(path));
                 }
             }
             ListEvent::Sort(at) => {
@@ -282,7 +293,7 @@ impl NotebookTree {
                 super::ui_state::keep(&self.tab, self.view.side, |s| s.sort = sort, cx);
                 self.show(cx);
             }
-            ListEvent::Menu { id, at } => self.show_menu(id, *at, window, cx),
+            ListEvent::Menu { id, at } => self.show_menu(id.as_deref(), *at, window, cx),
             ListEvent::Remove(id) => self.trash(id, cx),
             ListEvent::Rename(id) => self.start_rename(id, window, cx),
             ListEvent::Renamed { id, to } => self.rename(id, to, window, cx),
@@ -295,16 +306,17 @@ impl NotebookTree {
                     cx.emit(NotebookEvent::Unnamed);
                 }
             }
-            ListEvent::Moved { id, into } => self.move_row(id, into.as_deref(), window, cx),
-            ListEvent::Cut(id) => self.hold(id, super::paste::Hold::Cut, cx),
-            ListEvent::Copy(id) => self.hold(id, super::paste::Hold::Copy, cx),
-            ListEvent::Paste(into) => self.paste(into.as_deref(), window, cx),
+            ListEvent::Drag(id) => self.start_drag(id, cx),
+            ListEvent::Moved { into } => self.drop_in(self.dir_at(into.as_deref()), window, cx),
+            ListEvent::Cut(id) => self.hold(id, super::paste::How::Cut, cx),
+            ListEvent::Copy(id) => self.hold(id, super::paste::How::Copy, cx),
+            ListEvent::Paste(into) => self.paste(self.dir_at(into.as_deref()), window, cx),
             ListEvent::Uncut => super::paste::let_go(cx),
         }
     }
 
     pub(super) fn set_tree(&mut self, tree: bool, cx: &mut Context<Self>) {
-        if self.view.tree != tree {
+        if self.view.tree != tree && (self.trees || !tree) {
             super::ui_state::keep(&self.tab, self.view.side, |s| s.tree = tree, cx);
             self.set_view(View { tree, ..self.view }, cx);
             self.show(cx);
@@ -316,7 +328,7 @@ impl NotebookTree {
         let moves = self.moves(cx);
         self.list.update(cx, |l, cx| {
             l.set_columns(columns(view), cx);
-            l.set_moves(moves, cx);
+            l.set_moves(Some(moves), cx);
         });
     }
 

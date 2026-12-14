@@ -174,6 +174,7 @@ impl Trail {
 enum NavKind {
     Follow(String),
     Open(PathBuf),
+    Show(PathBuf),
     Step(Step, Visit),
 }
 
@@ -230,6 +231,11 @@ impl Shell {
         self.navigate(NavKind::Open(path), window, cx);
     }
 
+    /// Opens the note and leaves the keys where they are.
+    pub fn show_note(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.navigate(NavKind::Show(path), window, cx);
+    }
+
     pub fn step_to(&mut self, step: Step, to: Visit, window: &mut Window, cx: &mut Context<Self>) {
         self.navigate(NavKind::Step(step, to), window, cx);
     }
@@ -238,6 +244,7 @@ impl Shell {
         if self.is_leased(cx) {
             return;
         }
+        let keys_stay = matches!(kind, NavKind::Show(_));
         let (here, from_path) = (self.here(cx), self.path.clone());
         let leave = self
             .store
@@ -265,7 +272,9 @@ impl Shell {
                 rev: flushed_rev,
                 here,
             };
-            let _ = this.update_in(cx, |s, window, cx| s.finish_nav(from, to, read, window, cx));
+            let _ = this.update_in(cx, |s, window, cx| {
+                s.finish_nav(from, to, read, keys_stay, window, cx)
+            });
         }));
     }
 
@@ -274,6 +283,7 @@ impl Shell {
         from: Leaving,
         to: Going,
         read: std::io::Result<LoadedNote>,
+        keys_stay: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -285,7 +295,11 @@ impl Shell {
         }
         let (mut moved, mut gone) = (false, false);
         match read {
-            Ok(loaded) => moved = self.commit_open(loaded, to.arrival, window, cx).is_ok(),
+            Ok(loaded) => {
+                self.keys_stay = keys_stay;
+                moved = self.commit_open(loaded, to.arrival, window, cx).is_ok();
+                self.keys_stay = false;
+            }
             Err(e) => {
                 self.fail(super::shown::open_error(to.path.as_path(), &e), cx);
                 gone = e.kind() == std::io::ErrorKind::NotFound;
@@ -342,7 +356,7 @@ async fn resolve_nav(
                 .ok()??;
             resolve_canon(this, raw, id, cx).await
         }
-        NavKind::Open(raw) => resolve_canon(this, raw, None, cx).await,
+        NavKind::Open(raw) | NavKind::Show(raw) => resolve_canon(this, raw, None, cx).await,
     }
 }
 
