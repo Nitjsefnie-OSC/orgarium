@@ -207,8 +207,9 @@ impl Frame {
                 self.drawer.trees.get(tab).cloned()
             }
         };
-        if let Some(tree) = tree {
-            tree.update(cx, |t, cx| t.drop_in(t.dir_at(None), window, cx));
+        match tree {
+            Some(tree) => tree.update(cx, |t, cx| t.drop_in(t.dir_at(None), window, cx)),
+            None => _ = super::notebook_moves::take_dragged(cx),
         }
     }
 

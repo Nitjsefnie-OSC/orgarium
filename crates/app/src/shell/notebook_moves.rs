@@ -18,6 +18,12 @@ fn dragged(cx: &App) -> Option<(EntityId, Clip)> {
     cx.try_global::<Dragging>().and_then(|d| d.0.clone())
 }
 
+pub(super) fn take_dragged(cx: &mut App) -> Option<Clip> {
+    let clip = dragged(cx).map(|(_, clip)| clip);
+    cx.set_global(Dragging(None));
+    clip
+}
+
 impl NotebookTree {
     pub(super) fn start_drag(&mut self, id: &str, cx: &mut Context<Self>) {
         let from = self.list.entity_id();
@@ -35,8 +41,7 @@ impl NotebookTree {
     }
 
     pub(super) fn drop_in(&mut self, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((_, clip)) = dragged(cx) {
-            cx.set_global(Dragging(None));
+        if let Some(clip) = take_dragged(cx) {
             self.put(clip.to(dir), window, cx);
         }
     }
