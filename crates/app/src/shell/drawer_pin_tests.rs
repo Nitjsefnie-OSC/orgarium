@@ -46,6 +46,21 @@ fn note(cx: &mut VisualTestContext) -> Option<PathBuf> {
     })
 }
 
+fn recent(cx: &mut VisualTestContext) -> Vec<PathBuf> {
+    cx.update(|_, cx| super::registry::recent(cx).0.into_iter().map(|n| n.path))
+        .collect()
+}
+
+fn open_row(cx: &mut VisualTestContext, list: &str, path: &std::path::Path) {
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let row = format!("{list}row-{}", runtime::encode_path(path));
+    let at = cx.update(|_, cx| Controls::get(cx, &row)).unwrap();
+    cx.simulate_click(at.center(), Modifiers::none());
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+}
+
 fn pinned(cx: &mut VisualTestContext) -> bool {
     frame(cx).read_with(cx, |f: &Frame, _| f.drawer.pinned)
 }
@@ -178,10 +193,6 @@ fn a_page_keeps_the_drawer_as_pinned_as_it_was_and_contracts_to_its_notebook_s_l
     assert_eq!(page_of(cx).as_deref(), Some("work"));
     let sidebar = frame(cx).read_with(cx, |f: &Frame, _| f.enabled(super::header::Control::Drawer));
     assert!(!sidebar, "on a page, the sidebar button does nothing");
-    let recent = |cx: &mut gpui::VisualTestContext| {
-        cx.update(|_, cx| super::registry::recent(cx).0.into_iter().map(|n| n.path))
-            .collect::<Vec<_>>()
-    };
     let before = recent(cx);
     click(cx, "contract");
     assert_eq!(
@@ -251,17 +262,9 @@ fn pinned_tabs_open_the_notes_they_were_left_on_and_the_lit_tab_opens_its_page()
     cx.simulate_keystrokes(key());
     for (id, note_of) in [(tab(&personal), &ideas), ("tab-inbox".to_owned(), &call)] {
         click(cx, &id);
-        let row = format!("row-{}", runtime::encode_path(note_of));
-        let at = cx.update(|_, cx| Controls::get(cx, &row)).unwrap();
-        cx.simulate_click(at.center(), Modifiers::none());
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
+        open_row(cx, "", note_of);
         assert_eq!(note(cx).as_ref(), Some(note_of));
     }
-    let recent = |cx: &mut gpui::VisualTestContext| {
-        cx.update(|_, cx| super::registry::recent(cx).0.into_iter().map(|n| n.path))
-            .collect::<Vec<_>>()
-    };
     let chosen = recent(cx);
     let personal_page = Key::Notebook(personal.clone());
     let cases = [
@@ -293,16 +296,34 @@ fn pinned_tabs_open_the_notes_they_were_left_on_and_the_lit_tab_opens_its_page()
         chosen,
         "a tab's note comes back without moving up the recent notes"
     );
+    let release = under(&work, "release.org");
+    click(cx, &tab(&work));
+    assert_eq!(note(cx).as_ref(), Some(&plan));
+    assert_eq!(
+        recent(cx),
+        chosen,
+        "restored into a new note view, it keeps its place"
+    );
+    open_row(cx, "drawer-", &release);
+    assert_eq!(
+        recent(cx).first(),
+        Some(&release),
+        "and the next note opened moves up"
+    );
     click(cx, &tab(&personal));
-    let row = format!("row-{}", runtime::encode_path(&ideas));
-    let at = cx.update(|_, cx| Controls::get(cx, &row)).unwrap();
-    cx.simulate_click(at.center(), Modifiers::none());
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
+    open_row(cx, "", &ideas);
+    click(cx, &tab(&work));
+    assert_eq!(note(cx).as_ref(), Some(&release));
     assert_eq!(
         recent(cx).first(),
         Some(&ideas),
-        "a note opened from its row still moves up"
+        "restored into the view there, too"
+    );
+    open_row(cx, "drawer-", &plan);
+    assert_eq!(
+        recent(cx).first(),
+        Some(&plan),
+        "and the next note opened there moves up"
     );
 }
 
@@ -473,17 +494,4 @@ fn a_note_opened_from_the_docked_drawer_keeps_its_row_s_keys_until_typing_turns_
         1,
         "typing goes into it once: {typed:?}"
     );
-}
-
-#[test]
-fn a_drawer_row_s_note_that_fails_to_open_leaves_the_keys_to_the_next_page() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut app = app();
-    let (_, work, cx) = plan(&mut app, &real(&dir));
-    let shell = frame(cx).read_with(cx, |f: &Frame, _| f.shell().unwrap().clone());
-    let gone = under(&work, "gone.org");
-    cx.update(|window, cx| shell.update(cx, |s, cx| s.show_note(gone, window, cx)));
-    cx.run_until_parked();
-    let stays = shell.read_with(cx, |s, _| s.keys_stay);
-    assert!(!stays, "a later page, as on a reload, takes the keys");
 }

@@ -112,7 +112,6 @@ impl Shell {
             pending_close: None,
         };
         shell.mount_page(page, path, Some((base, modified)), caret, false, window, cx);
-        shell.chosen = true;
         shell
     }
 

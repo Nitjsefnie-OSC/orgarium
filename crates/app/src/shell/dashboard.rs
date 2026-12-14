@@ -113,16 +113,14 @@ impl Dashboard {
             .filter(|(_, read)| !read)
             .map(|(e, _)| e.clone())
             .collect();
-        self.close_menu(cx);
         self.entries = known.into_iter().map(|(e, _)| e).collect();
-        let sort_waits = self.sort.is_some() && !missing.is_empty();
-        if !sort_waits {
+        if self.sort.is_none() || missing.is_empty() {
             self.show(cx);
         }
-        self.read_missing(missing, sort_waits, cx);
+        self.read_missing(missing, cx);
     }
 
-    fn read_missing(&mut self, missing: Vec<Entry>, sort: bool, cx: &mut Context<Self>) {
+    fn read_missing(&mut self, missing: Vec<Entry>, cx: &mut Context<Self>) {
         if missing.is_empty() {
             self._read = None;
             return;
@@ -136,9 +134,9 @@ impl Dashboard {
                         *at = e;
                     }
                 }
-                match sort {
-                    true => d.show(cx),
-                    false => d.draw(cx),
+                match d.sort {
+                    Some(_) => d.show(cx),
+                    None => d.draw(cx),
                 }
             });
         }));

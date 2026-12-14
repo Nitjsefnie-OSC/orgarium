@@ -87,6 +87,7 @@ impl Dashboard {
         if self.menu.take().is_some() {
             self.recent.update(cx, |l, cx| l.hold(false, cx));
             cx.emit(DashboardEvent::Lock(false));
+            cx.notify();
         }
     }
 

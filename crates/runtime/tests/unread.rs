@@ -170,4 +170,17 @@ fn a_note_listed_but_unread_is_never_taken_for_one_read() {
         Some(Some(opened)),
         "a note opened before its scan keeps the time it was read with"
     );
+    let older = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(3);
+    idx.upsert_read(a.clone(), parsed(), Some(older));
+    let time = idx
+        .snapshot()
+        .notes()
+        .iter()
+        .find(|n| n.path == a)
+        .map(|n| n.modified);
+    assert_eq!(
+        time,
+        Some(Some(opened)),
+        "an older read never takes back a newer time"
+    );
 }

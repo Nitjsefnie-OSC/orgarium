@@ -67,7 +67,10 @@ impl Frame {
         cx: &mut Context<Self>,
     ) -> Entity<Dashboard> {
         if let Some(home) = &self.home {
-            home.update(cx, |d, cx| d.refresh(cx));
+            home.update(cx, |d, cx| {
+                d.close_menu(cx);
+                d.refresh(cx)
+            });
         }
         let made = || cx.new(|cx| Dashboard::new(window, cx));
         self.home.get_or_insert_with(made).clone()

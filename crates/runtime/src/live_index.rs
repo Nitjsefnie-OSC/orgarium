@@ -95,7 +95,7 @@ impl LiveIndex {
             Some(State::Listed(at)) => *at,
             Some(State::Gone) | None => None,
         };
-        let modified = read_at.or(known);
+        let modified = read_at.max(known);
         entries.iter_mut().for_each(|n| n.modified = modified);
         let g = self.next_gen();
         self.apply_changes(g, vec![(path, entries)], Vec::new())

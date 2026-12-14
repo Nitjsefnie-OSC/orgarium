@@ -324,3 +324,35 @@ fn a_window_that_starts_on_a_note_keeps_one_home_too() {
     assert_eq!(shown(cx).as_deref(), Some(a.as_path()));
     assert_eq!(home(cx), first, "the Home made on the first visit");
 }
+
+#[test]
+fn a_column_picked_while_home_reads_its_notes_sorts_by_what_it_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let loose = real(&dir).join("loose");
+    fs::create_dir_all(&loose).unwrap();
+    let paths: Vec<PathBuf> = (0..4)
+        .map(|i| {
+            let path = loose.join(format!("n{}.org", 3 - i));
+            fs::write(&path, format!("#+title: Note {i}\n")).unwrap();
+            path
+        })
+        .collect();
+    let notes: Vec<(&Path, usize)> = paths.iter().map(|p| (p.as_path(), 0)).collect();
+    let mut app = app();
+    let (_, cx) = dashboard(&mut app, &real(&dir), &notes);
+    let at = frame(cx);
+    let home = at.read_with(cx, |f, _| match &f.shown {
+        Shown::Dashboard(d) => d.clone(),
+        _ => panic!("the window shows Home"),
+    });
+    let pause = runtime::test_support::IoPause::before();
+    home.update(cx, |d, cx| d.refresh(cx));
+    cx.run_until_parked();
+    assert!(pause.try_take_started(), "the read of the notes paused");
+    let column = cx.update(|_, cx| ui_kit::Controls::get(cx, "recent-column-0"));
+    cx.simulate_click(column.unwrap().center(), gpui::Modifiers::none());
+    pause.disarm();
+    pause.release();
+    cx.run_until_parked();
+    assert_eq!(rows(cx).0, ["Note 0", "Note 1", "Note 2", "Note 3"]);
+}
