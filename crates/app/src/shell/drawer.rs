@@ -40,10 +40,12 @@ pub(super) struct Drawer {
     pub drag: Option<Drag>,
     pub hovered: Option<Key>,
     pub over_add: bool,
-    /// The drawer moves under a still pointer, so enter and leave events don't pair up.
     pub area: Area,
     pub spine: Area,
     pub button: Area,
+    pub pointer: ui_kit::Pointer,
+    /// Whether the pointer was on the spine or the sidebar button, and on the drawer.
+    pub near: (bool, bool),
     pub(super) hover: Option<Task<()>>,
     /// The tab a dragged row is held over, which opens as a click would.
     pub(super) spring: Option<(Key, Task<()>)>,
@@ -75,6 +77,8 @@ impl Drawer {
             area: Rc::default(),
             spine: Rc::default(),
             button: Rc::default(),
+            pointer: Rc::default(),
+            near: (false, false),
             hover: None,
             spring: None,
             rise: RISE,

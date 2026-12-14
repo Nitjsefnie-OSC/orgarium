@@ -4,6 +4,7 @@ use gpui::{
     IntoElement, ParentElement, Pixels, RenderOnce, SharedString, StatefulInteractiveElement,
     StyleRefinement, Styled, Window, div, ease_out_quint, px,
 };
+use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -48,6 +49,39 @@ impl RenderOnce for HoverZone {
             .id(self.id)
             .on_hover(move |over, window, cx| on_hover(*over, window, cx))
     }
+}
+
+/// Where the pointer is in the window, or `None` once it has left it.
+pub type Pointer = Rc<Cell<Option<gpui::Point<Pixels>>>>;
+
+/// Keeps `at` on the pointer and calls `moved` each time it changes, as hover does not:
+/// GPUI keeps the place the pointer left the window from, and hovers it again on each frame.
+pub fn track_pointer(
+    at: Pointer,
+    moved: impl Fn(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let moved = Rc::new(moved);
+    gpui::canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            let (to, on_move) = (at.clone(), moved.clone());
+            window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, window, cx| {
+                if phase == gpui::DispatchPhase::Capture {
+                    to.set(Some(e.position));
+                    on_move(window, cx);
+                }
+            });
+            let (gone, on_leave) = (at.clone(), moved.clone());
+            window.on_mouse_event(move |_: &gpui::MouseExitEvent, phase, window, cx| {
+                if phase == gpui::DispatchPhase::Capture {
+                    gone.set(None);
+                    on_leave(window, cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
 }
 
 pub fn slide_in(

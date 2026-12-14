@@ -29,7 +29,7 @@ pub use field::{InputEvent, InputState, field};
 pub use icon::Icon;
 pub use list::{Cell, Column, ListEvent, ListState, Moves, Row, list};
 pub use modal::{Modal, modal};
-pub use motion::{Grip, HoverZone, grip, hover_zone, slide_in};
+pub use motion::{Grip, HoverZone, Pointer, grip, hover_zone, slide_in, track_pointer};
 pub use prompt_field::{Check, Hint, PromptEvent, PromptField, prompt_field};
 pub use segmented::Segmented;
 pub use sideways::sideways;

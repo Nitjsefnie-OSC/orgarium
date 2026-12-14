@@ -21,7 +21,7 @@ impl Frame {
             .drawer_shown(window)
             .then(|| self.drawer.shows().clone());
         let page = self.lit(cx);
-        let hovered = self.drawer.hovered.clone();
+        let hovered = self.hovered().cloned();
         let home_dir = shown::home();
         let spine = spine_tabs::spine(cx);
         let mut drawn: Vec<ui_kit::Tab> = spine
@@ -93,7 +93,7 @@ impl Frame {
             },
         );
         add.icon = Some(Icon::Plus);
-        add.front = self.drawer.over_add;
+        add.front = self.drawer.over_add && self.drawer.pointer.get().is_some();
         drawn.push(add);
         drawn
     }
@@ -134,22 +134,19 @@ impl Frame {
             );
         let area = self.drawer.spine.clone();
         let bounds = gpui::canvas(move |b, _, _| area.set(Some(b)), |_, _, _, _| {});
-        let weak = cx.weak_entity();
-        let opener = ui_kit::hover_zone("spine", move |over, window, cx| {
-            _ = weak.update(cx, |f, cx| f.hover_area(true, over, window, cx));
-        })
-        .relative()
-        .flex_1()
-        .min_h_0()
-        .w_full()
-        .child(bounds.absolute().size_full())
-        .child(ui_kit::binder(
-            tabs,
-            WIDTH,
-            TOP - f32::from(header),
-            FONT,
-            (style::paper(), style::edge(), style::ink()),
-        ));
+        let opener = div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .child(bounds.absolute().size_full())
+            .child(ui_kit::binder(
+                tabs,
+                WIDTH,
+                TOP - f32::from(header),
+                FONT,
+                (style::paper(), style::edge(), style::ink()),
+            ));
         div()
             .flex_none()
             .w(px(WIDTH))

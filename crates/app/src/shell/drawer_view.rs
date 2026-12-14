@@ -234,17 +234,14 @@ impl Frame {
                     Zone::Unpin => "Let go to unpin the sidebar",
                 })
         });
-        let weak = cx.weak_entity();
         Some(
-            ui_kit::hover_zone("drawer", move |over, window, cx| {
-                _ = weak.update(cx, |f, cx| f.hover_area(false, over, window, cx));
-            })
-            .size_full()
-            .relative()
-            .child(mark.absolute().size_full())
-            .child(panel)
-            .children(hint)
-            .into_any_element(),
+            div()
+                .size_full()
+                .relative()
+                .child(mark.absolute().size_full())
+                .child(panel)
+                .children(hint)
+                .into_any_element(),
         )
     }
 
@@ -320,6 +317,10 @@ impl Frame {
             .size_full()
             .relative()
             .flex()
+            .child(ui_kit::track_pointer(self.drawer.pointer.clone(), {
+                let weak = cx.weak_entity();
+                move |window, cx| _ = weak.update(cx, |f, cx| f.pointer_moved(window, cx))
+            }))
             .child(Self::spine_ground(window))
             .children(under)
             .child(self.spine(tabs, cx))
