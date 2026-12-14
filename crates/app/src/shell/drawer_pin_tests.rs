@@ -331,12 +331,12 @@ fn unpinned_tabs_open_the_notes_they_were_left_on_too_and_float_the_drawer_on_th
 }
 
 fn rise(cx: &mut VisualTestContext) -> Ordering {
-    frame(cx).read_with(cx, |f: &Frame, _| f.drawer.rise.total_cmp(&0.))
+    frame(cx).read_with(cx, |f: &Frame, _| f.drawer.rise.get().total_cmp(&0.))
 }
 
 #[test]
-fn the_drawer_s_list_comes_from_the_side_of_the_tab_clicked_and_back_on_its_notebook_only_fades_in()
-{
+fn the_drawer_s_list_comes_from_the_side_of_the_tab_clicked_and_in_place_back_on_its_notebook_or_floating_out()
+ {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app();
     let (_, work, cx) = plan(&mut app, &real(&dir));
@@ -357,6 +357,11 @@ fn the_drawer_s_list_comes_from_the_side_of_the_tab_clicked_and_back_on_its_note
     assert_eq!(drawer(cx), (true, true), "docked beside work's note");
     let back = "back on the notebook it showed, no tab between: in place";
     assert_eq!(rise(cx), Ordering::Equal, "{back}");
+    cx.simulate_keystrokes(key());
+    super::drawer_preview_tests::rest_on_tab(cx, &personal);
+    assert_eq!(drawer(cx), (true, false), "floating, on personal");
+    let out = "a floating drawer comes out with its list in place";
+    assert_eq!(rise(cx), Ordering::Equal, "{out}");
 }
 
 #[test]
