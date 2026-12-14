@@ -1,0 +1,151 @@
+use super::drawer::INSET;
+use super::frame::Frame;
+use super::spine::{FONT, TOP, WIDTH};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div, px};
+use note_page::style;
+use runtime::spine::Key;
+use ui_kit::motion::presence;
+use ui_kit::{Card, Opening, Tab};
+
+impl Frame {
+    pub(super) fn columns(
+        &self,
+        body: AnyElement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let docks = self.docks(window);
+        let shown = self.drawer_shown(window);
+        let floats = shown && !docks;
+        if floats && !self.drawer.drawn.replace(true) {
+            self.drawer.rise.set(0.);
+        }
+        self.drawer.drawn.set(shown);
+        let out = presence("drawer", shown, window, cx);
+        let lift = presence("drawer-lift", !docks, window, cx);
+        if shown {
+            *self.drawer.parting.borrow_mut() = Some(self.drawer.shows().clone());
+        }
+        let parts = !shown && !self.on_page() && out > 0.;
+        let drawer_tab = (shown || parts)
+            .then(|| self.drawer.parting.borrow().clone())
+            .flatten();
+        let card = drawer_tab.clone().filter(|_| !docks);
+        let (tabs, widths, openings) = self.spine_tabs(drawer_tab, window, cx);
+        let covered = floats && out >= 1. && lift >= 1.;
+        let content = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .child(self.header(!docks && !covered, covered, cx))
+            .child(div().flex_1().min_h_0().child(body))
+            .into_any_element();
+        let width = self.fitted(self.drawer_width(window), window);
+        if shown {
+            self.fit_drawer(width, cx);
+        }
+        let (under, main, grip) = match docks {
+            true => self.docked(content, width, window, cx),
+            false => (None, content, None),
+        };
+        let over = card.and_then(|tab| self.floating_card(tab, (out, lift), window, cx));
+        let edge = ui_kit::edge(WIDTH, openings, (style::edge(), style::ink()), FONT);
+        div()
+            .size_full()
+            .relative()
+            .flex()
+            .child(ui_kit::track_pointer(self.drawer.pointer.clone(), {
+                let weak = cx.weak_entity();
+                move |window, cx| _ = weak.update(cx, |f, cx| f.pointer_moved(window, cx))
+            }))
+            .child(Self::spine_ground(window))
+            .child(self.spine(tabs, widths, cx))
+            .children(under)
+            .child(div().flex_1().min_w_0().h_full().flex().child(main))
+            .children(grip)
+            .children(over)
+            .child(edge)
+            .child(self.sidebar_button(cx))
+            .children(self.tab_menu.as_ref().map(|m| m.menu.clone()))
+            .into_any_element()
+    }
+
+    fn spine_tabs(
+        &self,
+        drawer: Option<Key>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Vec<Tab>, Vec<f32>, Vec<Opening>) {
+        let open: Vec<Key> = [Some(self.lit(cx)), drawer].into_iter().flatten().collect();
+        let (keys, tabs): (Vec<_>, Vec<_>) = self.tabs(&open, cx).into_iter().unzip();
+        let places = ui_kit::binder::layout(&tabs, FONT, TOP);
+        let widths = ui_kit::binder::widths(&tabs, &places, window, cx);
+        let at = |key: &Key| keys.iter().position(|k| k.as_ref() == Some(key));
+        let mut opened: Vec<usize> = open.iter().filter_map(at).collect();
+        opened.dedup();
+        let openings = opened
+            .into_iter()
+            .map(|i| Opening {
+                tab: tabs[i].clone(),
+                place: places[i],
+                width: widths[i],
+                paper: style::paper(),
+            })
+            .collect();
+        (tabs, widths, openings)
+    }
+
+    fn floating_card(
+        &self,
+        tab: Key,
+        (out, lift): (f32, f32),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let panel = self.drawer_panel(&tab, lift, window, cx)?;
+        let docked = self.fitted(self.drawer.width, window);
+        let floating = self.fitted(self.drawer.float_width, window);
+        let width = docked + (floating - docked) * lift;
+        let card = Card {
+            left: WIDTH,
+            top: INSET * lift,
+            width,
+            bottom: INSET * lift,
+        };
+        let colors = (style::paper(), style::edge(), style::ink());
+        let sheet = ui_kit::sheet(card, true, colors).reveal(out).lift(lift);
+        let grip = (out >= 1. && lift >= 1.).then(|| self.grip(WIDTH + width, INSET, cx));
+        let card = div().absolute().size_full().child(sheet.content(panel));
+        Some(card.children(grip).into_any_element())
+    }
+
+    fn docked(
+        &self,
+        content: AnyElement,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Option<AnyElement>, AnyElement, Option<AnyElement>) {
+        let tab = self.drawer.shows().clone();
+        let Some(panel) = self.drawer_panel(&tab, 0., window, cx) else {
+            return (None, content, None);
+        };
+        let card = Card {
+            left: WIDTH,
+            top: 0.,
+            width,
+            bottom: 0.,
+        };
+        let colors = (style::paper(), style::edge(), style::ink());
+        let under = ui_kit::sheet(card, false, colors).into_any_element();
+        let main = div()
+            .size_full()
+            .flex()
+            .child(div().flex_none().w(px(width)).h_full().child(panel))
+            .child(content)
+            .into_any_element();
+        (Some(under), main, Some(self.grip(WIDTH + width, 0., cx)))
+    }
+}

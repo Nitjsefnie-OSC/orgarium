@@ -4,9 +4,7 @@ use gpui::{Context, Window, px};
 use runtime::spine::Key;
 use std::time::Duration;
 
-/// The spine between tabs, or the sidebar button, opens the drawer only past a pointer going by.
 const GUARD: Duration = Duration::from_millis(60);
-/// Long enough to come back from overshooting the drawer, short enough not to be waited for.
 const GRACE: Duration = Duration::from_millis(120);
 const MARGIN: f32 = 8.;
 /// As long as a closed folder takes to open under a drag.
@@ -34,7 +32,6 @@ impl Frame {
         cx.notify();
     }
 
-    /// Acts as the pointer comes onto the spine, the sidebar button, or the drawer, or leaves them.
     pub(super) fn pointer_moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let near = self.pointer_near(0., window);
         if near == std::mem::replace(&mut self.drawer.near, near) {
@@ -60,7 +57,6 @@ impl Frame {
         self.settle_after(if over { GUARD } else { GRACE }, window, cx);
     }
 
-    /// The tab under the pointer. GPUI hovers one again on each frame once the pointer has left.
     pub(super) fn hovered(&self) -> Option<&Key> {
         let there = self.drawer.pointer.get().is_some();
         self.drawer.hovered.as_ref().filter(|_| there)
@@ -74,6 +70,7 @@ impl Frame {
         cx: &mut Context<Self>,
     ) {
         match over {
+            true if self.drawer.hovered.as_ref() == Some(&tab) => return,
             true => self.drawer.hovered = Some(tab),
             false if self.drawer.hovered.as_ref() == Some(&tab) => self.drawer.hovered = None,
             false => return,
@@ -128,7 +125,6 @@ impl Frame {
         }));
     }
 
-    /// A pointer gone from the window is on none of them.
     fn pointer_near(&self, margin: f32, window: &Window) -> (bool, bool) {
         let at = self.drawer.pointer.get();
         let on = |area: &Area| {

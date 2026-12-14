@@ -74,8 +74,7 @@ impl Frame {
             }
             Some(Zone::Unpin) => {
                 self.set_pinned(false, window, cx);
-                let d = &mut self.drawer;
-                (d.open, d.peeking, d.stay) = (true, true, true);
+                self.pop_out();
             }
             None => {
                 let (docked, width) = (self.drawer.width, self.drawer.float_width);
