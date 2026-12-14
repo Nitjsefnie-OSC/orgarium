@@ -41,8 +41,16 @@
             packages = with pkgs; [
               clippy
               rustfmt
+              # tools/ui and make look: a display, input, and capture with x11grab.
+              xvfb
+              python3
+              ffmpeg-full
             ];
-            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath orgarium.runtimeLibs;
+            # libXtst for tools/xin.py, which loads it through ctypes.
+            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (orgarium.runtimeLibs ++ [ pkgs.libxtst ]);
+            # The software Vulkan driver tools/xvfb.sh runs the app with; not VK_ICD_FILENAMES,
+            # which would put `cargo run` on it too.
+            XVFB_LVP_ICD = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.${pkgs.stdenv.hostPlatform.uname.processor}.json";
           };
         }
       );
