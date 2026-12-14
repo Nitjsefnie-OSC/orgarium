@@ -132,6 +132,7 @@ pub struct Shell {
     pub(super) pending_nav: Option<Task<()>>,
     /// The note the navigation opens leaves the keys where they are, as a drawer's row.
     pub(super) keys_stay: bool,
+    pub(super) chosen: bool,
     pub(super) pending_close: Option<Task<()>>,
     pub(super) notebook: Entity<Notebook>,
     pub(super) _events: Option<Subscription>,

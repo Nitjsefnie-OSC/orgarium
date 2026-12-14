@@ -27,6 +27,7 @@ pub(super) enum Shown {
 pub(super) enum Move {
     Step(Step),
     New,
+    Restore,
 }
 
 pub struct Frame {
@@ -50,7 +51,7 @@ impl Frame {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let shell = new_shell(loaded, caret, window, cx);
+        let shell = new_shell(loaded, caret, true, window, cx);
         let here = Screen::Note(shell.read(cx).here(cx));
         Self::showing(Shown::Note(shell), here, window, cx)
     }
@@ -279,11 +280,11 @@ impl Frame {
     fn record(&mut self, how: Move, here: Screen, to: Screen) {
         match how {
             Move::Step(step) => self.history.stepped(step, here),
-            Move::New => self.history.followed(here, to),
+            Move::New | Move::Restore => self.history.followed(here, to),
         }
     }
 
-    fn open_here(
+    pub(super) fn open_here(
         &mut self,
         path: PathBuf,
         how: Move,
@@ -329,7 +330,8 @@ impl Frame {
         }
         match read {
             Ok(loaded) if !focus_existing(&loaded.path, cx) => {
-                let shell = new_shell(loaded, caret, window, cx);
+                let chosen = !matches!(how, Move::Restore);
+                let shell = new_shell(loaded, caret, chosen, window, cx);
                 let to = Screen::Note(shell.read(cx).here(cx));
                 self.show(Shown::Note(shell), window, cx);
                 self.record(how, here, to);
@@ -353,7 +355,7 @@ impl Frame {
         self.open_here(path, Move::New, None, here, window, cx);
     }
 
-    fn here(&self, cx: &App) -> Screen {
+    pub(super) fn here(&self, cx: &App) -> Screen {
         match &self.shown {
             Shown::Note(shell) => Screen::Note(shell.read(cx).here(cx)),
             Shown::Dashboard(_) => Screen::Dashboard,
@@ -411,11 +413,13 @@ impl Render for Frame {
 fn new_shell(
     loaded: LoadedNote,
     caret: Option<usize>,
+    chosen: bool,
     window: &mut Window,
     cx: &mut Context<Frame>,
 ) -> Entity<Shell> {
     let caret = caret.or_else(|| caret_of(&loaded.path, cx));
-    cx.new(|cx| Shell::new(loaded.path, loaded.scope, loaded.base, caret, window, cx))
+    let LoadedNote { path, scope, base } = loaded;
+    cx.new(|cx| Shell::new(path, scope, base, caret, chosen, window, cx))
 }
 
 fn options(cx: &App) -> WindowOptions {

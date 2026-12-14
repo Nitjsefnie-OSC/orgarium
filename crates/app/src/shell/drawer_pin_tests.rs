@@ -248,6 +248,11 @@ fn pinned_tabs_open_the_notes_they_were_left_on_and_the_lit_tab_opens_its_page()
         cx.run_until_parked();
         assert_eq!(note(cx).as_ref(), Some(note_of));
     }
+    let recent = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|_, cx| super::registry::recent(cx).0.into_iter().map(|n| n.path))
+            .collect::<Vec<_>>()
+    };
+    let chosen = recent(cx);
     let personal_page = Key::Notebook(personal.clone());
     let cases = [
         (tab(&work), Ok(&plan)),
@@ -273,6 +278,11 @@ fn pinned_tabs_open_the_notes_they_were_left_on_and_the_lit_tab_opens_its_page()
             "click {n} on {id}"
         );
     }
+    assert_eq!(
+        recent(cx),
+        chosen,
+        "a tab's note comes back without moving up the recent notes"
+    );
 }
 
 #[test]

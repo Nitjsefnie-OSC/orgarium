@@ -283,6 +283,23 @@ impl Frame {
         }
     }
 
+    fn restore_here(
+        &mut self,
+        path: PathBuf,
+        tab: Key,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.drawer.from = Some((path.clone(), tab));
+        match self.shell().cloned() {
+            Some(shell) => shell.update(cx, |s, cx| s.restore(path, window, cx)),
+            None => {
+                let here = self.here(cx);
+                self.open_here(path, Move::Restore, None, here, window, cx);
+            }
+        }
+    }
+
     fn on_drawer(
         &mut self,
         tree: &Entity<NotebookTree>,
@@ -369,7 +386,7 @@ impl Frame {
         let lit = self.lit(cx) == *tab;
         let left_on = (!lit).then(|| self.drawer.left_on_note.get(tab));
         if let Some(note) = left_on.flatten().cloned() {
-            return self.open_here_from(note, tab.clone(), false, window, cx);
+            return self.restore_here(note, tab.clone(), window, cx);
         }
         let showing = self.drawer_shown(window) && self.drawer.shows() == tab;
         if self.drawer.pinned || self.on_page() || showing {
@@ -415,7 +432,8 @@ impl Frame {
 
     pub(super) fn contract(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(note) = self.contract_to(cx) {
-            self.open_note(note, window, cx);
+            let tab = self.lit(cx);
+            self.restore_here(note, tab, window, cx);
         }
     }
 
