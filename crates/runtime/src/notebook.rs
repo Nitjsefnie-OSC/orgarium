@@ -2,10 +2,11 @@ use crate::io::unblock;
 pub use crate::live_index::{Arrivals, LiveIndex};
 use crate::path::CanonicalPath;
 use crate::store::{DocumentStore, StoreEvent};
-use crate::watch::{WatchEvent, WatchSource, debounce_loop, start_os_watcher};
+use crate::watch::{
+    WatchEvent, WatchSource, Watches, debounce_loop, start_os_watcher, walk_watched,
+};
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Priority, Subscription, Task};
 use notebook::{Filter, Index, Note, Scope, notes_in, notes_read};
-use notify::RecommendedWatcher;
 use org_model::Document;
 use std::collections::{BTreeSet, HashSet};
 use std::io::ErrorKind;
@@ -28,7 +29,7 @@ pub struct Notebook {
     snapshot: Arc<Index>,
     store: Entity<DocumentStore>,
     batch_size: usize,
-    _watcher: Option<RecommendedWatcher>,
+    watches: Option<Arc<Watches>>,
     _store_events: Subscription,
     _watch_task: Task<()>,
     scan_task: Option<Task<()>>,
@@ -63,7 +64,7 @@ impl Notebook {
                         match unblock(&bg, move || start_os_watcher(&watched)).await {
                             Ok((w, rx)) => {
                                 if this
-                                    .update(cx, |nb: &mut Self, _| nb._watcher = Some(w))
+                                    .update(cx, |nb: &mut Self, _| nb.watches = Some(Arc::new(w)))
                                     .is_err()
                                 {
                                     return;
@@ -91,7 +92,7 @@ impl Notebook {
                 snapshot,
                 store,
                 batch_size: INDEX_BATCH_SIZE,
-                _watcher: None,
+                watches: None,
                 _store_events,
                 _watch_task,
                 scan_task: None,
@@ -271,6 +272,7 @@ impl Notebook {
 
     fn start_scan_at(&mut self, scan_gen: u64, cx: &mut Context<Self>) {
         let (scope, batch_size) = (self.scope.clone(), self.batch_size);
+        let watches = self.watches.clone();
         self.scan_task = Some(cx.spawn(async move |this, cx| {
             let cancel = Arc::new(AtomicBool::new(false));
             let (_guard, bg, wc) = (
@@ -278,7 +280,9 @@ impl Notebook {
                 cx.background_executor().clone(),
                 Arc::clone(&cancel),
             );
-            let scan = unblock(&bg, move || scope.scan(|| wc.load(Ordering::Acquire))).await;
+            let walk =
+                move || walk_watched(&scope, watches.as_deref(), || wc.load(Ordering::Acquire));
+            let scan = unblock(&bg, walk).await;
             let (files, folders, others) = (scan.notes, scan.folders, scan.others);
             let filter = scan.filter;
             if cancel.load(Ordering::Acquire)
