@@ -198,19 +198,10 @@ impl Frame {
         }
     }
 
-    /// A row dropped on a tab goes where the tab's new notes go.
     pub(super) fn drop_on_tab(&mut self, tab: &Key, window: &mut Window, cx: &mut Context<Self>) {
-        let tree = match &self.shown {
-            Shown::Notebook(page) if page.read(cx).tab == *tab => Some(page.read(cx).tree.clone()),
-            _ => {
-                self.view_of(tab, window, cx);
-                self.drawer.trees.get(tab).cloned()
-            }
-        };
-        match tree {
-            Some(tree) => tree.update(cx, |t, cx| t.drop_in(t.dir_at(None), window, cx)),
-            None => _ = super::notebook_moves::take_dragged(cx),
-        }
+        let spine = spine_tabs::spine(cx);
+        let put = runtime::spine::find(tab, &spine).put(&spine);
+        super::notebook_moves::drop_on(put, window, cx);
     }
 
     fn slide_to(&mut self, tab: &Key, window: &mut Window, cx: &mut Context<Self>) {
