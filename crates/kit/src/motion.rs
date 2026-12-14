@@ -64,13 +64,9 @@ pub fn track_pointer(
     gpui::canvas(
         |_, _, _| {},
         move |_, _, window, _| {
-            let (to, on_move) = (at.clone(), moved.clone());
-            window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, window, cx| {
-                if phase == gpui::DispatchPhase::Capture {
-                    to.set(Some(e.position));
-                    on_move(window, cx);
-                }
-            });
+            watch::<gpui::MouseMoveEvent>(&at, &moved, |e| e.position, window);
+            watch::<gpui::MouseDownEvent>(&at, &moved, |e| e.position, window);
+            watch::<gpui::MouseUpEvent>(&at, &moved, |e| e.position, window);
             let (gone, on_leave) = (at.clone(), moved.clone());
             window.on_mouse_event(move |_: &gpui::MouseExitEvent, phase, window, cx| {
                 if phase == gpui::DispatchPhase::Capture {
@@ -82,6 +78,22 @@ pub fn track_pointer(
     )
     .absolute()
     .size_0()
+}
+
+/// Puts `at` where each event of a kind says the pointer is, then calls `moved`.
+fn watch<E: gpui::MouseEvent>(
+    at: &Pointer,
+    moved: &Rc<impl Fn(&mut Window, &mut App) + 'static>,
+    position: fn(&E) -> gpui::Point<Pixels>,
+    window: &mut Window,
+) {
+    let (to, moved) = (at.clone(), moved.clone());
+    window.on_mouse_event(move |e: &E, phase, window, cx| {
+        if phase == gpui::DispatchPhase::Capture {
+            to.set(Some(position(e)));
+            moved(window, cx);
+        }
+    });
 }
 
 pub fn slide_in(

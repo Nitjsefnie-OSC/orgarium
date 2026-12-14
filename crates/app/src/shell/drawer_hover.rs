@@ -4,8 +4,10 @@ use gpui::{Context, Window, px};
 use runtime::spine::Key;
 use std::time::Duration;
 
-const REST: Duration = Duration::from_millis(150);
-const GRACE: Duration = Duration::from_millis(200);
+/// The spine between tabs, or the sidebar button, opens the drawer only past a pointer going by.
+const GUARD: Duration = Duration::from_millis(60);
+/// Long enough to come back from overshooting the drawer, short enough not to be waited for.
+const GRACE: Duration = Duration::from_millis(120);
 const MARGIN: f32 = 8.;
 /// As long as a closed folder takes to open under a drag.
 const SPRING: Duration = Duration::from_millis(600);
@@ -55,7 +57,7 @@ impl Frame {
         if over && self.pinned_view(window) {
             return;
         }
-        self.settle_after(if over { REST } else { GRACE }, window, cx);
+        self.settle_after(if over { GUARD } else { GRACE }, window, cx);
     }
 
     /// The tab under the pointer. GPUI hovers one again on each frame once the pointer has left.
@@ -76,8 +78,15 @@ impl Frame {
             false if self.drawer.hovered.as_ref() == Some(&tab) => self.drawer.hovered = None,
             false => return,
         }
-        if !self.drawer_busy(cx) && !self.docks(window) && !self.on_page() {
-            self.settle_after(if over { REST } else { GRACE }, window, cx);
+        if self.drawer_busy(cx) || self.docks(window) || self.on_page() {
+            return cx.notify();
+        }
+        match over {
+            true => {
+                self.drawer.hover = None;
+                self.hover_settled(window, cx);
+            }
+            false => self.settle_after(GRACE, window, cx),
         }
         cx.notify();
     }
