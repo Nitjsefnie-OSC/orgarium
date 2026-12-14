@@ -11,7 +11,10 @@ Key points:
 - It's multi-threaded. Saving, file watching and indexing run on background threads, so the window stays responsive.
 - While Emacs shows Org as a text buffer with faces and overlays, Orgarium draws TODO states, tags, checkboxes and dates as UI controls, with a date picker for timestamps and ranges and so on, while the file underneath stays plain text. The look is inspired by [[https://github.com/minad/org-modern][org-modern]].
 
-Orgarium is in early development, and many things may break and change between releases.
+#+begin_quote
+*⚠️ Warning:* Orgarium is in early development. Until version 1.0.0 it may feel unfinished or lack features you'd consider essential, and things may break or change between releases.
+#+end_quote
+
 * Install
 Get the [[https://github.com/andyp1xe1/orgarium/releases/latest][latest release]].
 ** Windows
