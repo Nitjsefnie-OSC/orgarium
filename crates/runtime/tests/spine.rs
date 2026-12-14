@@ -49,6 +49,14 @@ fn label(tab: &Tab, spine: &[Tab], labels: &[String]) -> String {
     }
 }
 
+type Lit = (
+    &'static str,
+    Option<&'static str>,
+    Option<&'static str>,
+    &'static [&'static str],
+    &'static str,
+);
+
 #[test]
 fn a_note_lights_the_tab_it_came_from_else_the_first_that_shows_it_else_its_notebook_s_else_home() {
     let (spine, labels) = spine(vec![
@@ -60,29 +68,58 @@ fn a_note_lights_the_tab_it_came_from_else_the_first_that_shows_it_else_its_note
         view("everything", Sources::All, None),
     ]);
     let at = |name: &str| &spine[labels.iter().position(|l| l == name).unwrap()];
-    let cases: [(&str, Option<&str>, Option<&str>, &str); 14] = [
-        ("/a/x.org", Some("/a"), None, "/a"),
-        ("/a/work/y.org", Some("/a"), None, "work"),
-        ("/a/work/y.org", Some("/a"), Some("/a"), "/a"),
-        ("/a/workshop.org", Some("/a"), None, "/a"),
-        ("/a/x.org", Some("/a"), Some("work"), "/a"),
-        ("/b/z.org", Some("/b"), Some("Home"), "/b"),
-        ("/b/z.org", Some("/b"), Some("exams"), "/b"),
-        ("/b/z.org", Some("/b"), Some("everything"), "everything"),
-        ("/g/n.org", Some("/g"), Some("everything"), "/g"),
-        ("/c/l.org", None, None, "Home"),
-        ("/a/inbox/n.org", Some("/a"), Some("Inbox"), "Inbox"),
-        ("/a/inbox/n.org", Some("/a"), None, "Inbox"),
-        ("/a/inbox/n.org", Some("/a"), Some("/a"), "/a"),
-        ("/b/z.org", Some("/b"), Some("Inbox"), "/b"),
+    let cases: [Lit; 16] = [
+        ("/a/x.org", Some("/a"), None, &[], "/a"),
+        ("/a/work/y.org", Some("/a"), None, &[], "work"),
+        ("/a/work/y.org", Some("/a"), Some("/a"), &[], "/a"),
+        ("/a/workshop.org", Some("/a"), None, &[], "/a"),
+        ("/a/x.org", Some("/a"), Some("work"), &[], "/a"),
+        ("/b/z.org", Some("/b"), Some("Home"), &[], "/b"),
+        ("/b/z.org", Some("/b"), Some("exams"), &[], "/b"),
+        ("/b/z.org", Some("/b"), Some("exams"), &["exam"], "exams"),
+        (
+            "/a/x.org",
+            Some("/a"),
+            Some("travel"),
+            &["travel"],
+            "travel",
+        ),
+        (
+            "/b/z.org",
+            Some("/b"),
+            Some("everything"),
+            &[],
+            "everything",
+        ),
+        ("/g/n.org", Some("/g"), Some("everything"), &[], "/g"),
+        ("/c/l.org", None, None, &[], "Home"),
+        ("/a/inbox/n.org", Some("/a"), Some("Inbox"), &[], "Inbox"),
+        ("/a/inbox/n.org", Some("/a"), None, &[], "Inbox"),
+        ("/a/inbox/n.org", Some("/a"), Some("/a"), &[], "/a"),
+        ("/b/z.org", Some("/b"), Some("Inbox"), &[], "/b"),
     ];
-    for (path, notebook, from, want) in cases {
+    for (path, notebook, from, tags, want) in cases {
+        let indexed = indexed(path, "", tags);
         let note = Note {
             path: Path::new(path),
             notebook: notebook.map(Path::new),
+            indexed: Some(&indexed),
         };
         let got = lit(note, from.map(at), &spine);
         assert_eq!(label(&got, &spine, &labels), want, "{path} from {from:?}");
+    }
+}
+
+fn indexed(path: &str, title: &str, tags: &[&str]) -> notebook::Note {
+    notebook::Note {
+        path: path.into(),
+        title: title.into(),
+        titled: !title.is_empty(),
+        id: None,
+        heading: false,
+        tags: tags.iter().map(|t| t.to_string()).collect(),
+        modified: None,
+        links: Vec::new(),
     }
 }
 
@@ -98,6 +135,7 @@ fn with_notebook_tabs_alone_a_note_lights_its_notebook_s_tab() {
         let note = Note {
             path: Path::new("/a/b/x.org"),
             notebook: notebook.map(Path::new),
+            indexed: None,
         };
         for from in [None, Some(&spine[0]), Some(&spine[1]), Some(&spine[2])] {
             assert_eq!(*lit(note, from, &spine).key(), want, "{notebook:?}");
@@ -148,27 +186,49 @@ fn a_tab_puts_in_its_inbox_else_the_inbox_and_then_lights_itself_only_where_it_s
 }
 
 #[test]
-fn a_notebook_shows_a_tree_of_its_folder_and_a_view_over_one_folder_a_list_of_it() {
+fn a_notebook_shows_a_tree_of_its_folder_and_a_view_a_list_of_what_it_keeps() {
     let (tabs, labels) = spine(vec![
         notebook("/a"),
+        notebook("/b"),
         view("work", folders(&[("/a", "work")]), None),
-        view("two", folders(&[("/a", "x"), ("/a", "y")]), None),
+        view("two", folders(&[("/a", "x"), ("/b", "y")]), None),
         view("travel", folders(&[("/a", "")]), Some("#travel")),
+        into(view("exams", Sources::All, Some("#exam")), "/b/exams"),
         view("lost", folders(&[("/c", "d")]), None),
     ]);
-    let reach = |root: &str, folder: &str, inbox: &str, tree: bool| Reach {
-        root: root.into(),
-        folder: folder.into(),
-        inbox: inbox.into(),
-        tree,
+    let reach =
+        |root: &str, inbox: &str, folders: &[&str], notebooks: &[&str], filter: Option<&str>| {
+            Reach {
+                root: root.into(),
+                folders: folders.iter().map(PathBuf::from).collect(),
+                notebooks: notebooks.iter().map(PathBuf::from).collect(),
+                filter: filter.map(str::to_owned),
+                inbox: inbox.into(),
+                tree: false,
+            }
+        };
+    let tree = |root: &str| Reach {
+        tree: true,
+        ..reach(root, root, &[root], &[root], None)
     };
+    let (a, b) = (&["/a"][..], &["/a", "/b"][..]);
     let cases = [
         ("Home", None),
-        ("Inbox", Some(reach("/a", "/a/inbox", "/a/inbox", false))),
-        ("/a", Some(reach("/a", "/a", "/a", true))),
-        ("work", Some(reach("/a", "/a/work", "/a/inbox", false))),
-        ("two", None),
-        ("travel", None),
+        ("/a", Some(tree("/a"))),
+        (
+            "Inbox",
+            Some(reach("/a", "/a/inbox", &["/a/inbox"], a, None)),
+        ),
+        ("work", Some(reach("/a", "/a/inbox", &["/a/work"], a, None))),
+        (
+            "two",
+            Some(reach("/a", "/a/inbox", &["/a/x", "/b/y"], b, None)),
+        ),
+        (
+            "travel",
+            Some(reach("/a", "/a/inbox", a, a, Some("#travel"))),
+        ),
+        ("exams", Some(reach("/b", "/b/exams", b, b, Some("#exam")))),
         ("lost", None),
     ];
     for (tab, want) in cases {
@@ -176,11 +236,67 @@ fn a_notebook_shows_a_tree_of_its_folder_and_a_view_over_one_folder_a_list_of_it
         assert_eq!(tab.reach(&tabs), want, "{:?}", tab.key());
     }
     let git = Tab::of_config(notebook("/g"));
-    assert_eq!(
-        git.reach(&tabs),
-        Some(reach("/g", "/g", "/g", true)),
-        "off the spine"
+    assert_eq!(git.reach(&tabs), Some(tree("/g")), "off the spine");
+}
+
+#[test]
+fn a_view_lists_the_notes_in_its_folders_that_its_filter_keeps() {
+    let (tabs, labels) = spine(vec![
+        notebook("/a"),
+        notebook("/b"),
+        view("work", folders(&[("/a", "work")]), None),
+        view("plans", folders(&[("/a", "")]), Some("plan")),
+        view("travel", folders(&[("/a", "")]), Some("#travel")),
+        view("two", folders(&[("/a", "work"), ("/b", "trips")]), None),
+        view("trips", Sources::All, Some("#travel")),
+    ]);
+    let index = |root: &str, notes: &[(&str, &str, &[&str])]| {
+        let notes = notes
+            .iter()
+            .map(|(p, t, tags)| indexed(&format!("{root}/{p}"), t, tags));
+        notebook::Index::from_notes(root.into(), notes.collect(), true)
+    };
+    let a = index(
+        "/a",
+        &[
+            ("work/plan.org", "Quarterly planning", &[]),
+            ("work/rome.org", "Rome", &["travel"]),
+            ("lisbon.org", "Lisbon", &["Travel", "plan"]),
+        ],
     );
+    let b = index(
+        "/b",
+        &[("trips/oslo.org", "Oslo", &["travel"]), ("x.org", "X", &[])],
+    );
+    let retagged = index("/a", &[("work/rome.org", "Rome", &["done"])]);
+    let cases: [(&str, &[&notebook::Index], &[&str]); 7] = [
+        ("work", &[&a, &b], &["/a/work/plan.org", "/a/work/rome.org"]),
+        ("plans", &[&a], &["/a/work/plan.org"]),
+        ("travel", &[&a, &b], &["/a/lisbon.org", "/a/work/rome.org"]),
+        ("travel", &[&retagged], &[]),
+        (
+            "two",
+            &[&a, &b],
+            &["/a/work/plan.org", "/a/work/rome.org", "/b/trips/oslo.org"],
+        ),
+        (
+            "trips",
+            &[&a, &b],
+            &["/a/lisbon.org", "/a/work/rome.org", "/b/trips/oslo.org"],
+        ),
+        ("trips", &[&b], &["/b/trips/oslo.org"]),
+    ];
+    for (tab, indexes, want) in cases {
+        let tab = &tabs[labels.iter().position(|l| l == tab).unwrap()];
+        let reach = tab.reach(&tabs).unwrap();
+        let got: Vec<_> = indexes
+            .iter()
+            .flat_map(|i| reach.notes(i))
+            .map(|n| n.path.clone())
+            .collect();
+        let want: Vec<PathBuf> = want.iter().map(PathBuf::from).collect();
+        assert_eq!(got, want, "{:?}", tab.key());
+    }
 }
 
 #[test]

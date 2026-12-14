@@ -1,4 +1,5 @@
 use crate::{Config, Look, Query, Sources};
+use notebook::Index;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -19,12 +20,15 @@ pub struct Tab {
 pub struct Note<'a> {
     pub path: &'a Path,
     pub notebook: Option<&'a Path>,
+    pub indexed: Option<&'a notebook::Note>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reach {
     pub root: PathBuf,
-    pub folder: PathBuf,
+    pub folders: Vec<PathBuf>,
+    pub notebooks: Vec<PathBuf>,
+    pub filter: Option<String>,
     pub inbox: PathBuf,
     /// A notebook shows a tree of its folders; a view lists its notes.
     pub tree: bool,
@@ -112,11 +116,10 @@ impl Tab {
         };
         match tab {
             crate::Tab::Notebook { root, .. } => root == notebook,
-            crate::Tab::View { query, .. } if query.filter.is_some() => false,
-            crate::Tab::View { query, .. } => match &query.sources {
-                Sources::Folders(folders) => folders.iter().any(|f| note.path.starts_with(f)),
-                Sources::All => spine.iter().any(|t| t.root() == Some(notebook)),
-            },
+            crate::Tab::View { query, .. } => {
+                let mut folders = read(&query.sources, spine).into_iter();
+                folders.any(|f| note.path.starts_with(f)) && keeps(&query.filter, note.indexed)
+            }
         }
     }
 
@@ -135,6 +138,7 @@ impl Tab {
         let note = Note {
             path: &dir,
             notebook: Some(&root),
+            indexed: None,
         };
         let tab = match self.shows(note, spine) {
             true => self.key.clone(),
@@ -143,22 +147,31 @@ impl Tab {
         Some(Put { dir, root, tab })
     }
 
-    /// What a tab's drawer and page can show: a notebook's tree, or the list of a view
-    /// over one folder with no filter.
     pub fn reach(&self, spine: &[Tab]) -> Option<Reach> {
-        let (root, folder, tree) = match self.user.as_ref()? {
-            crate::Tab::Notebook { root, .. } => (root.as_path(), root, true),
-            crate::Tab::View { query, .. } => match (&query.sources, &query.filter) {
-                (Sources::Folders(one), None) if one.len() == 1 => {
-                    (notebook_of(&one[0], spine)?, &one[0], false)
-                }
-                _ => return None,
-            },
+        let inbox = self.inbox_in(spine)?;
+        let (root, folders, filter, tree) = match self.user.as_ref()? {
+            crate::Tab::Notebook { root, .. } => (root.clone(), vec![root.clone()], None, true),
+            crate::Tab::View { query, .. } => {
+                let root = notebook_of(&inbox, spine)?.to_path_buf();
+                let folders = read(&query.sources, spine)
+                    .into_iter()
+                    .map(Path::to_path_buf);
+                (root, folders.collect(), query.filter.clone(), false)
+            }
         };
-        Some(Reach {
-            root: root.to_path_buf(),
-            folder: folder.clone(),
-            inbox: self.inbox_in(spine)?,
+        let mut notebooks: Vec<PathBuf> = Vec::new();
+        for folder in &folders {
+            let root = notebook_of(folder, spine).unwrap_or(&root).to_path_buf();
+            if !notebooks.contains(&root) {
+                notebooks.push(root);
+            }
+        }
+        (!folders.is_empty()).then_some(Reach {
+            root,
+            folders,
+            notebooks,
+            filter,
+            inbox,
             tree,
         })
     }
@@ -189,6 +202,32 @@ impl Tab {
     }
 }
 
+impl Reach {
+    pub fn folder(&self) -> Option<&Path> {
+        match &self.folders[..] {
+            [one] => Some(one),
+            _ => None,
+        }
+    }
+
+    pub fn folder_of(&self, path: &Path) -> &Path {
+        let folder = self.folders.iter().find(|f| path.starts_with(f));
+        folder.unwrap_or(&self.root)
+    }
+
+    pub fn shows(&self, path: &Path, indexed: Option<&notebook::Note>) -> bool {
+        self.folders.iter().any(|f| path.starts_with(f)) && keeps(&self.filter, indexed)
+    }
+
+    pub fn notes<'a>(&'a self, index: &'a Index) -> impl Iterator<Item = &'a notebook::Note> {
+        let reads = self.notebooks.iter().any(|r| r == index.root());
+        let notes = if reads { index.notes() } else { &[] };
+        notes
+            .iter()
+            .filter(|n| !n.heading && self.shows(&n.path, Some(n)))
+    }
+}
+
 pub fn matches(filter: &str, title: &str, path: &Path, tags: &[String]) -> bool {
     let title = title.to_lowercase();
     let file = path.file_name().unwrap_or_default();
@@ -200,6 +239,24 @@ pub fn matches(filter: &str, title: &str, path: &Path, tags: &[String]) -> bool 
             None => title.contains(&word) || file.contains(&word),
         }
     })
+}
+
+fn keeps(filter: &Option<String>, indexed: Option<&notebook::Note>) -> bool {
+    match filter {
+        None => true,
+        Some(filter) => indexed.is_some_and(|n| matches(filter, &n.title, &n.path, &n.tags)),
+    }
+}
+
+fn read<'a>(sources: &'a Sources, spine: &'a [Tab]) -> Vec<&'a Path> {
+    match sources {
+        Sources::Folders(folders) => folders
+            .iter()
+            .filter(|f| notebook_of(f, spine).is_some())
+            .map(PathBuf::as_path)
+            .collect(),
+        Sources::All => spine.iter().filter_map(Tab::root).collect(),
+    }
 }
 
 impl Key {
