@@ -5,7 +5,7 @@ use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div,
 use note_page::{style, theme};
 use runtime::spine::Key;
 use ui_kit::motion::presence;
-use ui_kit::{Card, Eased, Opening, Tab};
+use ui_kit::{Card, Eased, Opening, Probed, Tab};
 
 impl Frame {
     pub(super) fn columns(
@@ -30,7 +30,9 @@ impl Frame {
         let drawer_tab = (shown || parts)
             .then(|| self.drawer.parting.borrow().clone())
             .flatten();
-        let card = drawer_tab.clone().filter(|_| !docks);
+        let settles = shown && !self.on_page() && lift != if docks { 0. } else { 1. };
+        let laid = docks && !settles;
+        let card = drawer_tab.clone().filter(|_| !laid);
         let (tabs, eased, openings) = self.spine_tabs(drawer_tab, window, cx);
         let covered = floats && out >= 1. && lift >= 1.;
         let content = div()
@@ -39,18 +41,33 @@ impl Frame {
             .h_full()
             .flex()
             .flex_col()
-            .child(self.header(!docks && !covered, covered, cx))
+            .child(self.header(!docks && !covered && !settles, covered, cx))
             .child(div().flex_1().min_h_0().child(body))
+            .probe("page-column")
             .into_any_element();
         let width = self.fitted(self.drawer_width(window), window);
+        let docked = self.fitted(self.drawer.width, window);
+        let floating = self.fitted(self.drawer.float_width, window);
+        let card_width = docked + (floating - docked) * lift;
         if shown {
-            self.fit_drawer(width, cx);
+            self.fit_drawer(if laid { width } else { card_width }, cx);
         }
-        let (under, main, grip) = match docks {
+        let (under, main, grip) = match laid {
             true => self.docked(content, width, window, cx),
             false => (None, content, None),
         };
-        let over = card.and_then(|tab| self.floating_card(tab, (out, lift), window, cx));
+        let room = docked * (1. - lift);
+        let main = match settles {
+            true => div()
+                .size_full()
+                .flex()
+                .child(div().flex_none().w(px(room)))
+                .child(main)
+                .into_any_element(),
+            false => main,
+        };
+        let over =
+            card.and_then(|tab| self.floating_card(tab, (out, lift), card_width, window, cx));
         let edge = ui_kit::edge(WIDTH, openings, (style::edge(), style::ink()), FONT);
         div()
             .size_full()
@@ -111,15 +128,13 @@ impl Frame {
         &self,
         tab: Key,
         (out, lift): (f32, f32),
+        width: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let shows = theme_of(&tab, cx);
         let panel = theme::with(shows, || self.drawer_panel(&tab, lift, window, cx))?;
         let panel = theme::within(shows, panel);
-        let docked = self.fitted(self.drawer.width, window);
-        let floating = self.fitted(self.drawer.float_width, window);
-        let width = docked + (floating - docked) * lift;
         let card = Card {
             left: WIDTH,
             top: INSET * lift,
