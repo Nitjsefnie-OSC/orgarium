@@ -23,9 +23,10 @@ fn a_change_is_written_to_the_file_read_at_the_next_launch_and_odd_lines_are_ski
             false,
         ),
         (Tab::Inbox, true, (Key::Modified, true), false),
+        (Tab::View("work-2".into()), true, (Key::Tags, false), true),
     ];
     for (tab, drawer, sort, tree) in &tabs {
-        let side = kept.tabs.entry(id(tab).unwrap()).or_default().side(*drawer);
+        let side = kept.tabs.entry(id(tab)).or_default().side(*drawer);
         (side.sort, side.tree) = (*sort, *tree);
     }
     assert_eq!(
@@ -41,12 +42,9 @@ fn a_change_is_written_to_the_file_read_at_the_next_launch_and_odd_lines_are_ski
     let app = super::tests::app();
     app.update(|cx| load_for_test(file.clone(), None, cx));
     assert_eq!(app.update(|cx| get(cx)), UiState::default(), "no file yet");
-    app.update(|cx| keep(&Tab::View(0), false, |s| s.tree = false, cx));
-    assert_eq!(
-        app.update(|cx| get(cx)),
-        UiState::default(),
-        "a view keeps nothing"
-    );
+    app.update(|cx| keep(&Tab::View("work".into()), false, |s| s.tree = false, cx));
+    let view = app.update(|cx| super::ui_state::tab(&Tab::View("work".into()), cx));
+    assert!(!view.page.tree, "a view keeps its own");
     app.update(|cx| {
         update(
             |s| (s.pinned, s.width, s.float_width) = (true, 300., 450.),
@@ -56,20 +54,19 @@ fn a_change_is_written_to_the_file_read_at_the_next_launch_and_odd_lines_are_ski
     app.run_until_parked();
     let next = super::tests::app();
     next.update(|cx| load_for_test(file, None, cx));
-    assert_eq!(
-        next.update(|cx| get(cx)),
-        UiState {
-            pinned: true,
-            width: 300.,
-            float_width: 450.,
-            ..UiState::default()
-        }
-    );
+    let mut want = UiState {
+        pinned: true,
+        width: 300.,
+        float_width: 450.,
+        ..UiState::default()
+    };
+    want.tabs = app.update(|cx| get(cx)).tabs;
+    assert_eq!(next.update(|cx| get(cx)), want);
 }
 
 #[test]
 fn a_tab_s_saved_state_is_dropped_only_by_a_config_that_read_without_it() {
-    let rows: [(&str, Option<&str>, &str, bool); 8] = [
+    let rows: [(&str, Option<&str>, &str, bool); 12] = [
         (
             "listed",
             Some("[[tab]]\nnotebook = '{work}'\n"),
@@ -108,6 +105,30 @@ fn a_tab_s_saved_state_is_dropped_only_by_a_config_that_read_without_it() {
             "work",
             true,
         ),
+        (
+            "a view listed",
+            Some("[[tab]]\nnotebook = '{work}'\n[[tab]]\nid = 'w'\nfolders = ['{work}/x']\n"),
+            "view:w",
+            true,
+        ),
+        (
+            "a view listed with a problem",
+            Some("[[tab]]\nid = 'w'\nfolders = ['{root}/elsewhere']\n"),
+            "view:w",
+            true,
+        ),
+        (
+            "an id on a notebook's entry",
+            Some("[[tab]]\nnotebook = '{work}'\nid = 'w'\n"),
+            "view:w",
+            false,
+        ),
+        (
+            "a view no longer listed",
+            Some("[[tab]]\nnotebook = '{work}'\n"),
+            "view:w",
+            false,
+        ),
     ];
     for (why, config, folder, kept) in rows {
         let dir = tempfile::tempdir().unwrap();
@@ -125,7 +146,11 @@ fn a_tab_s_saved_state_is_dropped_only_by_a_config_that_read_without_it() {
             std::fs::write(&file.path, text).unwrap();
         }
         let ui = root.join("ui");
-        let notebook = id(&Tab::Notebook(root.join(folder))).unwrap();
+        let tab = match folder.strip_prefix("view:") {
+            Some(view) => Tab::View(view.into()),
+            None => Tab::Notebook(root.join(folder)),
+        };
+        let notebook = id(&tab);
         let saved = format!("tab = page title asc list {notebook}\n");
         std::fs::write(&ui, &saved).unwrap();
         let read = super::notebooks::read_config_in(Some(file));

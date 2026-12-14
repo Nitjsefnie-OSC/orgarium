@@ -143,25 +143,24 @@ pub fn render(state: &UiState) -> String {
     text
 }
 
-pub(super) fn id(tab: &Tab) -> Option<String> {
+pub(super) fn id(tab: &Tab) -> String {
     match tab {
-        Tab::Home => Some("home".into()),
-        Tab::Inbox => Some("inbox".into()),
-        Tab::Notebook(root) => Some(format!("notebook:{}", runtime::encode_path(root))),
-        Tab::View(_) => None,
+        Tab::Home => "home".into(),
+        Tab::Inbox => "inbox".into(),
+        Tab::Notebook(root) => format!("notebook:{}", runtime::encode_path(root)),
+        Tab::View(view) => format!("view:{view}"),
     }
 }
 
 pub(super) fn tab(tab: &Tab, cx: &App) -> TabState {
-    let kept = cx.try_global::<Kept>().zip(id(tab));
-    kept.and_then(|(k, id)| k.state.tabs.get(&id).copied())
+    let kept = cx.try_global::<Kept>();
+    kept.and_then(|k| k.state.tabs.get(&id(tab)).copied())
         .unwrap_or_default()
 }
 
 pub(super) fn keep(tab: &Tab, drawer: bool, change: impl FnOnce(&mut Side), cx: &mut App) {
-    if let Some(id) = id(tab) {
-        update(|s| change(s.tabs.entry(id).or_default().side(drawer)), cx);
-    }
+    let id = id(tab);
+    update(|s| change(s.tabs.entry(id).or_default().side(drawer)), cx);
 }
 
 pub fn load(config: Option<&Config>, cx: &mut App) {
@@ -183,9 +182,11 @@ pub(super) fn load_for_test(file: PathBuf, config: Option<&Config>, cx: &mut App
 }
 
 pub(super) fn prune(config: &Config, cx: &mut App) {
-    let listed = config.listed_notebooks.iter().cloned().map(Tab::Notebook);
-    let tabs = [Tab::Home, Tab::Inbox].into_iter().chain(listed);
-    let ids: BTreeSet<String> = tabs.filter_map(|t| id(&t)).collect();
+    let notebooks = config.listed_notebooks.iter().cloned().map(Tab::Notebook);
+    let views = config.listed_views.iter().cloned().map(Tab::View);
+    let built_in = [Tab::Home, Tab::Inbox].into_iter();
+    let tabs = built_in.chain(notebooks).chain(views);
+    let ids: BTreeSet<String> = tabs.map(|t| id(&t)).collect();
     update(|s| s.tabs.retain(|tab, _| ids.contains(tab)), cx);
 }
 

@@ -54,7 +54,10 @@ fn go(frame: &Entity<Frame>, at: At, work: &Path, cx: &mut VisualTestContext) {
         cx.run_until_parked();
     }
 }
-fn naming(frame: &Entity<Frame>, cx: &mut VisualTestContext) -> Option<(&'static str, Key, bool)> {
+pub(super) fn naming(
+    frame: &Entity<Frame>,
+    cx: &mut VisualTestContext,
+) -> Option<(&'static str, Key, bool)> {
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
     cx.update(|window, cx| {

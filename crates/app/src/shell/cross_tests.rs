@@ -177,7 +177,7 @@ fn press_drag(
     (to, left)
 }
 
-fn drag_onto(cx: &mut VisualTestContext, row: &str, onto: &str) {
+pub(super) fn drag_onto(cx: &mut VisualTestContext, row: &str, onto: &str) {
     let (to, left) = press_drag(cx, row, onto);
     cx.simulate_mouse_up(to, left, gpui::Modifiers::none());
     cx.run_until_parked();

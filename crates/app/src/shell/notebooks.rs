@@ -51,8 +51,7 @@ fn checked(tab: Tab, real: &impl Fn(PathBuf) -> PathBuf) -> Option<Tab> {
 fn label(tab: &Tab) -> String {
     match (tab, &tab.look().name) {
         (Tab::Notebook { root, .. }, _) => root.display().to_string(),
-        (Tab::View { .. }, Some(name)) => name.clone(),
-        (Tab::View { query, .. }, None) => query.filter.clone().unwrap_or_default(),
+        (Tab::View { id, .. }, name) => name.clone().unwrap_or_else(|| id.clone()),
     }
 }
 
@@ -62,7 +61,13 @@ fn resolved(tab: Tab, real: &impl Fn(PathBuf) -> PathBuf) -> Option<Tab> {
             root: runtime::canonicalize(&root).ok()?,
             look,
         },
-        Tab::View { query, inbox, look } => Tab::View {
+        Tab::View {
+            id,
+            query,
+            inbox,
+            look,
+        } => Tab::View {
+            id,
             query: Query {
                 sources: match query.sources {
                     Sources::Folders(f) => Sources::Folders(f.into_iter().map(real).collect()),

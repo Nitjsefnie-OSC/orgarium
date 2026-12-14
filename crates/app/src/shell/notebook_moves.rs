@@ -31,13 +31,23 @@ impl NotebookTree {
     }
 
     /// Whether what is dragged would move into the folder, or ask first there. A list,
-    /// which shows no folders, takes only what comes from another tab.
+    /// which shows no folders, takes only what comes from another tab, and only when it
+    /// then shows it.
     pub(super) fn takes_drop(&self, dir: &Path, cx: &App) -> bool {
+        if !self.view.tree && !self.keeps(cx) {
+            return false;
+        }
         dragged(cx).is_some_and(|(from, clip)| {
             let own_list = !self.view.tree && from == self.list.entity_id();
             let answer = self.answer(clip.path(), dir, How::Drag, clip.notebook(), cx);
             !own_list && !matches!(answer, Move::NoOp | Move::Impossible)
         })
+    }
+
+    fn keeps(&self, cx: &App) -> bool {
+        let spine = super::spine_tabs::spine(cx);
+        let put = runtime::spine::find(&self.tab, &spine).put(&spine);
+        put.is_some_and(|p| p.tab == self.tab)
     }
 
     pub(super) fn drop_in(&mut self, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) {

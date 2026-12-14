@@ -6,7 +6,7 @@ pub enum Key {
     Home,
     Inbox,
     Notebook(PathBuf),
-    View(usize),
+    View(String),
 }
 
 #[derive(Clone, Debug)]
@@ -28,6 +28,14 @@ pub struct Reach {
     pub inbox: PathBuf,
     /// A notebook shows a tree of its folders; a view lists its notes.
     pub tree: bool,
+}
+
+/// Where a tab puts its new notes and what is dropped on it, and the tab that then shows
+/// them: itself when it lists that folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Put {
+    pub dir: PathBuf,
+    pub tab: Key,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,6 +65,7 @@ impl Tab {
     /// The built-in view of the Inbox folder, which is its own inbox.
     pub fn inbox(folder: Option<PathBuf>) -> Tab {
         let user = crate::Tab::View {
+            id: "inbox".to_owned(),
             query: Query {
                 sources: Sources::Folders(folder.iter().cloned().collect()),
                 filter: None,
@@ -73,10 +82,10 @@ impl Tab {
         }
     }
 
-    pub fn of_config(at: usize, tab: crate::Tab) -> Tab {
-        let key = match tab.root() {
-            Some(root) => Key::Notebook(root.to_path_buf()),
-            None => Key::View(at),
+    pub fn of_config(tab: crate::Tab) -> Tab {
+        let key = match &tab {
+            crate::Tab::Notebook { root, .. } => Key::Notebook(root.clone()),
+            crate::Tab::View { id, .. } => Key::View(id.clone()),
         };
         Tab {
             key,
@@ -119,6 +128,19 @@ impl Tab {
         self.own_inbox().or_else(inbox).map(Path::to_path_buf)
     }
 
+    pub fn put(&self, spine: &[Tab]) -> Option<Put> {
+        let dir = self.inbox_in(spine)?;
+        let note = Note {
+            path: &dir,
+            notebook: Some(notebook_of(&dir, spine)?),
+        };
+        let tab = match self.shows(note, spine) {
+            true => self.key.clone(),
+            false => lit(note, None, spine).key,
+        };
+        Some(Put { dir, tab })
+    }
+
     /// What a tab's drawer and page can show: a notebook's tree, or the list of a view
     /// over one folder with no filter.
     pub fn reach(&self, spine: &[Tab]) -> Option<Reach> {
@@ -146,9 +168,7 @@ impl Tab {
         match (&tab.look().name, tab) {
             (Some(name), _) => Name::Text(name.clone()),
             (None, crate::Tab::Notebook { root, .. }) => Name::Notebook(root),
-            (None, crate::Tab::View { query, .. }) => {
-                Name::Text(query.filter.clone().unwrap_or_default())
-            }
+            (None, crate::Tab::View { id, .. }) => Name::Text(id.clone()),
         }
     }
 
@@ -198,11 +218,15 @@ pub fn find(key: &Key, spine: &[Tab]) -> Tab {
     })
 }
 
+/// Home, the Inbox, and the user's tabs in order: each notebook, and each view its drawer
+/// can list.
 pub fn spine(config: &Config) -> Vec<Tab> {
-    let inbox = Tab::inbox(config.inbox_folder());
-    let tabs = config.tabs.iter().cloned().enumerate();
-    let notebooks = tabs
-        .map(|(at, t)| Tab::of_config(at, t))
-        .filter(|t| t.root().is_some());
-    [Tab::HOME, inbox].into_iter().chain(notebooks).collect()
+    let tabs: Vec<_> = config.tabs.iter().cloned().map(Tab::of_config).collect();
+    let mut spine = vec![Tab::HOME, Tab::inbox(config.inbox_folder())];
+    spine.extend(tabs.iter().filter(|t| t.root().is_some()).cloned());
+    let lists = |t: &Tab| t.root().is_some() || t.reach(&spine).is_some();
+    let shown: Vec<_> = tabs.into_iter().filter(lists).collect();
+    spine.truncate(2);
+    spine.extend(shown);
+    spine
 }

@@ -8,14 +8,10 @@ use std::path::Path;
 impl Frame {
     pub(super) fn new_note(&mut self, tab: Key, window: &mut Window, cx: &mut Context<Self>) {
         let spine = spine_tabs::spine(cx);
-        let from = runtime::spine::find(&tab, &spine);
-        let Some(dir) = from.inbox_in(&spine) else {
+        let Some(put) = runtime::spine::find(&tab, &spine).put(&spine) else {
             return self.show_page(Key::Inbox, window, cx);
         };
-        let reaches = from
-            .reach(&spine)
-            .is_some_and(|r| dir.starts_with(&r.folder));
-        let into = if reaches { tab } else { Key::Inbox };
+        let (dir, into) = (put.dir, put.tab);
         if self.naming_in(&into, &dir, window, cx) {
             return;
         }

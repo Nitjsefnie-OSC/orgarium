@@ -113,11 +113,16 @@ impl Frame {
             let done = task.await;
             let _ = this.update_in(cx, |f, window, cx| match done {
                 Ok(()) => {
-                    let gone = Key::Notebook(root);
-                    if f.on_page() && f.lit(cx) == gone {
+                    let (spine, removed) = (spine_tabs::spine(cx), Key::Notebook(root));
+                    let off = |k: &Key| !spine.iter().any(|t| t.key() == k);
+                    let gone = |k: &Key| *k == removed || matches!(k, Key::View(_)) && off(k);
+                    if f.on_page() && gone(&f.lit(cx)) {
                         f.go_home(window, cx);
                     }
-                    f.drawer.forget(&gone);
+                    let shown = [Some(f.drawer.chosen.clone()), f.drawer.preview.clone()];
+                    for tab in shown.into_iter().flatten().filter(gone) {
+                        f.drawer.forget(&tab);
+                    }
                     cx.notify();
                 }
                 Err(e) => super::chrome::alert(&e, window, cx),

@@ -46,10 +46,16 @@ impl ConfigFile {
         self.write(&doc).map(|()| true)
     }
 
-    pub fn add_view(&self, query: &Query, inbox: Option<&Path>, look: &Look) -> io::Result<()> {
+    pub fn add_view(
+        &self,
+        id: &str,
+        query: &Query,
+        inbox: Option<&Path>,
+        look: &Look,
+    ) -> io::Result<()> {
         let mut doc = self.read()?;
         self.parse(&doc)?;
-        let entry = self.view_entry(query, inbox, look)?;
+        let entry = self.view_entry(id, query, inbox, look)?;
         let list = tabs(&mut doc);
         list.push(entry);
         let n = list.len();
@@ -172,8 +178,15 @@ impl ConfigFile {
         self.write(&doc).map(|()| true)
     }
 
-    fn view_entry(&self, query: &Query, inbox: Option<&Path>, look: &Look) -> io::Result<Table> {
+    fn view_entry(
+        &self,
+        id: &str,
+        query: &Query,
+        inbox: Option<&Path>,
+        look: &Look,
+    ) -> io::Result<Table> {
         let mut t = Table::new();
+        t.insert("id", value(id));
         match &query.sources {
             Sources::All => {}
             Sources::Folders(folders) if folders.is_empty() => {

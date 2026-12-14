@@ -444,7 +444,6 @@ impl Frame {
         }
         let to = match tab {
             Key::Home => Screen::Dashboard,
-            Key::View(_) => return,
             tab => Screen::Notebook(Listing::of(tab)),
         };
         self.go(to, Move::New, window, cx);
