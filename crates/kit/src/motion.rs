@@ -103,16 +103,31 @@ pub fn slide_in(
         .into_any_element()
 }
 
+/// How far a floating card has come out, from 0 put away to 1 all out.
+pub fn presence(id: impl Into<ElementId>, shown: bool, window: &mut Window, cx: &mut App) -> f32 {
+    let policy = gpui_base::motion::Transition::new(SLIDE).ease(ease_out_quint());
+    let target = px(if shown { 1. } else { 0. });
+    f32::from(gpui_base::motion::transition(
+        (id.into(), "presence"),
+        target,
+        policy,
+        window,
+        cx,
+    ))
+}
+
+/// Brings a view in from `rise` below, or above if negative, as the one before it goes.
+/// It never comes from nothing: a view coming in from no offset shows at once.
 pub fn enter(id: impl Into<ElementId>, rise: f32, child: impl IntoElement, cx: &App) -> AnyElement {
     let panel = div().relative().size_full().child(child);
-    if cx.reduce_motion() {
+    if cx.reduce_motion() || rise == 0. {
         return panel.into_any_element();
     }
     panel
         .with_animation(
             id,
             Animation::new(SLIDE).with_easing(ease_out_quint()),
-            move |d, t| d.top(px(rise * (1. - t))).opacity(t),
+            move |d, t| d.top(px(rise * (1. - t))).opacity(0.4 + 0.6 * t),
         )
         .into_any_element()
 }
