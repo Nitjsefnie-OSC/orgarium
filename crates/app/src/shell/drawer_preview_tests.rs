@@ -359,3 +359,16 @@ fn a_floating_drawer_slides_away_on_the_notebook_it_previewed_and_is_gone_once_p
     cx.executor().advance_clock(Duration::from_millis(500));
     assert!(!drawn(cx, &ideas), "put away, gone");
 }
+
+#[test]
+fn each_tab_s_view_comes_in_as_its_own_though_the_inbox_shares_its_notebook_s_root() {
+    let work = Path::new("/notes/work");
+    let tabs = [
+        Key::Home,
+        Key::Inbox,
+        Key::Notebook(work.to_path_buf()),
+        Key::Notebook(work.join("inbox")),
+    ];
+    let ids: std::collections::HashSet<_> = tabs.iter().map(super::drawer_view::view_id).collect();
+    assert_eq!(ids.len(), tabs.len(), "{ids:?}");
+}
