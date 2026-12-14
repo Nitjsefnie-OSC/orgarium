@@ -32,21 +32,22 @@ impl Frame {
         cx.notify();
     }
 
-    pub(super) fn hover_area(
-        &mut self,
-        opener: bool,
-        over: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// Acts as the pointer comes onto the spine, the sidebar button, or the drawer, or leaves them.
+    pub(super) fn pointer_moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let near = self.pointer_near(0., window);
+        if near == std::mem::replace(&mut self.drawer.near, near) {
+            return;
+        }
+        cx.notify();
         if self.drawer_busy(cx) {
             self.drawer.hover = None;
             return;
         }
-        if self.drawer.hovered.is_some() {
+        if self.hovered().is_some() {
             self.drawer.stay = false;
             return;
         }
+        let (opener, over) = (near.0, near.0 || near.1);
         if over && (self.drawer_shown(window) || !opener) {
             (self.drawer.hover, self.drawer.stay) = (None, false);
             return;
@@ -55,6 +56,12 @@ impl Frame {
             return;
         }
         self.settle_after(if over { REST } else { GRACE }, window, cx);
+    }
+
+    /// The tab under the pointer. GPUI hovers one again on each frame once the pointer has left.
+    pub(super) fn hovered(&self) -> Option<&Key> {
+        let there = self.drawer.pointer.get().is_some();
+        self.drawer.hovered.as_ref().filter(|_| there)
     }
 
     pub(super) fn hover_tab(
@@ -112,19 +119,17 @@ impl Frame {
         }));
     }
 
-    fn pointer_on(area: &Area, margin: f32, window: &Window) -> bool {
-        let at = window.mouse_position();
-        area.get()
-            .is_some_and(|b| b.dilate(px(margin)).contains(&at))
-    }
-
+    /// A pointer gone from the window is on none of them.
     fn pointer_near(&self, margin: f32, window: &Window) -> (bool, bool) {
-        let on_opener = Self::pointer_on(&self.drawer.spine, margin, window)
-            || Self::pointer_on(&self.drawer.button, margin, window);
-        let shown = self.drawer_shown(window);
+        let at = self.drawer.pointer.get();
+        let on = |area: &Area| {
+            let bounds = area.get().map(|b| b.dilate(px(margin)));
+            at.zip(bounds).is_some_and(|(at, b)| b.contains(&at))
+        };
+        let on_opener = on(&self.drawer.spine) || on(&self.drawer.button);
         (
             on_opener,
-            shown && Self::pointer_on(&self.drawer.area, margin, window),
+            self.drawer_shown(window) && on(&self.drawer.area),
         )
     }
 
@@ -139,7 +144,7 @@ impl Frame {
         }
         let (on_opener, on_drawer) = self.pointer_near(MARGIN, window);
         let shown = self.drawer_shown(window);
-        let rested = self.drawer.hovered.clone().filter(|_| on_opener);
+        let rested = self.hovered().cloned().filter(|_| on_opener);
         if on_opener && !shown && !self.pinned_view(window) {
             let tab = rested.unwrap_or_else(|| self.drawer.chosen.clone());
             self.preview(&tab, window, cx);

@@ -226,13 +226,10 @@ impl Frame {
             .on_click(cx.listener(|f, _, window, cx| f.toggle_drawer(window, cx)));
         let area = self.drawer.button.clone();
         let mark = gpui::canvas(move |b, _, _| area.set(Some(b)), |_, _, _, _| {});
-        let weak = cx.weak_entity();
-        let sidebar = ui_kit::hover_zone("sidebar-zone", move |over, window, cx| {
-            _ = weak.update(cx, |f, cx| f.hover_area(true, over, window, cx));
-        })
-        .relative()
-        .child(mark.absolute().size_full())
-        .child(button);
+        let sidebar = div()
+            .relative()
+            .child(mark.absolute().size_full())
+            .child(button);
         self.header_keys(div(), cx)
             .absolute()
             .left(px(super::spine::WIDTH + 12.))
