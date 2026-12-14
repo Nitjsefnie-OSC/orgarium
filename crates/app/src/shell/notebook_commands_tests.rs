@@ -411,6 +411,7 @@ fn copy_link_links_by_id_when_a_note_has_one_and_else_by_its_file() {
     let copy = |path: &Path, cx: &mut VisualTestContext| {
         let path = path.to_path_buf();
         with_page(&frame, cx, |p, cx| p.copy_link_for_test(&path, cx));
+        cx.run_until_parked();
         cx.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()))
     };
     assert_eq!(
@@ -423,5 +424,62 @@ fn copy_link_links_by_id_when_a_note_has_one_and_else_by_its_file() {
             && plan.ends_with("meetings/plan.org][Quarterly planning]]")
             && !plan.contains('\\'),
         "{plan}"
+    );
+
+    let notebook = with_page(&frame, cx, |p, _| p.notebook().clone());
+    let walked = notebook::Listed {
+        path: release.clone(),
+        modified: None,
+    };
+    let unread = notebook::Index::from_notes(work.clone(), Vec::new(), false)
+        .with_unread(true, vec![walked]);
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string(String::new()));
+    notebook.update(cx, |_, cx| cx.emit(std::sync::Arc::new(unread)));
+    assert_eq!(
+        copy(&release, cx).as_deref(),
+        Some("[[id:rel-1][Release checklist]]"),
+        "a note listed but not read is read before its link is made"
+    );
+
+    let gone = work.join("gone.org");
+    let walked = notebook::Listed {
+        path: gone.clone(),
+        modified: None,
+    };
+    let unread = notebook::Index::from_notes(work.clone(), Vec::new(), false)
+        .with_unread(true, vec![walked]);
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string(String::new()));
+    notebook.update(cx, |_, cx| cx.emit(std::sync::Arc::new(unread)));
+    let copied = copy(&gone, cx).unwrap_or_default();
+    assert!(
+        copied.is_empty(),
+        "nothing is made for a note gone: {copied}"
+    );
+}
+
+#[test]
+fn a_rename_waiting_for_its_note_to_be_read_gives_way_to_a_name_typed_meanwhile() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let (frame, work, cx) = page_on_plan(&mut app, &real(&dir));
+    let plan = under(&work, "meetings/plan.org");
+    let walked = notebook::Listed {
+        path: plan.clone(),
+        modified: None,
+    };
+    let unread = notebook::Index::from_notes(work.clone(), Vec::new(), false)
+        .with_unread(true, vec![walked]);
+    let notebook = with_page(&frame, cx, |p, _| p.notebook().clone());
+    notebook.update(cx, |_, cx| cx.emit(std::sync::Arc::new(unread)));
+    let id = runtime::encode_path(&plan);
+    with_page_in(&frame, cx, |p, w, cx| {
+        p.start_rename_title(&id, w, cx);
+        p.new_note(p.folder.join("meetings"), w, cx);
+    });
+    cx.run_until_parked();
+    let editing = with_page(&frame, cx, |p, cx| p.list.read(cx).editing());
+    assert!(
+        editing.as_ref().is_some_and(|e| e.as_ref() != id),
+        "{editing:?}"
     );
 }
