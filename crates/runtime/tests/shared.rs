@@ -29,11 +29,18 @@ fn a_snapshot_shares_every_note_a_change_left_alone_with_the_one_before() {
 
     idx.upsert(a.clone(), parsed(&a, "#+title: A again\n"));
     idx.moved(&c, &root.join("d.org"));
+    let rescan = idx.next_gen();
+    idx.apply_changes(
+        rescan,
+        vec![(b.clone(), parsed(&b, "#+title: B\n"))],
+        vec![],
+    );
+    idx.upsert(b.clone(), parsed(&b, "#+title: B\n"));
     let after = idx.snapshot();
 
     assert!(
         Arc::ptr_eq(&at(&before, &b), &at(&after, &b)),
-        "left alone, shared"
+        "read again unchanged, or left alone, shared"
     );
     assert_eq!(at(&after, &a).title, "A again");
     assert!(!Arc::ptr_eq(&at(&before, &a), &at(&after, &a)));

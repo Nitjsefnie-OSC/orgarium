@@ -68,6 +68,12 @@ impl LiveIndex {
     }
 
     fn set(&mut self, path: PathBuf, op_gen: u64, next: State) -> bool {
+        if let Some((at, state)) = self.files.get_mut(&path)
+            && *state == next
+        {
+            *at = op_gen;
+            return false;
+        }
         let before = self.files.get(&path).and_then(|(_, s)| s.shown());
         let changed = before != next.shown();
         self.files.insert(path, (op_gen, next));
