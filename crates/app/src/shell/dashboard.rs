@@ -6,7 +6,6 @@ use gpui::{
     PathPromptOptions, Render, SharedString, Styled, Subscription, Task, Window, div, px,
 };
 use note_page::style;
-use notebook::Scope;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use ui_kit::Probed;
@@ -30,10 +29,7 @@ pub(super) struct Entry {
     pub modified: Option<SystemTime>,
 }
 
-struct CachedSummary {
-    title: String,
-    tags: Vec<String>,
-}
+const SHOWN: usize = 12;
 
 const TITLE: usize = 0;
 const NOTEBOOK: usize = 1;
@@ -90,9 +86,6 @@ impl Dashboard {
     fn with_keys(keys: Vec<usize>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let columns = keys.iter().map(|k| column(*k)).collect();
         let list = cx.new(|cx| ListState::new(columns, cx));
-        let paths: Vec<PathBuf> = recent(cx).0.into_iter().map(|n| n.path).collect();
-        let entries: Vec<Entry> = paths.iter().map(|p| initial_entry(p, cx)).collect();
-        list.update(cx, |l, cx| l.set_rows(&rows(&entries, &keys), cx));
         let _events = cx.subscribe_in(&list, window, |d, _, e: &ListEvent, w, cx| {
             d.on_recent(e, w, cx)
         });
@@ -100,7 +93,7 @@ impl Dashboard {
             recent: list,
             side: false,
             keys,
-            entries,
+            entries: Vec::new(),
             sort: None,
             menu: None,
             banner: Banner::orgarium(),
@@ -108,42 +101,38 @@ impl Dashboard {
             _work: None,
             _read: None,
         };
-        dashboard.read_entries(cx);
+        dashboard.refresh(cx);
         dashboard
     }
 
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
-        let paths: Vec<PathBuf> = recent(cx).0.into_iter().map(|n| n.path).collect();
-        self.entries = paths.iter().map(|p| initial_entry(p, cx)).collect();
+        let places = Places::new(cx);
+        let recent = recent(cx).0.into_iter().take(SHOWN);
+        let known: Vec<(Entry, bool)> = recent.map(|n| known_entry(&n.path, &places, cx)).collect();
+        let missing: Vec<Entry> = (known.iter())
+            .filter(|(_, read)| !read)
+            .map(|(e, _)| e.clone())
+            .collect();
+        self.entries = known.into_iter().map(|(e, _)| e).collect();
         self.show(cx);
-        self.read_entries(cx);
+        self.read_missing(missing, cx);
     }
 
-    pub(super) fn read_entries(&mut self, cx: &mut Context<Self>) {
-        let items: Vec<(PathBuf, Option<CachedSummary>)> = self
-            .entries
-            .iter()
-            .map(|e| {
-                let cached = indexed_note(&e.path, cx).map(|n| CachedSummary {
-                    title: n.title,
-                    tags: n.tags,
-                });
-                (e.path.clone(), cached)
-            })
-            .collect();
-        let (folders, names) = (roots(cx), names(cx));
-        let read = runtime::spawn_io(cx, move || {
-            let home = shown::home();
-            items
-                .into_iter()
-                .map(|(p, cached)| entry(&p, cached, &folders, &names, home.as_deref()))
-                .collect::<Vec<_>>()
-        });
+    fn read_missing(&mut self, missing: Vec<Entry>, cx: &mut Context<Self>) {
+        if missing.is_empty() {
+            self._read = None;
+            return;
+        }
+        let read = runtime::spawn_io(cx, move || missing.into_iter().map(read_entry).collect());
         self._read = Some(cx.spawn(async move |this, cx| {
-            let entries = read.await;
+            let read: Vec<Entry> = read.await;
             let _ = this.update(cx, |d, cx| {
-                d.entries = entries;
-                d.show(cx);
+                for e in read {
+                    if let Some(at) = d.entries.iter_mut().find(|at| at.path == e.path) {
+                        *at = e;
+                    }
+                }
+                d.draw(cx);
             });
         }));
     }
@@ -187,6 +176,10 @@ impl Dashboard {
                 if last_first { order.reverse() } else { order }
             });
         }
+        self.draw(cx);
+    }
+
+    fn draw(&mut self, cx: &mut Context<Self>) {
         let (sort, entries, keys) = (self.sort, &self.entries, &self.keys);
         let rows = rows(entries, keys);
         let shown = sort
@@ -275,44 +268,51 @@ fn bar(title: &'static str, button: ui_kit::Button) -> impl IntoElement {
         .child(button)
 }
 
-fn initial_entry(path: &Path, cx: &gpui::App) -> Entry {
-    let mut e = unread(path);
-    if let Some(note) = indexed_note(path, cx) {
-        (e.title, e.tags) = (note.title, note.tags);
-    }
-    e
+struct Places {
+    roots: Vec<PathBuf>,
+    names: std::collections::HashMap<PathBuf, String>,
+    home: Option<PathBuf>,
 }
 
-fn unread(path: &Path) -> Entry {
-    Entry {
-        path: path.to_path_buf(),
-        title: notebook::stem(path),
-        notebook: String::new(),
-        tags: Vec::new(),
-        modified: None,
-    }
-}
-
-fn entry(
-    path: &Path,
-    cached: Option<CachedSummary>,
-    roots: &[PathBuf],
-    names: &std::collections::HashMap<PathBuf, String>,
-    home: Option<&Path>,
-) -> Entry {
-    let mut e = unread(path);
-    match cached {
-        Some(CachedSummary { title, tags }) => (e.title, e.tags) = (title, tags),
-        None => {
-            if let Ok(summary) = notebook::read_summary(path) {
-                (e.title, e.tags) = (summary.title, summary.tags);
-            }
+impl Places {
+    fn new(cx: &gpui::App) -> Self {
+        Self {
+            roots: roots(cx),
+            names: names(cx),
+            home: shown::home(),
         }
     }
-    e.modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
-    if let Scope::Folder(root) = Scope::for_note(path, roots) {
-        e.notebook = shown::notebook(&root, names, home);
+
+    fn of(&self, path: &Path) -> String {
+        let holding = self.roots.iter().filter(|r| path.starts_with(r));
+        match holding.max_by_key(|r| r.as_os_str().len()) {
+            Some(root) => shown::notebook(root, &self.names, self.home.as_deref()),
+            None => shown::folder(path.parent().unwrap_or(path), self.home.as_deref()),
+        }
     }
+}
+
+fn known_entry(path: &Path, places: &Places, cx: &gpui::App) -> (Entry, bool) {
+    let mut e = Entry {
+        path: path.to_path_buf(),
+        title: notebook::stem(path),
+        notebook: places.of(path),
+        tags: Vec::new(),
+        modified: None,
+    };
+    let note = indexed_note(path, cx);
+    let read = note.is_some();
+    if let Some(n) = note {
+        (e.title, e.tags, e.modified) = (n.title, n.tags, n.modified);
+    }
+    (e, read)
+}
+
+fn read_entry(mut e: Entry) -> Entry {
+    if let Ok(summary) = notebook::read_summary(&e.path) {
+        (e.title, e.tags) = (summary.title, summary.tags);
+    }
+    e.modified = std::fs::metadata(&e.path).and_then(|m| m.modified()).ok();
     e
 }
 
