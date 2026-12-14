@@ -159,11 +159,11 @@ impl Notebook {
 
     pub fn record_moved(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) -> Arrivals {
         self.pending_refresh.retain(|p| !p.starts_with(from));
-        let (changed, mut arrivals) = self.index.moved(from, to);
+        let (changed, arrivals, reread) = self.index.moved(from, to);
         if changed {
             self.publish(cx);
         }
-        self.refresh_paths(std::mem::take(&mut arrivals.unread_here), cx);
+        self.refresh_paths(reread, cx);
         arrivals
     }
 

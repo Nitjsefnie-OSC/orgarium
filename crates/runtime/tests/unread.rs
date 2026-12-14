@@ -76,13 +76,13 @@ fn a_note_listed_but_unread_is_never_taken_for_one_read() {
         assert!(idx.list(scan, &[listed(&a)]));
         let snap = idx.snapshot();
         assert!(snap.is_listed() && snap.notes().is_empty() && !snap.is_ready());
-        let mut arrivals = runtime::Arrivals::default();
+        let (mut arrivals, mut reread) = (runtime::Arrivals::default(), Vec::new());
         match step {
             Step::Read => _ = idx.apply_changes(scan, vec![(a.clone(), parsed())], vec![]),
             Step::Unreadable => _ = idx.apply_changes(scan, vec![], vec![a.clone()]),
             Step::Unfinished => {}
             Step::LiveEdit => _ = idx.upsert(a.clone(), parsed()),
-            Step::Moved(to) => arrivals = idx.moved(&a, Path::new(to)).1,
+            Step::Moved(to) => (_, arrivals, reread) = idx.moved(&a, Path::new(to)),
             Step::Removed => _ = idx.remove_under(&a),
         }
         if late_read {
@@ -101,11 +101,7 @@ fn a_note_listed_but_unread_is_never_taken_for_one_read() {
                 .collect::<Vec<_>>()
         );
         assert!(snap.unread().is_empty() && snap.is_ready());
-        assert_eq!(
-            arrivals.unread_here,
-            paths(here),
-            "read again where it lands"
-        );
+        assert_eq!(reread, paths(here), "read again where it lands");
         assert_eq!(
             arrivals.files,
             paths(handed),
@@ -132,6 +128,12 @@ fn a_note_listed_but_unread_is_never_taken_for_one_read() {
         "a rescan's new note waits to be read"
     );
     assert!(snap.has(&b), "an unread note is there for a name or a move");
+    let files: Vec<&Path> = snap.note_files().collect();
+    assert_eq!(
+        files,
+        [a.as_path(), b.as_path()],
+        "every note file, read or not"
+    );
 
     let refresh = idx.next_gen();
     let relisted = idx.next_gen();
