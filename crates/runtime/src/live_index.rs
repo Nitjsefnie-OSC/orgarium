@@ -12,10 +12,12 @@ pub struct Arrivals {
     pub others: Vec<PathBuf>,
 }
 
+type Shared = Vec<Arc<Note>>;
+
 #[derive(Clone, Debug, PartialEq)]
 enum State {
     Listed(Option<SystemTime>),
-    Read(Vec<Note>),
+    Read(Shared),
     Gone,
 }
 
@@ -95,7 +97,7 @@ impl LiveIndex {
         removed: Vec<PathBuf>,
     ) -> bool {
         let updates = (parsed.into_iter())
-            .map(|(p, v)| (p, State::Read(v)))
+            .map(|(p, v)| (p, State::Read(v.into_iter().map(Arc::new).collect())))
             .chain(removed.into_iter().map(|p| (p, State::Gone)));
         let mut changed = false;
         for (path, next) in updates {
@@ -170,7 +172,7 @@ impl LiveIndex {
         g: u64,
         out: &mut Arrivals,
     ) -> (bool, Vec<PathBuf>) {
-        let moved: Vec<(PathBuf, PathBuf, Option<Vec<Note>>)> = (self.files.iter())
+        let moved: Vec<(PathBuf, PathBuf, Option<Shared>)> = (self.files.iter())
             .filter_map(|(p, (_, state))| {
                 let next = notebook::remap_path(p, from, to)?;
                 let notes = match state {
@@ -248,20 +250,21 @@ impl LiveIndex {
         }
         let folders = self.folders.on().cloned().collect();
         let others = self.others.on().cloned().collect();
-        let index = Index::from_notes(self.root.clone(), notes, self.ready)
+        let index = Index::from_shared(self.root.clone(), notes, self.ready)
             .with_unread(self.listed, unread);
         Arc::new(index.with_folders(folders).with_others(others))
     }
 }
 
-fn moved_notes(notes: &[Note], from: &Path, to: &Path) -> Vec<Note> {
-    let mut notes = notes.to_vec();
-    for n in &mut notes {
+fn moved_notes(notes: &[Arc<Note>], from: &Path, to: &Path) -> Shared {
+    let moved = |n: &Arc<Note>| {
+        let mut n = Note::clone(n);
         n.links = n.links.iter().map(|l| l.moved(from, to)).collect();
         n.path = to.to_path_buf();
         if !n.heading && !n.titled {
             n.title = notebook::stem(to);
         }
-    }
-    notes
+        Arc::new(n)
+    };
+    notes.iter().map(moved).collect()
 }

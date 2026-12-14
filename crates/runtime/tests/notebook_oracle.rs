@@ -26,7 +26,7 @@ fn make_note(title: &str, ids: &[&str]) -> String {
 fn assert_matches_scan(root: &Path, snap: &Index, ctx: &str) {
     let reference = Index::scan(root);
     let untimed = |i: &Index| {
-        let notes = i.notes().iter().cloned();
+        let notes = i.notes().iter().map(|n| Note::clone(n));
         notes
             .map(|n| Note {
                 modified: None,

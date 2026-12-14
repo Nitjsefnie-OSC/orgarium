@@ -6,6 +6,7 @@ pub use rewrite::{PathChange, file_target, remap_path, rewrite_links_edits};
 pub use scope::{Filter, Listed, Scan, Scope};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 pub use title::{
     apply_edits, check_name, check_title, explicit_title, explicit_title_in, free_path,
@@ -64,12 +65,10 @@ fn link_to(target: &str, from: &Path) -> Option<Link> {
 #[derive(Clone, Debug, Default)]
 pub struct Index {
     root: PathBuf,
-    notes: Vec<Note>,
+    notes: Vec<Arc<Note>>,
     folders: Vec<PathBuf>,
     others: Vec<PathBuf>,
-    by_id: HashMap<String, usize>,
-    into_path: BTreeMap<PathBuf, Vec<usize>>,
-    to_id: HashMap<String, Vec<usize>>,
+    maps: OnceLock<Maps>,
     unread: Vec<Listed>,
     listed: bool,
     read: bool,
@@ -228,31 +227,45 @@ fn heading_title(doc: &Document, i: usize) -> String {
     }
 }
 
-impl Index {
-    pub fn from_notes(root: PathBuf, mut notes: Vec<Note>, ready: bool) -> Self {
-        notes.sort_by(|a, b| a.path.cmp(&b.path));
-        let mut by_id = HashMap::new();
-        let mut into_path: BTreeMap<PathBuf, Vec<usize>> = BTreeMap::new();
-        let mut to_id: HashMap<String, Vec<usize>> = HashMap::new();
+#[derive(Clone, Debug, Default)]
+struct Maps {
+    by_id: HashMap<String, usize>,
+    into_path: BTreeMap<PathBuf, Vec<usize>>,
+    to_id: HashMap<String, Vec<usize>>,
+}
+
+impl Maps {
+    fn of(notes: &[Arc<Note>]) -> Self {
+        let mut maps = Maps::default();
         for (i, n) in notes.iter().enumerate() {
             if let Some(id) = &n.id {
-                by_id.entry(id.to_ascii_lowercase()).or_insert(i);
+                maps.by_id.entry(id.to_ascii_lowercase()).or_insert(i);
             }
             for link in &n.links {
                 match link {
-                    Link::File { path, .. } => into_path.entry(path.clone()).or_default().push(i),
-                    Link::Id(id) => to_id.entry(id.to_ascii_lowercase()).or_default().push(i),
+                    Link::File { path, .. } => maps.into_path.entry(path.clone()).or_default(),
+                    Link::Id(id) => maps.to_id.entry(id.to_ascii_lowercase()).or_default(),
                 }
+                .push(i);
             }
         }
+        maps
+    }
+}
+
+impl Index {
+    pub fn from_notes(root: PathBuf, notes: Vec<Note>, ready: bool) -> Self {
+        Self::from_shared(root, notes.into_iter().map(Arc::new).collect(), ready)
+    }
+
+    pub fn from_shared(root: PathBuf, mut notes: Vec<Arc<Note>>, ready: bool) -> Self {
+        notes.sort_by(|a, b| a.path.cmp(&b.path));
         Self {
             root,
             notes,
             folders: Vec::new(),
             others: Vec::new(),
-            by_id,
-            into_path,
-            to_id,
+            maps: OnceLock::new(),
             unread: Vec::new(),
             listed: ready,
             read: ready,
@@ -285,7 +298,7 @@ impl Index {
         &self.root
     }
 
-    pub fn notes(&self) -> &[Note] {
+    pub fn notes(&self) -> &[Arc<Note>] {
         &self.notes
     }
 
@@ -336,32 +349,38 @@ impl Index {
         read || unread || self.folders.iter().any(|d| d == path)
     }
 
-    pub fn notes_under(&self, dir: &Path) -> &[Note] {
+    fn maps(&self) -> &Maps {
+        self.maps.get_or_init(|| Maps::of(&self.notes))
+    }
+
+    pub fn notes_under(&self, dir: &Path) -> &[Arc<Note>] {
         let start = self.notes.partition_point(|n| n.path.as_path() < dir);
         let len = self.notes[start..].partition_point(|n| n.path.starts_with(dir));
         &self.notes[start..start + len]
     }
 
     pub fn links_into(&self, dir: &Path) -> impl Iterator<Item = &Note> {
-        let under = self.into_path.range(dir.to_path_buf()..);
+        let under = self.maps().into_path.range(dir.to_path_buf()..);
         let under = under.take_while(move |(target, _)| target.starts_with(dir));
-        under.flat_map(move |(_, from)| from.iter().map(move |&i| &self.notes[i]))
+        under.flat_map(move |(_, from)| from.iter().map(move |&i| self.notes[i].as_ref()))
     }
 
     pub fn links_to_id(&self, id: &str) -> impl Iterator<Item = &Note> {
-        let from = self.to_id.get(&id.to_ascii_lowercase());
-        from.into_iter().flatten().map(move |&i| &self.notes[i])
+        let from = self.maps().to_id.get(&id.to_ascii_lowercase());
+        from.into_iter()
+            .flatten()
+            .map(move |&i| self.notes[i].as_ref())
     }
 
     pub fn lookup_id(&self, id: &str) -> Option<&Path> {
-        let &i = self.by_id.get(&id.to_ascii_lowercase())?;
+        let &i = self.maps().by_id.get(&id.to_ascii_lowercase())?;
         Some(self.notes[i].path.as_path())
     }
 
     pub fn title_of(&self, target: &str, from: &Path) -> Option<String> {
         match parse_link(target, from)? {
             LinkTarget::Id(id) => {
-                let &i = self.by_id.get(&id.to_ascii_lowercase())?;
+                let &i = self.maps().by_id.get(&id.to_ascii_lowercase())?;
                 Some(self.notes[i].title.clone())
             }
             LinkTarget::File { path, .. } => {
