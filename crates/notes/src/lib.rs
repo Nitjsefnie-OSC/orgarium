@@ -308,6 +308,12 @@ impl Index {
         &self.unread
     }
 
+    pub fn note_files(&self) -> impl Iterator<Item = &Path> {
+        let read = self.notes.iter().filter(|n| !n.heading);
+        let read = read.map(|n| n.path.as_path());
+        read.chain(self.unread.iter().map(|n| n.path.as_path()))
+    }
+
     pub fn is_listed(&self) -> bool {
         self.listed
     }
