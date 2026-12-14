@@ -128,20 +128,32 @@ pub fn layout(tabs: &[Tab], font: &[u8], top: f32) -> Vec<Place> {
     places
 }
 
-pub fn widths(tabs: &[Tab], places: &[Place], window: &mut Window, cx: &mut App) -> Vec<f32> {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Eased {
+    pub width: f32,
+    pub open: f32,
+}
+
+pub fn ease(tabs: &[Tab], places: &[Place], window: &mut Window, cx: &mut App) -> Vec<Eased> {
     let policy = Transition::new(MOVE).ease(ease_out_quint());
-    let ease = |(t, p): (&Tab, &Place)| {
-        let target = px(if t.front || t.open { p.forward } else { p.rest });
-        let w = transition((t.id.clone(), "width"), target, policy.clone(), window, cx);
-        f32::from(w).round()
-    };
-    tabs.iter().zip(places).map(ease).collect()
+    let mut eased = Vec::new();
+    for (t, p) in tabs.iter().zip(places) {
+        let out = px(if t.front || t.open { p.forward } else { p.rest });
+        let width = transition((t.id.clone(), "width"), out, policy.clone(), window, cx);
+        let open = px(if t.open { 1. } else { 0. });
+        let open = transition((t.id.clone(), "open"), open, policy.clone(), window, cx);
+        eased.push(Eased {
+            width: f32::from(width).round(),
+            open: f32::from(open),
+        });
+    }
+    eased
 }
 
 #[derive(IntoElement)]
 pub struct Binder {
     tabs: Vec<Tab>,
-    widths: Vec<f32>,
+    eased: Vec<Eased>,
     width: f32,
     top: f32,
     font: &'static [u8],
@@ -150,7 +162,7 @@ pub struct Binder {
 
 pub fn binder(
     tabs: Vec<Tab>,
-    widths: Vec<f32>,
+    eased: Vec<Eased>,
     width: f32,
     top: f32,
     font: &'static [u8],
@@ -158,7 +170,7 @@ pub fn binder(
 ) -> Binder {
     Binder {
         tabs,
-        widths,
+        eased,
         width,
         top,
         font,
@@ -170,13 +182,13 @@ impl RenderOnce for Binder {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let places = layout(&self.tabs, self.font, self.top);
         let mut order: Vec<usize> = (0..self.tabs.len())
-            .filter(|&i| !self.tabs[i].open)
+            .filter(|&i| self.eased[i].open == 0.)
             .rev()
             .collect();
         order.sort_by_key(|&i| self.tabs[i].front);
         let ink = self.ink;
         let drawn = order.into_iter().map(|i| {
-            let (t, p, w) = (&self.tabs[i], places[i], self.widths[i]);
+            let (t, p, w) = (&self.tabs[i], places[i], self.eased[i].width);
             let (fill, id) = (t.tint.1, t.id.clone());
             let paint = canvas(
                 |_, _, _| {},

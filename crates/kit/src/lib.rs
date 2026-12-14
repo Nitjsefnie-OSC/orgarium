@@ -24,7 +24,7 @@ pub mod split;
 pub mod tooltip;
 
 pub use auto_scroll::{AutoScroll, AutoScrolls};
-pub use binder::{Binder, Drops, Place, Tab, binder};
+pub use binder::{Binder, Drops, Eased, Place, Tab, binder};
 pub use button::Button;
 pub use dropdown::{Dropdown, Item};
 pub use edge::{EdgeLine, Opening, edge};

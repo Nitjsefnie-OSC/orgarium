@@ -41,18 +41,19 @@ pub fn painted(id: SharedString, what: Painted) -> impl IntoElement {
 pub struct Foot {
     pub at: (i32, i32),
     pub reach: i32,
+    pub open: i32,
     pub sides: [(i32, i32); 2],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Edge {
-    Line { from: f32, to: f32 },
-    Fill { from: f32, to: f32 },
+    Line { from: f32, to: f32, alpha: f32 },
+    Fill { from: f32, to: f32, open: f32 },
 }
 
 impl Edge {
     pub fn covers(&self, y: f32) -> bool {
-        let (Edge::Line { from, to } | Edge::Fill { from, to }) = *self;
+        let (Edge::Line { from, to, .. } | Edge::Fill { from, to, .. }) = *self;
         (from..=to).contains(&y)
     }
 }
