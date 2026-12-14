@@ -3,7 +3,7 @@ mod scope;
 mod title;
 use org_model::{BlockKind, Document, DrawerBody};
 pub use rewrite::{PathChange, file_target, remap_path, rewrite_links_edits};
-pub use scope::{Filter, Scan, Scope};
+pub use scope::{Filter, Listed, Scan, Scope};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
@@ -70,7 +70,9 @@ pub struct Index {
     by_id: HashMap<String, usize>,
     into_path: BTreeMap<PathBuf, Vec<usize>>,
     to_id: HashMap<String, Vec<usize>>,
-    ready: bool,
+    unread: Vec<Listed>,
+    listed: bool,
+    read: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -251,7 +253,9 @@ impl Index {
             by_id,
             into_path,
             to_id,
-            ready,
+            unread: Vec::new(),
+            listed: ready,
+            read: ready,
         }
     }
 
@@ -268,7 +272,7 @@ impl Index {
     pub fn scan(root: &Path) -> Self {
         let mut notes = Vec::new();
         let scan = Scope::Folder(root.to_path_buf()).scan(|| false);
-        for path in scan.notes {
+        for path in scan.notes.into_iter().map(|n| n.path) {
             if let Ok((src, modified)) = read_text(&path) {
                 notes.extend(notes_read(&org_syntax::parse(&src), &path, modified));
             }
@@ -293,13 +297,37 @@ impl Index {
         &self.others
     }
 
+    pub fn with_unread(mut self, listed: bool, unread: Vec<Listed>) -> Self {
+        self.listed = listed || self.read;
+        self.unread = unread;
+        self.unread.sort();
+        self
+    }
+
+    pub fn unread(&self) -> &[Listed] {
+        &self.unread
+    }
+
+    pub fn is_listed(&self) -> bool {
+        self.listed
+    }
+
+    pub fn is_read(&self) -> bool {
+        self.read
+    }
+
     pub fn is_ready(&self) -> bool {
-        self.ready
+        self.read && self.unread.is_empty()
     }
 
     pub fn has(&self, path: &Path) -> bool {
         let at = self.notes.partition_point(|n| n.path.as_path() < path);
-        self.notes.get(at).is_some_and(|n| n.path == path) || self.folders.iter().any(|d| d == path)
+        let unread = self
+            .unread
+            .binary_search_by(|n| n.path.as_path().cmp(path))
+            .is_ok();
+        let read = self.notes.get(at).is_some_and(|n| n.path == path);
+        read || unread || self.folders.iter().any(|d| d == path)
     }
 
     pub fn notes_under(&self, dir: &Path) -> &[Note] {

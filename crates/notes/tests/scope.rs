@@ -24,7 +24,8 @@ fn found(scope: &Scope) -> Vec<String> {
         .notes
         .iter()
         .map(|f| {
-            f.strip_prefix(root)
+            f.path
+                .strip_prefix(root)
                 .unwrap()
                 .to_string_lossy()
                 .replace('\\', "/")
@@ -73,7 +74,8 @@ fn a_note_outside_any_notebook_is_loose_and_covers_only_itself() {
     assert_eq!(scope, Scope::Loose(note.clone()));
     assert_eq!(scope.root(), root.join("downloads"));
     let scan = scope.scan(|| false);
-    assert_eq!(scan.notes, std::slice::from_ref(&note));
+    let paths: Vec<&PathBuf> = scan.notes.iter().map(|n| &n.path).collect();
+    assert_eq!(paths, [&note]);
     assert!(scan.filter.covers(&note, false));
     assert!(!scan.filter.covers(&root.join("downloads/other.org"), false));
     assert!(!scan.filter.is_rule(&root.join("downloads/.gitignore")));
@@ -278,4 +280,27 @@ fn the_scan_lists_every_folder_it_covers_with_notes_or_without_and_its_other_fil
     };
     assert_eq!(rel(&scan.folders), ["a", "a/b", "empty", "empty/inner"]);
     assert_eq!(rel(&scan.others), ["a/b/README", "a/img.png"]);
+}
+
+#[test]
+fn the_walk_records_each_note_s_modified_time_as_reading_the_file_finds_it() {
+    let (_dir, root) = tree();
+    let plain = write(&root, "a.org", "");
+    let target = write(&root, ".hidden/target.org", "");
+    let long_ago = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1000);
+    let file = fs::File::options().write(true).open(&target).unwrap();
+    file.set_modified(long_ago).unwrap();
+    let mut want = vec![plain.clone()];
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&target, root.join("link.org")).unwrap();
+        want.push(root.join("link.org"));
+    }
+    let read = |p: &PathBuf| notebook::read_text(p).unwrap().1;
+    let scan = Scope::Folder(root.clone()).scan(|| false);
+    let walked: Vec<_> = scan.notes.iter().map(|n| (&n.path, n.modified)).collect();
+    let on_disk: Vec<_> = want.iter().map(|p| (p, read(p))).collect();
+    assert_eq!(walked, on_disk);
+    let loose = Scope::Loose(plain.clone()).scan(|| false);
+    assert_eq!(loose.notes[0].modified, read(&plain));
 }
