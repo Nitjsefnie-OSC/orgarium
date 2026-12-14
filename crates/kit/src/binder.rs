@@ -182,14 +182,14 @@ impl RenderOnce for Binder {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let places = layout(&self.tabs, self.font, self.top);
         let mut order: Vec<usize> = (0..self.tabs.len())
-            .filter(|&i| self.eased[i].open == 0.)
+            .filter(|&i| self.eased[i].open < 1.)
             .rev()
             .collect();
         order.sort_by_key(|&i| self.tabs[i].front);
         let ink = self.ink;
         let drawn = order.into_iter().map(|i| {
             let (t, p, w) = (&self.tabs[i], places[i], self.eased[i].width);
-            let (fill, id, open) = (t.tint.1, t.id.clone(), t.open);
+            let (fill, id) = (t.tint.1, t.id.clone());
             let paint = canvas(
                 |_, _, _| {},
                 move |b: Bounds<Pixels>, _, window, cx| {
@@ -200,7 +200,7 @@ impl RenderOnce for Binder {
                         window.paint_path(path, fill);
                     }
                     record(cx, |c| {
-                        c.tabs.push((id.clone(), open));
+                        c.tabs.push((id.clone(), false));
                         c.painted.push((id.clone(), Painted::Shape));
                     });
                 },

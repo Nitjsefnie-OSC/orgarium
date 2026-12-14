@@ -2,8 +2,8 @@ use crate::binder::{FOOT, Place, Tab, button, crisp, fall, label, outline};
 use crate::probe::{Edge, Foot, Painted, record};
 use crate::shape::{Corner, corner, reach, smooth, smooth_line};
 use gpui::{
-    App, Bounds, Hsla, IntoElement, ParentElement, Pixels, Point, RenderOnce, Styled, Window,
-    canvas, div, point, px,
+    App, Bounds, Hsla, IntoElement, ParentElement, Pixels, RenderOnce, Styled, Window, canvas, div,
+    point, px,
 };
 
 const APPROACH: f32 = 2.7 * FOOT;
@@ -50,27 +50,20 @@ impl RenderOnce for EdgeLine {
             |_, _, _| {},
             move |b: Bounds<Pixels>, _, window, cx| {
                 let (l, top) = (f32::from(b.left()) + x, f32::from(b.top()));
-                let spans: Vec<Span> = openings
-                    .iter()
-                    .map(|o| Span {
-                        top: top + o.place.top,
-                        length: o.place.length,
-                        w: o.width,
-                        open: o.open,
-                    })
-                    .collect();
-                let trace = trace(l, (top, f32::from(b.bottom())), &spans);
+                let bottom = f32::from(b.bottom());
+                let mut spans: Vec<Span> = openings.iter().map(|o| grown(top, o)).collect();
+                let trace = trace(l, (top, bottom), &mut spans);
                 let mut pen = Pen { l, window, cx };
                 for piece in &trace.edge {
-                    pen.stroke(piece, line);
+                    pen.stroke(piece, line, 1.);
                 }
-                for ((o, s), part) in openings.iter().zip(&spans).zip(&trace.parts) {
-                    let shape = outline(l, s.top, s.w, s.length, false);
-                    fall(&shape, o.place.lift(s.w), ink, pen.window);
-                    let paper = o.tab.tint.1.blend(o.paper.opacity(s.open));
-                    pen.fill(&part.fill, paper, *s, &o.tab);
-                    pen.stroke(&part.root, line.opacity(1. - s.open));
-                    pen.stroke(&part.outline, o.line.opacity(s.open));
+                for ((o, s), shape) in openings.iter().zip(&spans).zip(&trace.shapes) {
+                    if s.open >= 1. {
+                        let body = outline(l, s.top, s.w, s.bottom - s.top, false);
+                        fall(&body, o.place.lift(o.width), ink, pen.window);
+                    }
+                    pen.fill(shape, o.paper, *s, &o.tab);
+                    pen.stroke(shape, o.line, s.open);
                 }
             },
         );
@@ -102,7 +95,7 @@ impl Pen<'_> {
         (f32::from(c.at.x) - self.l).abs() < 0.01
     }
 
-    fn stroke(&mut self, line: &[Corner], color: Hsla) {
+    fn stroke(&mut self, line: &[Corner], color: Hsla, open: f32) {
         if color.a <= 0. {
             return;
         }
@@ -120,7 +113,7 @@ impl Pen<'_> {
         }
         let feet: Vec<_> = (1..line.len().saturating_sub(1))
             .filter(|&i| line[i].radius > 0. && self.on(&line[i]))
-            .map(|i| foot(line[i - 1], line[i], line[i + 1], color.a))
+            .map(|i| foot(line[i - 1], line[i], line[i + 1], open))
             .collect();
         let ends: Vec<_> = [&line[0], &line[line.len() - 1]].map(hundredths).to_vec();
         record(self.cx, |c| {
@@ -146,22 +139,19 @@ impl Pen<'_> {
                 )
             })
             .collect();
-        let ys = shape
-            .iter()
-            .filter(|c| self.on(c))
-            .map(|c| f32::from(c.at.y));
-        let (low, high) = ys.fold((f32::MAX, f32::MIN), |(a, b), y| (a.min(y), b.max(y)));
-        let (id, open) = (tab.id.clone(), tab.open);
+        let id = tab.id.clone();
         record(self.cx, |c| {
             c.edge.push(Edge::Fill {
                 from: span.top,
-                to: span.bottom(),
+                to: span.bottom,
                 open: span.open,
                 paper,
             });
             c.filled_feet.extend(feet);
-            c.reaches.push((id.clone(), low, high));
-            c.tabs.push((id.clone(), open));
+            c.tabs.push((id.clone(), true));
+            if span.open >= 1. {
+                c.full.push(id.clone());
+            }
             c.painted.push((id, Painted::Shape));
         });
     }
@@ -175,102 +165,75 @@ fn hundredths(c: &Corner) -> (i32, i32) {
 #[derive(Clone, Copy, Debug)]
 struct Span {
     top: f32,
-    length: f32,
+    bottom: f32,
     w: f32,
     open: f32,
 }
 
-impl Span {
-    fn bottom(&self) -> f32 {
-        self.top + self.length
+fn grown(top: f32, o: &Opening) -> Span {
+    let middle = top + o.place.top + o.place.length / 2.;
+    let half = o.open * o.place.length / 2.;
+    Span {
+        top: middle - half,
+        bottom: middle + half,
+        w: o.width * o.open,
+        open: o.open,
     }
-}
-
-#[derive(Clone, Default)]
-struct Part {
-    outline: Vec<Corner>,
-    fill: Vec<Corner>,
-    root: Vec<Corner>,
 }
 
 struct Trace {
     edge: Vec<Vec<Corner>>,
-    parts: Vec<Part>,
+    shapes: Vec<Vec<Corner>>,
 }
 
-fn trace(l: f32, (from, to): (f32, f32), spans: &[Span]) -> Trace {
+fn trace(l: f32, (from, to): (f32, f32), spans: &mut [Span]) -> Trace {
     let on = |y: f32| corner(point(px(l), px(y)), 0.);
     let mut order: Vec<usize> = (0..spans.len()).collect();
     order.sort_by(|a, b| spans[*a].top.total_cmp(&spans[*b].top));
+    for k in 1..order.len() {
+        let (a, b) = (order[k - 1], order[k]);
+        if spans[b].top < spans[a].bottom {
+            let meet = (spans[a].bottom + spans[b].top) / 2.;
+            (spans[a].bottom, spans[b].top) = (meet, meet);
+        }
+    }
+    let room = |s: &Span| APPROACH * s.open;
+    let mut ends = vec![(from, to); spans.len()];
+    for k in 1..order.len() {
+        let (a, b) = (spans[order[k - 1]], spans[order[k]]);
+        let gap = b.top - a.bottom;
+        let (ra, rb) = (room(&a), room(&b));
+        let meet = match ra + rb > gap {
+            true => a.bottom + gap * ra / (ra + rb).max(f32::EPSILON),
+            false => a.bottom + ra,
+        };
+        ends[order[k - 1]].1 = meet;
+        ends[order[k]].0 = if ra + rb > gap { meet } else { b.top - rb };
+    }
     let mut edge = Vec::new();
-    let mut parts = vec![Part::default(); spans.len()];
+    let mut shapes = vec![Vec::new(); spans.len()];
     let mut above = from;
-    for (k, &i) in order.iter().enumerate() {
+    for &i in &order {
         let s = spans[i];
-        let next = order.get(k + 1).map(|&j| spans[j]);
-        let overlapped = k > 0 && spans[order[k - 1]].bottom() > s.top;
-        let [mut low_foot, low, high, mut high_foot] = outline(l, s.top, s.w, s.length, true);
-        (low_foot.radius, high_foot.radius) = (FOOT * s.open, FOOT * s.open);
-        let mut out = Vec::new();
-        let mut fill = Vec::new();
-        let start = match overlapped {
-            true => {
-                let prev = spans[order[k - 1]];
-                out.push(corner(cross(l, prev, s), 0.));
-                fill.push(on(s.top));
-                (s.top + prev.bottom()) / 2.
-            }
-            false => {
-                let start = (s.top - APPROACH).max((above + s.top) / 2.).max(from);
-                if start > above {
-                    edge.push(vec![on(above), on(start)]);
-                }
-                out.extend([on(start), high_foot]);
-                fill.extend([on(start), high_foot]);
-                start
-            }
-        };
-        out.extend([high, low]);
-        fill.extend([high, low]);
-        let end = match next.filter(|n| n.top < s.bottom()) {
-            Some(n) => {
-                out.push(corner(cross(l, s, n), 0.));
-                fill.push(on(s.bottom()));
-                (s.bottom() + n.top) / 2.
-            }
-            None => {
-                let room = next.map_or(to, |n| (s.bottom() + n.top) / 2.);
-                let end = (s.bottom() + APPROACH).min(room).min(to);
-                out.extend([low_foot, on(end)]);
-                fill.extend([low_foot, on(end)]);
-                end
-            }
-        };
+        let start = (s.top - room(&s)).max(ends[i].0).max(from);
+        let end = (s.bottom + room(&s)).min(ends[i].1).min(to);
+        if start > above {
+            edge.push(vec![on(above), on(start)]);
+        }
+        let mut shape = vec![on(start)];
+        shape.extend(
+            outline(l, s.top, s.w, s.bottom - s.top, true)
+                .into_iter()
+                .rev(),
+        );
+        shape.push(on(end));
+        shapes[i] = shape;
         above = end;
-        parts[i] = Part {
-            outline: out,
-            fill,
-            root: vec![on(start), on(end)],
-        };
     }
     if to > above {
         edge.push(vec![on(above), on(to)]);
     }
-    Trace { edge, parts }
-}
-
-fn cross(l: f32, a: Span, b: Span) -> Point<Pixels> {
-    let (sa, sb) = (Place::slope(a.w), Place::slope(b.w));
-    let (p, q) = ((l - a.w, a.bottom() - sa), (l, a.bottom()));
-    let (r, u) = ((l, b.top), (l - b.w, b.top + sb));
-    let (d1, d2) = ((q.0 - p.0, q.1 - p.1), (u.0 - r.0, u.1 - r.1));
-    let den = d1.0 * d2.1 - d1.1 * d2.0;
-    let t = if den.abs() < 1e-6 {
-        0.5
-    } else {
-        ((r.0 - p.0) * d2.1 - (r.1 - p.1) * d2.0) / den
-    };
-    point(px(p.0 + t * d1.0), px(p.1 + t * d1.1))
+    Trace { edge, shapes }
 }
 
 fn foot(prev: Corner, c: Corner, next: Corner, open: f32) -> Foot {

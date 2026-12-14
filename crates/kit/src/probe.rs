@@ -24,7 +24,7 @@ pub struct Controls {
     pub filled_feet: Vec<Foot>,
     pub sheets: Vec<Hsla>,
     pub ends: Vec<(i32, i32)>,
-    pub reaches: Vec<(SharedString, f32, f32)>,
+    pub full: Vec<SharedString>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,7 +142,7 @@ impl Controls {
         c.filled_feet.clear();
         c.sheets.clear();
         c.ends.clear();
-        c.reaches.clear();
+        c.full.clear();
     }
 
     pub fn get(cx: &App, name: &str) -> Option<Bounds<Pixels>> {
