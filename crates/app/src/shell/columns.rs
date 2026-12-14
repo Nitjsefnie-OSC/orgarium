@@ -2,7 +2,7 @@ use super::drawer::INSET;
 use super::frame::Frame;
 use super::spine::{FONT, TOP, WIDTH};
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div, px};
-use note_page::style;
+use note_page::{style, theme};
 use runtime::spine::Key;
 use ui_kit::motion::presence;
 use ui_kit::{Card, Eased, Opening, Tab};
@@ -78,20 +78,30 @@ impl Frame {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Vec<Tab>, Vec<Eased>, Vec<Opening>) {
+        let card = drawer.clone().filter(|_| !self.docks(window));
         let open = drawer.unwrap_or_else(|| self.lit(cx));
-        let tabs: Vec<Tab> = self.tabs(&open, cx).into_iter().map(|(_, t)| t).collect();
+        let (keys, tabs): (Vec<_>, Vec<_>) = self.tabs(&open, cx).into_iter().unzip();
         let places = ui_kit::binder::layout(&tabs, FONT, TOP);
         let eased = ui_kit::binder::ease(&tabs, &places, window, cx);
         let mut opening: Vec<usize> = (0..tabs.len()).filter(|&i| eased[i].open > 0.).collect();
         opening.sort_by_key(|&i| tabs[i].open);
         let openings = opening
             .into_iter()
-            .map(|i| Opening {
-                tab: tabs[i].clone(),
-                place: places[i],
-                width: eased[i].width,
-                open: eased[i].open,
-                paper: style::paper(),
+            .map(|i| {
+                let carded = card.is_some() && keys[i] == card;
+                let theme = if carded {
+                    theme_of(&open, cx)
+                } else {
+                    theme::current()
+                };
+                Opening {
+                    tab: tabs[i].clone(),
+                    place: places[i],
+                    width: eased[i].width,
+                    open: eased[i].open,
+                    paper: theme.paper,
+                    line: theme.edge,
+                }
             })
             .collect();
         (tabs, eased, openings)
@@ -104,7 +114,9 @@ impl Frame {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let panel = self.drawer_panel(&tab, lift, window, cx)?;
+        let shows = theme_of(&tab, cx);
+        let panel = theme::with(shows, || self.drawer_panel(&tab, lift, window, cx))?;
+        let panel = theme::within(shows, panel);
         let docked = self.fitted(self.drawer.width, window);
         let floating = self.fitted(self.drawer.float_width, window);
         let width = docked + (floating - docked) * lift;
@@ -114,7 +126,7 @@ impl Frame {
             width,
             bottom: INSET * lift,
         };
-        let colors = (style::paper(), style::edge(), style::ink());
+        let colors = (shows.paper, shows.edge, shows.ink);
         let sheet = ui_kit::sheet(card, true, colors).reveal(out).lift(lift);
         let grip = (out >= 1. && lift >= 1.).then(|| self.grip(WIDTH + width, INSET, cx));
         let card = div().absolute().size_full().child(sheet.content(panel));
@@ -148,4 +160,9 @@ impl Frame {
             .into_any_element();
         (Some(under), main, Some(self.grip(WIDTH + width, 0., cx)))
     }
+}
+
+pub(super) fn theme_of(tab: &Key, cx: &gpui::App) -> theme::Theme {
+    let spine = super::spine_tabs::spine(cx);
+    super::spine_tabs::theme(&runtime::spine::find(tab, &spine), &spine)
 }
