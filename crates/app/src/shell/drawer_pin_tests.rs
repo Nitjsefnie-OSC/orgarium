@@ -403,3 +403,16 @@ fn a_note_opened_from_the_docked_drawer_keeps_its_row_s_keys_until_typing_turns_
         "typing goes into it once: {typed:?}"
     );
 }
+
+#[test]
+fn a_drawer_row_s_note_that_fails_to_open_leaves_the_keys_to_the_next_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let (_, work, cx) = plan(&mut app, &real(&dir));
+    let shell = frame(cx).read_with(cx, |f: &Frame, _| f.shell().unwrap().clone());
+    let gone = under(&work, "gone.org");
+    cx.update(|window, cx| shell.update(cx, |s, cx| s.show_note(gone, window, cx)));
+    cx.run_until_parked();
+    let stays = shell.read_with(cx, |s, _| s.keys_stay);
+    assert!(!stays, "a later page, as on a reload, takes the keys");
+}
