@@ -22,6 +22,7 @@ impl Frame {
         cx: &mut Context<Self>,
     ) -> Vec<(Option<Key>, ui_kit::Tab)> {
         let hovered = self.hovered().cloned();
+        let warm = note_page::theme::Theme::warm();
         let home_dir = shown::home();
         let spine = spine_tabs::spine(cx);
         let mut drawn: Vec<(Option<Key>, ui_kit::Tab)> = spine
@@ -29,7 +30,7 @@ impl Frame {
             .map(|tab| {
                 let (tint, id, icon) = match tab.key() {
                     Key::Home => (
-                        (style::muted(), style::chip()),
+                        (warm.muted, warm.chip),
                         "tab-home".to_owned(),
                         Some(Icon::House),
                     ),
@@ -82,7 +83,7 @@ impl Frame {
         let mut add = ui_kit::Tab::new(
             "tab-add",
             "Add a notebook",
-            (style::muted(), style::chip()),
+            (warm.muted, warm.chip),
             cx.listener(|f, _, window, cx| f.add_notebook(window, cx)),
             move |over, _, cx| {
                 _ = weak.update(cx, |f, cx| {
