@@ -11,7 +11,7 @@ use gpui::{
 };
 use notebook::Scope;
 use runtime::spine::{Key, Note};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -23,6 +23,8 @@ const RISE: f32 = 14.;
 pub const DRAWER: &str = "Drawer";
 
 pub(super) type Area = Rc<Cell<Option<Bounds<Pixels>>>>;
+/// The tab a floating drawer shows and the tab drawn joined to it, kept as it slides away.
+pub(super) type Parting = (Key, Option<(ui_kit::Tab, ui_kit::Place)>);
 
 pub(super) struct Drawer {
     trees: HashMap<Key, Entity<NotebookTree>>,
@@ -49,8 +51,9 @@ pub(super) struct Drawer {
     pub(super) hover: Option<Task<()>>,
     /// The tab a dragged row is held over, which opens as a click would.
     pub(super) spring: Option<(Key, Task<()>)>,
-    pub rise: f32,
+    pub rise: Cell<f32>,
     pub drawn: Cell<bool>,
+    pub parting: RefCell<Option<Parting>>,
     pub focus: FocusHandle,
     _events: Vec<Subscription>,
 }
@@ -81,8 +84,9 @@ impl Drawer {
             near: (false, false),
             hover: None,
             spring: None,
-            rise: RISE,
+            rise: Cell::new(RISE),
             drawn: Cell::new(false),
+            parting: RefCell::default(),
             focus: cx.focus_handle(),
             _events: Vec::new(),
         }
@@ -105,14 +109,21 @@ impl Drawer {
         self.trees.get(self.shows()).cloned()
     }
 
+    /// The list a tab shows in the drawer: its tree, or for Home the recent notes.
+    pub(super) fn view_of(
+        &self,
+        tab: &Key,
+    ) -> (Option<Entity<NotebookTree>>, Option<Entity<Dashboard>>) {
+        let home = (*tab == Key::Home).then(|| self.home.clone()).flatten();
+        (self.trees.get(tab).cloned(), home)
+    }
+
     fn chosen_tree(&self) -> Option<Entity<NotebookTree>> {
         self.trees.get(&self.chosen).cloned()
     }
 
     pub(super) fn home(&self) -> Option<Entity<Dashboard>> {
-        (*self.shows() == Key::Home)
-            .then(|| self.home.clone())
-            .flatten()
+        self.view_of(self.shows()).1
     }
 
     pub(super) fn home_entity(&self) -> Option<Entity<Dashboard>> {
@@ -214,9 +225,9 @@ impl Frame {
             let spine = spine_tabs::spine(cx);
             let at = |k: &Key| spine.iter().position(|t| t.key() == k).unwrap_or(0);
             let below = at(tab) >= at(self.drawer.shows());
-            self.drawer.rise = if below { RISE } else { -RISE };
+            self.drawer.rise.set(if below { RISE } else { -RISE });
         } else if !self.drawer.drawn.get() {
-            self.drawer.rise = 0.;
+            self.drawer.rise.set(0.);
         }
     }
 

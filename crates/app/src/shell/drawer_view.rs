@@ -1,4 +1,4 @@
-use super::drawer::{DRAWER, INSET};
+use super::drawer::{DRAWER, INSET, Parting};
 use super::drawer_drag::{MIN, PAGE_ROOM, Zone};
 use super::frame::Frame;
 use super::notebook_tree::NotebookTree;
@@ -183,25 +183,25 @@ impl Frame {
 
     pub(super) fn drawer_panel(
         &self,
+        tab: &Key,
         floating: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let (id, tools, view) = match (self.drawer.tree(), self.drawer.home()) {
+        let (id, tools, view) = match self.drawer.view_of(tab) {
             (Some(tree), _) => {
-                let t = tree.read(cx);
-                let id = format!("drawer-tree-{}", runtime::encode_path(&t.root));
+                let id = view_id(tab);
                 let tools = self.drawer_tools(&tree, window, cx).into_any_element();
                 (id, Some(tools), tree.into_any_element())
             }
             (None, Some(home)) => (
-                "drawer-home".to_owned(),
+                view_id(tab),
                 Some(self.home_tools(cx).into_any_element()),
                 home.into_any_element(),
             ),
             (None, None) => return None,
         };
-        let body = ui_kit::motion::enter(id, self.drawer.rise, view, cx);
+        let body = ui_kit::motion::enter(id, self.drawer.rise.get(), view, cx);
         let panel = div()
             .key_context(DRAWER)
             .track_focus(&self.drawer.focus)
@@ -245,6 +245,59 @@ impl Frame {
         )
     }
 
+    /// The floating card, put away or drawn out as far as `out` says, on the tab it shows.
+    fn floating_card(
+        &self,
+        (tab, joined): Parting,
+        out: f32,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let panel = self.drawer_panel(&tab, true, window, cx)?;
+        let card = Card {
+            left: WIDTH,
+            top: INSET,
+            width,
+            bottom: INSET,
+        };
+        let colors = (style::paper(), style::edge(), style::ink());
+        let sheet = ui_kit::sheet(joined, card, true, colors, FONT).reveal(out);
+        let edge = (out >= 1.).then(|| self.edge(WIDTH + width, INSET, cx));
+        let card = div().absolute().size_full().child(sheet.content(panel));
+        Some(card.children(edge).into_any_element())
+    }
+
+    /// The docked drawer and the page beside it, with the sheet under them and the edge to drag.
+    fn docked(
+        &self,
+        content: AnyElement,
+        joined: Option<(ui_kit::Tab, ui_kit::Place)>,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<[AnyElement; 3], AnyElement> {
+        let tab = self.drawer.shows().clone();
+        let Some(panel) = self.drawer_panel(&tab, false, window, cx) else {
+            return Err(content);
+        };
+        let card = Card {
+            left: WIDTH,
+            top: 0.,
+            width,
+            bottom: 0.,
+        };
+        let colors = (style::paper(), style::edge(), style::ink());
+        let under = ui_kit::sheet(joined, card, false, colors, FONT).into_any_element();
+        let main = div()
+            .size_full()
+            .flex()
+            .child(div().flex_none().w(px(width)).h_full().child(panel))
+            .child(content)
+            .into_any_element();
+        Ok([under, main, self.edge(WIDTH + width, 0., cx)])
+    }
+
     pub(super) fn columns(
         &self,
         body: AnyElement,
@@ -253,8 +306,13 @@ impl Frame {
     ) -> AnyElement {
         let docks = self.docks(window);
         let floats = self.drawer_shown(window) && !docks;
+        if floats && !self.drawer.drawn.replace(true) {
+            self.drawer.rise.set(0.);
+        }
         self.drawer.drawn.set(self.drawer_shown(window));
-        let card = floats;
+        let out = ui_kit::motion::presence("drawer", floats, window, cx);
+        let parts = !floats && !docks && !self.on_page() && out > 0.;
+        let covered = floats && out >= 1.;
         let tabs = self.tabs(window, cx);
         let places = ui_kit::binder::layout(&tabs, FONT, TOP);
         let joined = tabs.iter().zip(&places).find(|(t, _)| t.joined);
@@ -265,54 +323,28 @@ impl Frame {
             .h_full()
             .flex()
             .flex_col()
-            .child(self.header(!docks && !card, card, cx))
-            .child(div().flex_1().min_h_0().child(body));
-        let colors = (style::paper(), style::edge(), style::ink());
+            .child(self.header(!docks && !covered, covered, cx))
+            .child(div().flex_1().min_h_0().child(body))
+            .into_any_element();
         let width = self.drawn_width(window);
         if self.drawer_shown(window) {
             self.fit_drawer(width, cx);
         }
-        let mut under = None;
-        let mut grip = None;
-        let main = match docks
-            .then(|| self.drawer_panel(false, window, cx))
-            .flatten()
-        {
-            Some(panel) => {
-                let card = Card {
-                    left: WIDTH,
-                    top: 0.,
-                    width,
-                    bottom: 0.,
-                };
-                under = Some(ui_kit::sheet(joined.clone(), card, false, colors, FONT));
-                grip = Some(self.edge(WIDTH + width, 0., cx));
-                div()
-                    .size_full()
-                    .flex()
-                    .child(div().flex_none().w(px(width)).h_full().child(panel))
-                    .child(content)
-                    .into_any_element()
-            }
-            None => content.into_any_element(),
+        let (under, main, grip) = match docks {
+            true => match self.docked(content, joined.clone(), width, window, cx) {
+                Ok([under, main, grip]) => (Some(under), main, Some(grip)),
+                Err(content) => (None, content, None),
+            },
+            false => (None, content, None),
         };
+        if floats {
+            let showing = (self.drawer.shows().clone(), joined);
+            *self.drawer.parting.borrow_mut() = Some(showing);
+        }
+        let card = (floats || parts).then(|| self.drawer.parting.borrow().clone());
         let over = card
-            .then(|| self.drawer_panel(true, window, cx))
             .flatten()
-            .map(|panel| {
-                let card = Card {
-                    left: WIDTH,
-                    top: INSET,
-                    width,
-                    bottom: INSET,
-                };
-                let sheet = ui_kit::sheet(joined.filter(|_| floats), card, true, colors, FONT);
-                div()
-                    .absolute()
-                    .size_full()
-                    .child(sheet.content(panel))
-                    .child(self.edge(WIDTH + width, INSET, cx))
-            });
+            .and_then(|c| self.floating_card(c, out, width, window, cx));
         div()
             .size_full()
             .relative()
@@ -331,4 +363,9 @@ impl Frame {
             .children(self.tab_menu.as_ref().map(|m| m.menu.clone()))
             .into_any_element()
     }
+}
+
+/// Each tab's view comes in as its own, though the Inbox's tree may share its notebook's root.
+pub(super) fn view_id(tab: &Key) -> String {
+    format!("drawer-view-{tab:?}")
 }

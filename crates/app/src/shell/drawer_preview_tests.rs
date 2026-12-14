@@ -4,10 +4,12 @@ use super::drawer_tests::{
 };
 use super::frame::Shown;
 use super::history::Step as Move;
+use super::notebook_page_tests::drawn;
 use super::tests::{app, frame, real, step_key};
-use gpui::VisualTestContext;
+use gpui::{Modifiers, VisualTestContext, px};
 use runtime::spine::Key;
 use std::path::Path;
+use std::time::Duration;
 use ui_kit::Controls;
 
 pub(super) fn rest_on_tab(cx: &mut VisualTestContext, root: &Path) {
@@ -335,4 +337,38 @@ fn resting_on_a_tab_previews_its_notebook_in_the_floating_drawer_and_a_click_on_
             assert!(tree_is_chosen(cx), "{case}: docked, the chosen tab's tree");
         }
     }
+}
+
+#[test]
+fn a_floating_drawer_slides_away_on_the_notebook_it_previewed_and_is_gone_once_put_away() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let (_, work, cx) = plan(&mut app, &real(&dir));
+    cx.update(|_, cx| cx.set_reduce_motion(false));
+    let personal = root_of(&work).join("personal");
+    rest_on_tab(cx, &personal);
+    let ideas = row(&personal.join("ideas.org"));
+    assert!(drawn(cx, &ideas), "previewing personal");
+    cx.simulate_mouse_move(gpui::point(px(900.), px(600.)), None, Modifiers::none());
+    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.run_until_parked();
+    assert_eq!(drawer(cx), CLOSED, "the pointer away, it goes");
+    assert_eq!(chosen(cx), "work", "back to the lit tab");
+    cx.executor().advance_clock(Duration::from_millis(40));
+    assert!(drawn(cx, &ideas), "sliding away, on personal still");
+    cx.executor().advance_clock(Duration::from_millis(500));
+    assert!(!drawn(cx, &ideas), "put away, gone");
+}
+
+#[test]
+fn each_tab_s_view_comes_in_as_its_own_though_the_inbox_shares_its_notebook_s_root() {
+    let work = Path::new("/notes/work");
+    let tabs = [
+        Key::Home,
+        Key::Inbox,
+        Key::Notebook(work.to_path_buf()),
+        Key::Notebook(work.join("inbox")),
+    ];
+    let ids: std::collections::HashSet<_> = tabs.iter().map(super::drawer_view::view_id).collect();
+    assert_eq!(ids.len(), tabs.len(), "{ids:?}");
 }

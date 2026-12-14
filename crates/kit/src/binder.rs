@@ -305,6 +305,7 @@ pub struct Sheet {
     edge: Hsla,
     ink: Hsla,
     font: &'static [u8],
+    reveal: f32,
     content: Option<AnyElement>,
 }
 
@@ -325,11 +326,19 @@ pub fn sheet(
         edge,
         ink,
         font,
+        reveal: 1.,
         content: None,
     }
 }
 
 impl Sheet {
+    /// Draws the card out from its left edge only so far, from 0 to 1, its content held in place.
+    /// Its outline, shadow, and content come in with it; its paper is never see-through.
+    pub fn reveal(mut self, part: f32) -> Self {
+        self.reveal = part.clamp(0., 1.);
+        self
+    }
+
     pub fn content(mut self, content: impl IntoElement) -> Self {
         self.content = Some(content.into_any_element());
         self
@@ -341,13 +350,14 @@ impl RenderOnce for Sheet {
         let (card, floating, fill, edge, ink) =
             (self.card, self.floating, self.fill, self.edge, self.ink);
         let round = if floating { CARD_ROUND } else { 0. };
+        let (reveal, out) = (self.reveal, card.width * self.reveal);
         let tab = self.tab.clone();
         let paint = canvas(
             |_, _, _| {},
             move |b: Bounds<Pixels>, _, window, _| {
                 let (ox, oy) = (f32::from(b.left()), f32::from(b.top()));
                 let (l, t) = (ox + card.left, oy + card.top);
-                let r = l + card.width;
+                let r = l + out;
                 let bot = f32::from(b.bottom()) - card.bottom;
                 let mut corners = vec![
                     corner(point(px(l), px(t)), round),
@@ -362,13 +372,13 @@ impl RenderOnce for Sheet {
                     window.paint_path(path, fill);
                 }
                 if let Some(path) = smooth(&crisp(&corners), Some(1.)) {
-                    window.paint_path(path, edge);
+                    window.paint_path(path, edge.opacity(reveal));
                 }
             },
         );
-        let shadow = floating.then(|| {
+        let shadow = (floating && out >= 1.).then(|| {
             let fall = gpui::BoxShadow {
-                color: ink.opacity(0.12),
+                color: ink.opacity(0.12 * reveal * reveal),
                 offset: point(px(3.), px(6.)),
                 blur_radius: px(20.),
                 spread_radius: px(0.),
@@ -379,8 +389,8 @@ impl RenderOnce for Sheet {
                 .left(px(card.left))
                 .top(px(card.top))
                 .bottom(px(card.bottom))
-                .w(px(card.width))
-                .rounded(px(round))
+                .w(px(out))
+                .rounded(px(round.min(out / 2.)))
                 .shadow(vec![fall])
         });
         let tab = self.tab.map(|(t, p)| {
@@ -407,16 +417,21 @@ impl RenderOnce for Sheet {
                     }
                 })
         });
+        let held = div()
+            .relative()
+            .h_full()
+            .w(px(card.width))
+            .opacity(0.5 + 0.5 * reveal);
         let content = div()
             .absolute()
             .left(px(card.left))
             .top(px(card.top))
             .bottom(px(card.bottom))
-            .w(px(card.width))
-            .rounded(px(round))
+            .w(px(out))
+            .rounded(px(round.min(out / 2.)))
             .overflow_hidden()
             .occlude()
-            .children(self.content);
+            .child(held.children(self.content));
         div()
             .absolute()
             .size_full()
