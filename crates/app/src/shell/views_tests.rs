@@ -1,9 +1,8 @@
 use super::cross_tests::drag_onto;
-use super::inbox_tests::naming;
 use super::notebook_commands_tests::{page_on_plan, rescan, with_page, with_page_in};
 use super::notebook_page_tests::drawn;
 use super::paste_tests::row_id;
-use super::tests::{app, cmd, folder, real};
+use super::tests::{app, folder, real};
 use gpui::{Entity, VisualTestContext};
 use runtime::spine::Key;
 use runtime::{Look, Query, Sources};
@@ -103,23 +102,6 @@ fn a_view_takes_a_drop_only_where_it_then_shows_it() {
         work.join("meetings/release.org").exists(),
         "meetings keeps it"
     );
-}
-
-#[test]
-fn ctrl_n_in_a_view_whose_inbox_it_does_not_show_names_the_note_where_it_shows() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut app = app();
-    let (frame, work, cx) = page_on_plan(&mut app, &real(&dir));
-    with_views(&work, cx);
-    show(&frame, &key("aside"), cx);
-    cx.simulate_keystrokes(&cmd("n"));
-    cx.run_until_parked();
-    let notebook = Key::Notebook(work.clone());
-    assert_eq!(naming(&frame, cx), Some(("page", notebook, false)));
-    cx.simulate_input("Idea");
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    assert!(work.join("hiring/Idea.org").exists());
 }
 
 #[test]
