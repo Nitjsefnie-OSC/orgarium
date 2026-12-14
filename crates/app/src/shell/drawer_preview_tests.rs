@@ -372,3 +372,52 @@ fn each_tab_s_view_comes_in_as_its_own_though_the_inbox_shares_its_notebook_s_ro
     let ids: std::collections::HashSet<_> = tabs.iter().map(super::drawer_view::view_id).collect();
     assert_eq!(ids.len(), tabs.len(), "{ids:?}");
 }
+
+/// The pointer over a control for no time at all.
+fn pass_over(cx: &mut VisualTestContext, name: &str) {
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let at = cx.update(|_, cx| Controls::get(cx, name)).unwrap().center();
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    cx.run_until_parked();
+}
+
+fn pass(cx: &mut VisualTestContext, x: f32, y: f32, wait: u64) {
+    cx.simulate_mouse_move(gpui::point(px(x), px(y)), None, Modifiers::none());
+    cx.executor().advance_clock(Duration::from_millis(wait));
+    cx.run_until_parked();
+}
+
+#[test]
+fn the_pointer_going_fast_shows_each_tab_it_crosses_at_once_and_going_by_the_spine_opens_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let (_, work, cx) = plan(&mut app, &real(&dir));
+    let personal = root_of(&work).join("personal");
+    pass_over(cx, &tab(&personal));
+    assert_eq!(
+        shows(cx).as_deref(),
+        Some("personal"),
+        "opened by a tab at once"
+    );
+    pass_over(cx, "tab-home");
+    assert_eq!(shows(cx).as_deref(), Some("Home"), "the next tab at once");
+    pass_over(cx, &tab(&work));
+    assert_eq!(shows(cx).as_deref(), Some("work"));
+    pass(cx, 900., 600., 40);
+    pass(cx, 150., 600., 500);
+    assert_eq!(
+        drawer(cx),
+        FLOATING,
+        "out of it and straight back, it stays"
+    );
+    pass(cx, 900., 600., 500);
+    assert_eq!(drawer(cx), CLOSED);
+    pass(cx, 20., 600., 20);
+    pass(cx, 900., 600., 500);
+    assert_eq!(
+        drawer(cx),
+        CLOSED,
+        "the pointer going by the spine opens nothing"
+    );
+}
