@@ -86,6 +86,8 @@ mod tests;
 pub mod ui_state;
 #[cfg(test)]
 mod ui_state_tests;
+#[cfg(test)]
+mod views_tests;
 
 pub(crate) use doc::load_note;
 pub use notebooks::read_config;

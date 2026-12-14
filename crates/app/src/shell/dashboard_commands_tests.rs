@@ -93,3 +93,31 @@ fn a_recent_note_s_x_and_a_notebook_s_tab_menu_take_them_off_their_lists_and_lea
         "and its tab is gone"
     );
 }
+
+#[test]
+fn removing_a_notebook_s_tab_leaves_the_view_of_it_that_was_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = real(&dir);
+    let mut app = app();
+    let (frame, config, cx) = dashboard(&mut app, &root);
+    let work = root.join("work");
+    let query = runtime::Query {
+        sources: runtime::Sources::Folders(vec![work.join("a")]),
+        filter: None,
+    };
+    config
+        .add_view("a", &query, None, &Default::default())
+        .unwrap();
+    let read = super::notebooks::read_config_in(Some(config.clone())).unwrap();
+    cx.update(|_, cx| super::registry::set_config(read, cx));
+    let view = runtime::spine::Key::View("a".into());
+    cx.update(|window, cx| frame.update(cx, |f, cx| f.show_page(view.clone(), window, cx)));
+    cx.run_until_parked();
+    let lit = |cx: &mut VisualTestContext| frame.read_with(cx, |f, cx| f.lit(cx));
+    assert_eq!(lit(cx), view);
+    press(cx, &tab(&work), MouseButton::Right);
+    press(cx, "menu-Remove from notebooks", MouseButton::Left);
+    assert_eq!(lit(cx), runtime::spine::Key::Home, "the view went with it");
+    let chosen = frame.read_with(cx, |f, _| f.drawer.chosen.clone());
+    assert_ne!(chosen, view);
+}

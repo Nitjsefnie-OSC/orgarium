@@ -88,7 +88,7 @@ impl NotebookTree {
             return;
         };
         let entries: Vec<(&'static str, Action)> = match (&row, id) {
-            (Row::Folder(_), None) => [
+            (Row::Folder(dir), None) => [
                 ("New note here", Action::NewNoteHere),
                 ("New folder here", Action::NewFolderHere),
                 ("Paste", Action::Paste),
@@ -96,6 +96,7 @@ impl NotebookTree {
             ]
             .into_iter()
             .filter(|(_, a)| self.trees() || *a != Action::NewFolderHere)
+            .filter(|(_, a)| *a != Action::Reveal || self.made(dir, cx))
             .collect(),
             (Row::Note(_), _) => vec![
                 ("Open", Action::Open),
@@ -289,6 +290,10 @@ impl NotebookTree {
         };
         let task = files::trash_path(self.root.clone(), row.path().clone(), cx);
         self.after(task, |_, _| {}, cx);
+    }
+
+    fn made(&self, dir: &Path, cx: &App) -> bool {
+        *dir == self.root || self.here(cx).folders().iter().any(|f| f == dir)
     }
 
     /// Where what is put at a row goes: the folder it is or is in, where the tree shows

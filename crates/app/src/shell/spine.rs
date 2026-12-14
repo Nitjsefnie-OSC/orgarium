@@ -38,12 +38,14 @@ impl Frame {
                         "tab-inbox".to_owned(),
                         Some(Icon::Inbox),
                     ),
-                    key => (
+                    Key::Notebook(root) => (
                         spine_tabs::theme(tab, &spine).tab(),
-                        format!(
-                            "tab-{}",
-                            runtime::encode_path(key.root().unwrap_or(std::path::Path::new("")))
-                        ),
+                        format!("tab-{}", runtime::encode_path(root)),
+                        None,
+                    ),
+                    Key::View(view) => (
+                        spine_tabs::theme(tab, &spine).tab(),
+                        format!("tab-view-{view}"),
                         None,
                     ),
                 };
@@ -68,7 +70,7 @@ impl Frame {
                         _ = weak.update(cx, |f, cx| f.tab_menu(tab, at, window, cx));
                     }));
                 }
-                if tab.reach(&spine).is_some() {
+                if tab.put(&spine).is_some_and(|p| p.tab == *key) {
                     drawn.drops = Some(drops(key, cx));
                 }
                 drawn.front = hovered.as_ref() == Some(key);

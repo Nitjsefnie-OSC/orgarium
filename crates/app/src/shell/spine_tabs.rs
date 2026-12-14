@@ -28,8 +28,8 @@ pub(super) fn theme(tab: &Tab, spine: &[Tab]) -> Theme {
             theme::for_folder(&folder.unwrap_or_default())
         }
         (runtime::Tab::View { .. }, Some(notebook)) => theme(&notebook, spine),
-        (runtime::Tab::View { look, .. }, None) => {
-            theme::for_folder(look.name.as_deref().unwrap_or_default())
+        (runtime::Tab::View { id, look, .. }, None) => {
+            theme::for_folder(look.name.as_deref().unwrap_or(id))
         }
     })
 }
