@@ -45,7 +45,7 @@ A decoration styles a range, hides it until the caret enters, hangs it left of t
 - *One decider per note.* ~NoteState~ is a pure state machine. It takes an input, such as an edit, a timer, a finished read or write, or a lease, and returns effects. ~DocumentStore~ runs the effects and decides nothing itself.
 - *Leases.* An open menu, date picker, or link field holds a lease on its note. The store does not reload a leased note, and checks the disk again when the lease ends.
 - *Saving.* A save writes a temporary file and renames it over the note, only if the file still has the hash the note was read with. Otherwise the header offers Reload and Keep mine. A deleted note is a state of its own, not an empty file.
-- *The notebook.* One ~Notebook~ per folder owns the watcher, the scan, and a pure ~LiveIndex~. Each file's entry carries a generation, so an older read never replaces a newer one and a deleted note stays deleted. The app reads immutable snapshots.
+- *The notebook.* One ~Notebook~ per folder owns the watcher, the scan, and a pure ~LiveIndex~. Each file's entry carries a generation, so an older read never replaces a newer one and a deleted note stays deleted. The app reads immutable snapshots. A snapshot shares with the one before it every note a change left alone, and builds its maps of ids and links the first time something asks.
 - *One process.* The first launch holds a file lock and listens on a local socket. A later launch hands its notes over and exits. A note that is already open gets its window focused.
 - *Leaving.* Close, quit, and Unix signals flush through one path with a 2-second deadline, and check again in the same turn that they act. The recent notes keep each note's caret, so a note opens again where it was left.
 

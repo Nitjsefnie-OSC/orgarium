@@ -182,7 +182,11 @@ fn the_index_finds_the_notes_under_a_folder_and_the_links_into_it_or_to_an_id() 
     let index = Index::from_notes(nb.to_path_buf(), notes.collect(), true);
     let paths =
         |notes: Vec<&notebook::Note>| -> Vec<_> { notes.iter().map(|n| n.path.clone()).collect() };
-    let under = index.notes_under(&at("f")).iter().collect();
+    let under = index
+        .notes_under(&at("f"))
+        .iter()
+        .map(|n| n.as_ref())
+        .collect();
     assert_eq!(
         paths(under),
         [at("f/g/m.org"), at("f/n.org")],

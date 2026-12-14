@@ -5,7 +5,13 @@ use org_model::{AtomKind, BlockKind, MarkKind};
 fn corpus_id_links_resolve() {
     let mut notes: Vec<_> = testkit::corpus_roots()
         .iter()
-        .flat_map(|root| notebook::Index::scan(root).notes().to_vec())
+        .flat_map(|root| {
+            notebook::Index::scan(root)
+                .notes()
+                .iter()
+                .map(|n| notebook::Note::clone(n))
+                .collect::<Vec<_>>()
+        })
         .collect();
     notes.sort_by(|a, b| (&a.path, a.heading, &a.id).cmp(&(&b.path, b.heading, &b.id)));
     notes.dedup();
