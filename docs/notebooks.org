@@ -27,7 +27,7 @@ The app writes nothing into a notebook: no marker, no settings folder, no cache.
 
 - The ~.org~ files under the notebook, skipping hidden folders.
 - In a git repository, the scan follows ~.gitignore~, ~.git/info/exclude~, and the global git excludes, through the ~ignore~ crate. Outside one there is nothing to follow.
-- The watcher skips what the scan skips, so a build writing to ~target/~ does not wake the index.
+- The watcher skips what the scan skips, so a build writing to ~target/~ does not wake the index. On Linux the scan adds a watch to each folder it keeps, before reading it, so a skipped folder is never watched and opening a notebook walks only what the scan reads. Elsewhere one watch covers the whole notebook, and changes in skipped folders are dropped as they arrive.
 
 * Tabs are views
 

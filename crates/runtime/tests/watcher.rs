@@ -2,7 +2,10 @@ use gpui::{AppContext, TestAppContext};
 use notebook::{Index, Scope};
 use notify::event::{CreateKind, Event, EventKind, ModifyKind, RemoveKind, RenameMode};
 use runtime::test_support::IoPause;
-use runtime::{DocumentStore, Notebook, WATCH_DEBOUNCE, WatchEvent, WatchSource, start_os_watcher};
+use runtime::{
+    DocumentStore, Notebook, WATCH_DEBOUNCE, WatchEvent, WatchSource, start_os_watcher,
+    walk_watched,
+};
 use std::fs;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -177,27 +180,55 @@ async fn directory_create_rename_and_remove_trigger_rescan(cx: &mut TestAppConte
 }
 
 #[test]
-fn real_os_watcher_reports_org_file_modifications() {
+fn real_os_watcher_reports_changes_in_the_folders_a_walk_enters_and_none_it_skips() {
     let dir = tempfile::tempdir().unwrap();
     let root = runtime::canonicalize(dir.path()).unwrap();
-    let note = root.join("note.org");
-    fs::write(&note, "initial\n").unwrap();
-
-    let (_watcher, rx) = start_os_watcher(&Scope::Folder(root.clone())).unwrap();
+    fs::create_dir_all(root.join(".git")).unwrap();
+    fs::write(root.join(".gitignore"), "target/\n").unwrap();
+    let built = root.join("target/debug/built.org");
+    let note = root.join("deep/er/note.org");
+    for path in [&built, &note] {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "initial\n").unwrap();
+    }
+    let scope = Scope::Folder(root.clone());
+    let (watches, rx) = start_os_watcher(&scope).unwrap();
+    walk_watched(&scope, Some(&watches), || false);
+    fs::write(&built, "updated\n").unwrap();
     fs::write(&note, "updated\n").unwrap();
+    let seen = seen_until(&rx, &note);
+    if cfg!(any(target_os = "linux", target_os = "android")) {
+        let under_target = seen.iter().any(|p| p.starts_with(root.join("target")));
+        assert!(
+            !under_target,
+            "inotify never watches a folder the walk skips"
+        );
+    }
 
+    let fresh = root.join("fresh/n.org");
+    fs::create_dir_all(fresh.parent().unwrap()).unwrap();
+    fs::write(&fresh, "initial\n").unwrap();
+    walk_watched(&scope, Some(&watches), || false);
+    fs::write(&fresh, "updated\n").unwrap();
+    seen_until(&rx, &fresh);
+}
+
+fn seen_until(
+    rx: &async_channel::Receiver<notify::Result<Event>>,
+    want: &std::path::Path,
+) -> Vec<std::path::PathBuf> {
     let deadline = Instant::now() + Duration::from_secs(3);
-    let mut saw_note = false;
-    while Instant::now() < deadline && !saw_note {
-        if let Ok(Ok(ev)) = rx.try_recv() {
-            if ev.paths.iter().any(|p| p == &note) {
-                saw_note = true;
-            }
-        } else {
-            std::thread::sleep(Duration::from_millis(15));
+    let mut seen = Vec::new();
+    while Instant::now() < deadline {
+        match rx.try_recv() {
+            Ok(Ok(ev)) => seen.extend(ev.paths),
+            _ => std::thread::sleep(Duration::from_millis(15)),
+        }
+        if seen.iter().any(|p| p == want) {
+            return seen;
         }
     }
-    assert!(saw_note, "OS watcher observed modification to note.org");
+    panic!("the watcher never reported {}", want.display());
 }
 
 #[gpui::test]

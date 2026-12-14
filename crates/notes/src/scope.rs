@@ -34,7 +34,11 @@ impl Scope {
         }
     }
 
-    pub fn scan(&self, mut cancelled: impl FnMut() -> bool) -> Scan {
+    pub fn scan(&self, cancelled: impl FnMut() -> bool) -> Scan {
+        self.walk(cancelled, |_| {})
+    }
+
+    pub fn walk(&self, mut cancelled: impl FnMut() -> bool, mut enter: impl FnMut(&Path)) -> Scan {
         let mut filter = self.filter();
         let root = match self {
             Scope::Loose(file) => {
@@ -73,6 +77,7 @@ impl Scope {
             if cancelled() {
                 break;
             }
+            enter(&dir);
             if filter.git {
                 filter.read_rules(&dir, &dir.join(".gitignore"));
             }

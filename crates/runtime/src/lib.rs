@@ -42,4 +42,4 @@ pub use recent::{RECENT_LIMIT, RecentNote, RecentNotes, RecentWriter, load_recen
 pub use signals::{QuitSignal, QuitSignals};
 pub use state::{default_log_path, default_recent_path, default_ui_path};
 pub use store::{AUTOSAVE_DELAY, DocumentStore, FlushResult, NoteReader, StoreEvent};
-pub use watch::{WATCH_DEBOUNCE, WatchEvent, WatchSource, start_os_watcher};
+pub use watch::{WATCH_DEBOUNCE, WatchEvent, WatchSource, Watches, start_os_watcher, walk_watched};

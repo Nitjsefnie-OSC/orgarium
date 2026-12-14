@@ -117,6 +117,14 @@ fn in_a_repository_the_scan_follows_its_ignore_files() {
     }
     let repo = Scope::Folder(root.clone());
     assert_eq!(found(&repo), ["a.org", "docs/keep.tmp.org", "docs/n.org"]);
+    let mut entered = Vec::new();
+    repo.walk(|| false, |dir| entered.push(dir.to_path_buf()));
+    entered.sort();
+    assert_eq!(
+        entered,
+        [root.clone(), root.join("docs")],
+        "the walk enters only the folders it keeps, so only those are watched"
+    );
     let docs = Scope::Folder(root.join("docs"));
     assert_eq!(
         found(&docs),

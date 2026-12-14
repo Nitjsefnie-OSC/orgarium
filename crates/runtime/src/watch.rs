@@ -1,10 +1,11 @@
 use crate::notebook::Notebook;
 use gpui::{AsyncApp, WeakEntity};
-use notebook::{Filter, Scope};
+use notebook::{Filter, Scan, Scope};
 use notify::event::{CreateKind, ModifyKind, RemoveKind};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 
 pub const WATCH_DEBOUNCE: Duration = Duration::from_millis(100);
@@ -20,22 +21,42 @@ pub enum WatchSource {
     Channel(async_channel::Receiver<notify::Result<Event>>),
 }
 
+const PER_FOLDER: bool = cfg!(any(target_os = "linux", target_os = "android"));
+
+pub struct Watches(Mutex<RecommendedWatcher>);
+
+impl Watches {
+    pub fn enter(&self, dir: &Path) {
+        if !PER_FOLDER {
+            return;
+        }
+        if let Ok(mut watcher) = self.0.lock() {
+            _ = watcher.watch(dir, RecursiveMode::NonRecursive);
+        }
+    }
+}
+
+pub fn walk_watched(
+    scope: &Scope,
+    watches: Option<&Watches>,
+    cancelled: impl FnMut() -> bool,
+) -> Scan {
+    scope.walk(cancelled, |dir| watches.iter().for_each(|w| w.enter(dir)))
+}
+
 pub fn start_os_watcher(
     scope: &Scope,
-) -> notify::Result<(
-    RecommendedWatcher,
-    async_channel::Receiver<notify::Result<Event>>,
-)> {
+) -> notify::Result<(Watches, async_channel::Receiver<notify::Result<Event>>)> {
     let (tx, rx) = async_channel::unbounded();
     let mut watcher = notify::recommended_watcher(move |res| {
         let _ = tx.try_send(res);
     })?;
     let mode = match scope {
-        Scope::Folder(_) => RecursiveMode::Recursive,
-        Scope::Loose(_) => RecursiveMode::NonRecursive,
+        Scope::Folder(_) if !PER_FOLDER => RecursiveMode::Recursive,
+        _ => RecursiveMode::NonRecursive,
     };
     watcher.watch(scope.root(), mode)?;
-    Ok((watcher, rx))
+    Ok((Watches(Mutex::new(watcher)), rx))
 }
 
 pub(crate) async fn debounce_loop(
