@@ -1,6 +1,7 @@
 use super::drawer_preview_tests::{pass, pass_over};
 use super::drawer_tests::{click, drawer, key, plan, tab};
-use super::tests::{app, real};
+use super::spine::WIDTH;
+use super::tests::{app, frame, real};
 use gpui::{SharedString, VisualTestContext};
 use runtime::spine::Key;
 use std::collections::BTreeMap;
@@ -17,54 +18,109 @@ const DOCKED: (bool, bool) = (true, true);
 type Step = fn(&mut VisualTestContext, &Path);
 type In = fn(&Path) -> Key;
 
-fn steps() -> Vec<(&'static str, Step, (bool, bool), In)> {
+#[derive(Clone, Copy, Debug)]
+enum Out {
+    Spine,
+    Floating,
+    Docked,
+    Full,
+}
+
+struct Case {
+    step: &'static str,
+    act: Step,
+    drawer: (bool, bool),
+    shows: In,
+    sweep: Option<(Out, Out)>,
+}
+
+fn case(step: &'static str, act: Step, drawer: (bool, bool), shows: In) -> Case {
+    let sweep = None;
+    Case {
+        step,
+        act,
+        drawer,
+        shows,
+        sweep,
+    }
+}
+
+fn swept(step: &'static str, act: Step, drawer: (bool, bool), sweep: (Out, Out)) -> Case {
+    let (shows, sweep) = (lit as In, Some(sweep));
+    Case {
+        step,
+        act,
+        drawer,
+        shows,
+        sweep,
+    }
+}
+
+fn cases() -> Vec<Case> {
+    let expand: Step = |cx, _| click(cx, "drawer-notebook");
+    let contract: Step = |cx, _| click(cx, "contract");
+    let pin: Step = |cx, _| cx.simulate_keystrokes(key());
     vec![
-        ("closed on a note", |_, _| {}, CLOSED, lit),
-        (
+        case("closed on a note", |_, _| {}, CLOSED, lit),
+        case(
             "opens on the lit tab",
             |cx, w| pass_over(cx, &tab(w)),
             FLOATING,
             lit,
         ),
-        (
+        case(
             "previews the next tab",
             |cx, w| pass_over(cx, &tab(&next(w))),
             FLOATING,
             |w| Key::Notebook(next(w)),
         ),
-        (
+        case(
             "previews a far tab",
             |cx, _| pass_over(cx, "tab-home"),
             FLOATING,
             |_| Key::Home,
         ),
-        (
+        case(
             "back on the lit tab",
             |cx, w| pass_over(cx, &tab(w)),
             FLOATING,
             lit,
         ),
-        ("goes", |cx, _| pass(cx, 900., 600., 0), CLOSED, lit),
-        ("docked", |cx, _| cx.simulate_keystrokes(key()), DOCKED, lit),
-        (
+        case("goes", |cx, _| pass(cx, 900., 600., 0), CLOSED, lit),
+        case("docked", pin, DOCKED, lit),
+        case(
             "docked, a tab hovered",
             |cx, w| pass_over(cx, &tab(&next(w))),
             DOCKED,
             lit,
         ),
-        (
-            "popped out",
-            |cx, _| cx.simulate_keystrokes(key()),
-            FLOATING,
-            lit,
-        ),
-        (
-            "the notebook's page",
-            |cx, _| click(cx, "drawer-notebook"),
+        case("popped out", pin, FLOATING, lit),
+        swept(
+            "grown to its page",
+            expand,
             CLOSED,
-            lit,
+            (Out::Floating, Out::Full),
         ),
-        (
+        swept(
+            "back into the note",
+            contract,
+            CLOSED,
+            (Out::Full, Out::Spine),
+        ),
+        case("docked again", pin, DOCKED, lit),
+        swept(
+            "grown from docked",
+            expand,
+            CLOSED,
+            (Out::Docked, Out::Full),
+        ),
+        swept(
+            "back into the dock",
+            contract,
+            DOCKED,
+            (Out::Full, Out::Docked),
+        ),
+        case(
             "Home's page",
             |cx, _| click(cx, "tab-home"),
             CLOSED,
@@ -87,49 +143,106 @@ fn every_frame_draws_each_tab_once_and_the_edge_whole_round_the_open_ones() {
     let mut app = app();
     let (_, work, cx) = plan(&mut app, &real(&dir));
     cx.update(|_, cx| cx.set_reduce_motion(false));
-    for (step, act, state, shows) in steps() {
-        let mut pages = vec![column(cx)];
-        act(cx, &work);
-        for frame in 0..14 {
+    for c in cases() {
+        let step = c.step;
+        let (mut notes, mut sweeps) = (vec![left_of(cx, "note-body")], Vec::new());
+        (c.act)(cx, &work);
+        for frame in 0..16 {
             check(cx, &format!("{step}, frame {frame}"));
-            pages.push(column(cx));
+            notes.push(left_of(cx, "note-body"));
+            sweeps.extend(width_of(cx, "sweep"));
             cx.executor().advance_clock(Duration::from_millis(16));
         }
-        let travel = (pages[pages.len() - 1] - pages[0]).abs();
-        let most = pages
-            .windows(2)
-            .map(|w| (w[1] - w[0]).abs())
-            .fold(0., f32::max);
-        assert!(
-            most <= travel / 2. + 1.,
-            "{step}: the page jumps {most} of {travel}"
-        );
-        assert_eq!(drawer(cx), state, "{step}");
-        let paper = cx.update(|_, cx| super::columns::theme_of(&shows(&work), cx).paper);
-        let (open, sheets) = cx.update(|_, cx| {
-            let c = cx.global::<Controls>();
-            let open = c.edge.iter().filter_map(|e| match *e {
-                Edge::Fill { paper, .. } => Some(paper),
-                _ => None,
-            });
-            (open.collect::<Vec<_>>(), c.sheets.clone())
-        });
-        assert_eq!(
-            open,
-            vec![paper],
-            "{step}: one tab open, in the paper of what it opens into"
-        );
-        if state == FLOATING {
-            assert!(
-                sheets.contains(&paper),
-                "{step}: the drawer in the paper of what it shows"
-            );
+        let notes: Vec<f32> = notes.into_iter().flatten().collect();
+        smooth(&notes, &format!("{step}: the note"));
+        smooth(&sweeps, &format!("{step}: the sweep"));
+        assert_eq!(!sweeps.is_empty(), c.sweep.is_some(), "{step}: swept");
+        if let Some((from, to)) = c.sweep {
+            let ends = (out(cx, from), out(cx, to));
+            sweeps_from_to(cx, &sweeps, ends, step);
         }
+        assert_eq!(drawer(cx), c.drawer, "{step}");
+        papers(cx, (c.shows)(&work), c.drawer, step);
     }
 }
 
-fn column(cx: &mut VisualTestContext) -> f32 {
-    cx.update(|_, cx| Controls::get(cx, "page-column").map_or(0., |b| f32::from(b.left())))
+fn sweeps_from_to(cx: &mut VisualTestContext, sweeps: &[f32], (from, to): (f32, f32), step: &str) {
+    let toward = to - from;
+    let way = toward.signum();
+    let between = |w: &f32| (w - from) * way >= -1.5 && (to - w) * way >= -1.5;
+    assert!(
+        sweeps.iter().all(between),
+        "{step}: swept outside {from}..{to}: {sweeps:?}"
+    );
+    let one_way = sweeps.windows(2).all(|w| (w[1] - w[0]) * way >= -0.5);
+    assert!(one_way, "{step}: swept back and forth: {sweeps:?}");
+    let last = sweeps[sweeps.len() - 1];
+    let near = toward.abs() * 0.05 + 1.;
+    assert!(
+        (last - to).abs() <= near,
+        "{step}: stopped at {last}, not {to}"
+    );
+    if to < out(cx, Out::Full) {
+        let note = left_of(cx, "note-body").unwrap();
+        assert_eq!(
+            note,
+            WIDTH + to,
+            "{step}: the note ends at {note}, not beside {to}"
+        );
+    }
+}
+
+fn papers(cx: &mut VisualTestContext, shows: Key, drawer: (bool, bool), step: &str) {
+    let paper = cx.update(|_, cx| super::columns::theme_of(&shows, cx).paper);
+    let (open, sheets) = cx.update(|_, cx| {
+        let c = cx.global::<Controls>();
+        let open = c.edge.iter().filter_map(|e| match *e {
+            Edge::Fill { paper, .. } => Some(paper),
+            _ => None,
+        });
+        (open.collect::<Vec<_>>(), c.sheets.clone())
+    });
+    assert_eq!(
+        open,
+        vec![paper],
+        "{step}: one tab open, in the paper of what it opens into"
+    );
+    if drawer == FLOATING {
+        assert!(
+            sheets.contains(&paper),
+            "{step}: the drawer in the paper of what it shows"
+        );
+    }
+}
+
+fn smooth(at: &[f32], what: &str) {
+    let travel = at.first().zip(at.last()).map_or(0., |(a, b)| (b - a).abs());
+    let most = at
+        .windows(2)
+        .map(|w| (w[1] - w[0]).abs())
+        .fold(0., f32::max);
+    assert!(most <= travel / 2. + 1., "{what} jumps {most} of {travel}");
+}
+
+fn out(cx: &mut VisualTestContext, out: Out) -> f32 {
+    let frame = frame(cx);
+    cx.update(|window, cx| {
+        let f = frame.read(cx);
+        match out {
+            Out::Spine => 0.,
+            Out::Floating => f.fitted(f.drawer.float_width, window),
+            Out::Docked => f.fitted(f.drawer.width, window),
+            Out::Full => f32::from(window.viewport_size().width) - WIDTH,
+        }
+    })
+}
+
+fn left_of(cx: &mut VisualTestContext, name: &str) -> Option<f32> {
+    cx.update(|_, cx| Controls::get(cx, name).map(|b| f32::from(b.left())))
+}
+
+fn width_of(cx: &mut VisualTestContext, name: &str) -> Option<f32> {
+    cx.update(|_, cx| Controls::get(cx, name).map(|b| f32::from(b.size.width)))
 }
 
 fn check(cx: &mut VisualTestContext, at: &str) {
