@@ -18,7 +18,7 @@ pub(super) const MARK: &str = "mark";
 impl Frame {
     pub(super) fn tabs(
         &self,
-        open: &[Key],
+        open: &Key,
         cx: &mut Context<Self>,
     ) -> Vec<(Option<Key>, ui_kit::Tab)> {
         let hovered = self.hovered().cloned();
@@ -74,7 +74,7 @@ impl Frame {
                     drawn.drops = Some(drops(key, cx));
                 }
                 drawn.front = hovered.as_ref() == Some(key);
-                drawn.open = open.contains(key);
+                drawn.open = open == key;
                 (Some(key.clone()), drawn)
             })
             .collect();
@@ -116,7 +116,7 @@ impl Frame {
     pub(super) fn spine(
         &self,
         tabs: Vec<ui_kit::Tab>,
-        widths: Vec<f32>,
+        eased: Vec<ui_kit::Eased>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let header = chrome::HEADER_HEIGHT;
@@ -146,7 +146,7 @@ impl Frame {
             .child(bounds.absolute().size_full())
             .child(ui_kit::binder(
                 tabs,
-                widths,
+                eased,
                 WIDTH,
                 TOP - f32::from(header),
                 FONT,

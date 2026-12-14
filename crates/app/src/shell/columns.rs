@@ -5,7 +5,7 @@ use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div,
 use note_page::style;
 use runtime::spine::Key;
 use ui_kit::motion::presence;
-use ui_kit::{Card, Opening, Tab};
+use ui_kit::{Card, Eased, Opening, Tab};
 
 impl Frame {
     pub(super) fn columns(
@@ -31,7 +31,7 @@ impl Frame {
             .then(|| self.drawer.parting.borrow().clone())
             .flatten();
         let card = drawer_tab.clone().filter(|_| !docks);
-        let (tabs, widths, openings) = self.spine_tabs(drawer_tab, window, cx);
+        let (tabs, eased, openings) = self.spine_tabs(drawer_tab, window, cx);
         let covered = floats && out >= 1. && lift >= 1.;
         let content = div()
             .flex_1()
@@ -61,7 +61,7 @@ impl Frame {
                 move |window, cx| _ = weak.update(cx, |f, cx| f.pointer_moved(window, cx))
             }))
             .child(Self::spine_ground(window))
-            .child(self.spine(tabs, widths, cx))
+            .child(self.spine(tabs, eased, cx))
             .children(under)
             .child(div().flex_1().min_w_0().h_full().flex().child(main))
             .children(grip)
@@ -77,24 +77,24 @@ impl Frame {
         drawer: Option<Key>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> (Vec<Tab>, Vec<f32>, Vec<Opening>) {
-        let open: Vec<Key> = [Some(self.lit(cx)), drawer].into_iter().flatten().collect();
-        let (keys, tabs): (Vec<_>, Vec<_>) = self.tabs(&open, cx).into_iter().unzip();
+    ) -> (Vec<Tab>, Vec<Eased>, Vec<Opening>) {
+        let open = drawer.unwrap_or_else(|| self.lit(cx));
+        let tabs: Vec<Tab> = self.tabs(&open, cx).into_iter().map(|(_, t)| t).collect();
         let places = ui_kit::binder::layout(&tabs, FONT, TOP);
-        let widths = ui_kit::binder::widths(&tabs, &places, window, cx);
-        let at = |key: &Key| keys.iter().position(|k| k.as_ref() == Some(key));
-        let mut opened: Vec<usize> = open.iter().filter_map(at).collect();
-        opened.dedup();
-        let openings = opened
+        let eased = ui_kit::binder::ease(&tabs, &places, window, cx);
+        let mut opening: Vec<usize> = (0..tabs.len()).filter(|&i| eased[i].open > 0.).collect();
+        opening.sort_by_key(|&i| tabs[i].open);
+        let openings = opening
             .into_iter()
             .map(|i| Opening {
                 tab: tabs[i].clone(),
                 place: places[i],
-                width: widths[i],
+                width: eased[i].width,
+                open: eased[i].open,
                 paper: style::paper(),
             })
             .collect();
-        (tabs, widths, openings)
+        (tabs, eased, openings)
     }
 
     fn floating_card(
