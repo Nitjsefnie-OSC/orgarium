@@ -31,6 +31,7 @@ pub(super) enum Move {
 
 pub struct Frame {
     pub(super) shown: Shown,
+    home: Option<Entity<Dashboard>>,
     pub(super) history: Trail,
     pub(super) controls: Vec<FocusHandle>,
     pending: Option<Task<()>>,
@@ -59,10 +60,27 @@ impl Frame {
         Self::showing(Shown::Dashboard(dashboard), Screen::Dashboard, window, cx)
     }
 
+    pub(super) fn home(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<Dashboard> {
+        if let Some(home) = &self.home {
+            home.update(cx, |d, cx| d.refresh(cx));
+        }
+        let made = || cx.new(|cx| Dashboard::new(window, cx));
+        self.home.get_or_insert_with(made).clone()
+    }
+
     fn showing(shown: Shown, here: Screen, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let home = match &shown {
+            Shown::Dashboard(d) => Some(d.clone()),
+            _ => None,
+        };
         let mut frame = Frame {
             _shown_events: Self::listen(&shown, window, cx),
             shown,
+            home,
             history: Trail::new(here),
             controls: Control::ALL.iter().map(|_| cx.focus_handle()).collect(),
             pending: None,
@@ -249,7 +267,7 @@ impl Frame {
                 let path = v.path.as_path().to_path_buf();
                 return self.open_here(path, how, Some(v.caret), here, window, cx);
             }
-            Screen::Dashboard => Shown::Dashboard(cx.new(|cx| Dashboard::new(window, cx))),
+            Screen::Dashboard => Shown::Dashboard(self.home(window, cx)),
             Screen::Notebook(listing) => self.page_of(listing.clone(), window, cx),
         };
         self.show(shown, window, cx);
