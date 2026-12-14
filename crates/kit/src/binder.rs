@@ -179,7 +179,7 @@ pub fn binder(
 }
 
 impl RenderOnce for Binder {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let places = layout(&self.tabs, self.font, self.top);
         let mut order: Vec<usize> = (0..self.tabs.len())
             .filter(|&i| self.eased[i].open == 0.)
@@ -189,7 +189,7 @@ impl RenderOnce for Binder {
         let ink = self.ink;
         let drawn = order.into_iter().map(|i| {
             let (t, p, w) = (&self.tabs[i], places[i], self.eased[i].width);
-            let (fill, id) = (t.tint.1, t.id.clone());
+            let (fill, id, open) = (t.tint.1, t.id.clone(), t.open);
             let paint = canvas(
                 |_, _, _| {},
                 move |b: Bounds<Pixels>, _, window, cx| {
@@ -199,10 +199,13 @@ impl RenderOnce for Binder {
                     if let Some(path) = smooth(&shape, None) {
                         window.paint_path(path, fill);
                     }
-                    record(cx, |c| c.painted.push((id.clone(), Painted::Shape)));
+                    record(cx, |c| {
+                        c.tabs.push((id.clone(), open));
+                        c.painted.push((id.clone(), Painted::Shape));
+                    });
                 },
             );
-            button(t, p, w, cx)
+            button(t, p, w)
                 .right_0()
                 .child(paint.absolute().size_full())
                 .child(label(t, p, self.font))
@@ -260,10 +263,8 @@ pub(crate) fn crisp(corners: &[Corner]) -> Vec<Corner> {
         .collect()
 }
 
-pub(crate) fn button(t: &Tab, p: Place, w: f32, cx: &mut App) -> gpui_base::Button {
+pub(crate) fn button(t: &Tab, p: Place, w: f32) -> gpui_base::Button {
     let id = t.id.clone();
-    let open = t.open;
-    record(cx, |c| c.tabs.push((id.clone(), open)));
     let (click, hover, menu) = (t.on_click.clone(), t.on_hover.clone(), t.on_menu.clone());
     takes_drops(gpui_base::Button::new(t.id.clone()), t)
         .role(Role::Tab)

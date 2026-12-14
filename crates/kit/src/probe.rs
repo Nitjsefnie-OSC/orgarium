@@ -22,6 +22,9 @@ pub struct Controls {
     pub painted: Vec<(SharedString, Painted)>,
     pub feet: Vec<Foot>,
     pub filled_feet: Vec<Foot>,
+    pub sheets: Vec<Hsla>,
+    pub ends: Vec<(i32, i32)>,
+    pub reaches: Vec<(SharedString, f32, f32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,8 +50,17 @@ pub struct Foot {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Edge {
-    Line { from: f32, to: f32, alpha: f32 },
-    Fill { from: f32, to: f32, open: f32 },
+    Line {
+        from: f32,
+        to: f32,
+        alpha: f32,
+    },
+    Fill {
+        from: f32,
+        to: f32,
+        open: f32,
+        paper: Hsla,
+    },
 }
 
 impl Edge {
@@ -128,6 +140,9 @@ impl Controls {
         c.edge.clear();
         c.feet.clear();
         c.filled_feet.clear();
+        c.sheets.clear();
+        c.ends.clear();
+        c.reaches.clear();
     }
 
     pub fn get(cx: &App, name: &str) -> Option<Bounds<Pixels>> {

@@ -66,10 +66,11 @@ impl RenderOnce for Sheet {
         let (paper, line) = (self.paper, self.line);
         let paint = canvas(
             |_, _, _| {},
-            move |b: Bounds<Pixels>, _, window, _| {
+            move |b: Bounds<Pixels>, _, window, cx| {
                 if out < 1. {
                     return;
                 }
+                crate::probe::record(cx, |c| c.sheets.push(paper));
                 let l = f32::from(b.left()) + card.left;
                 let (t, bot) = (
                     f32::from(b.top()) + card.top,
