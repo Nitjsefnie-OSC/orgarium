@@ -63,6 +63,12 @@ struct Ends {
     controls: Option<(Point<Pixels>, Point<Pixels>)>,
 }
 
+pub fn reach(prev: Corner, c: Corner, next: Corner) -> f32 {
+    let (_, len_in) = unit(prev.at, c.at);
+    let (_, len_out) = unit(c.at, next.at);
+    (c.radius * REACH).min(len_in / 2.).min(len_out / 2.)
+}
+
 fn ends(prev: Corner, c: Corner, next: Corner) -> Ends {
     let (into, len_in) = unit(prev.at, c.at);
     let (out, len_out) = unit(c.at, next.at);
