@@ -135,6 +135,9 @@ fn compare_and_write_inner(
     };
     let stamp = file_stamp(p);
     let disk = read_note(path)?;
+    if disk.hash() == Some(hash_bytes(bytes)) {
+        return Ok(Ok(hash_bytes(bytes)));
+    }
     if disk.hash() != Some(expected) {
         return Ok(Err(disk));
     }
@@ -164,6 +167,9 @@ fn create_new_atomic(
 ) -> io::Result<Result<ContentHash, DiskState>> {
     let p = path.as_path();
     let disk = read_note(path)?;
+    if disk.hash() == Some(hash_bytes(bytes)) {
+        return Ok(Ok(hash_bytes(bytes)));
+    }
     if disk != DiskState::Missing {
         return Ok(Err(disk));
     }

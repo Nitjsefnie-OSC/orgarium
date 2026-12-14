@@ -2,7 +2,7 @@
 * Checks
 Run ~make check~ before opening a pull request. It runs ~rustfmt~, ~clippy~ (~-D warnings~), all workspace tests, and the line-limit checks.
 
-If your change affects Org parsing or writing, also run ~make test-corpus~ against a folder of real notes if you have one. See [[file:./docs/development.org][Development setup]].
+If your change affects Org parsing or writing, also run ~make test-org~, and ~make test-corpus~ against a folder of real notes if you have one. See [[file:./docs/development.org][Development setup]].
 * Code
 
 - Keep functions under 80 lines and source files under 500 lines.

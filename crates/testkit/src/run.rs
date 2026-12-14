@@ -39,18 +39,21 @@ fn quiet_panics() {
 }
 
 fn failure(s: &str, check: &impl Fn(&str) -> Result<(), String>) -> Option<String> {
-    quiet_panics();
-    QUIET.set(true);
-    let result = catch_unwind(AssertUnwindSafe(|| check(s)));
-    QUIET.set(false);
-    match result {
+    match quietly(|| check(s)) {
         Ok(Ok(())) => None,
-        Ok(Err(why)) => Some(why),
-        Err(payload) => Some(match payload.downcast_ref::<String>() {
-            Some(m) => format!("panic: {m}"),
-            None => format!("panic: {:?}", payload.downcast_ref::<&str>()),
-        }),
+        Ok(Err(why)) | Err(why) => Some(why),
     }
+}
+
+pub(crate) fn quietly<T>(f: impl FnOnce() -> T) -> Result<T, String> {
+    quiet_panics();
+    let was = QUIET.replace(true);
+    let result = catch_unwind(AssertUnwindSafe(f));
+    QUIET.set(was);
+    result.map_err(|payload| match payload.downcast_ref::<String>() {
+        Some(m) => format!("panic: {m}"),
+        None => format!("panic: {:?}", payload.downcast_ref::<&str>()),
+    })
 }
 
 pub fn shrink(s: &str, check: &mut dyn Check) -> String {

@@ -4,6 +4,7 @@ mod rng;
 mod run;
 mod skip;
 mod sources;
+mod steps;
 
 pub use rng::{Rng, cases};
 pub use run::{Check, Each, run, shrink};
@@ -11,3 +12,4 @@ pub use skip::skipped;
 pub use sources::{
     Input, corpus_roots, fixed, notes, random_documents, random_documents_from, root, seeds,
 };
+pub use steps::{Machine, Rule, Transition};

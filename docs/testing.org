@@ -26,6 +26,12 @@ A test earns its place in ~make test~ by guarding an invariant, a reference, dat
 | Copy / paste | Source span and freshly opened page |
 | Date picker rules | Independent oracle over ~org_model~ |
 
+* Rules over random steps
+
+Where nothing independent can answer, a test states what the code promises, never a second copy of the code: a copy makes the same mistakes. ~testkit::Machine~ runs random steps through the real code. ~choose~ picks a step from what can happen now, ~apply~ runs it, and named rules see the state before, the step's effects, and the state after. A failure shrinks to the fewest steps that break the same rule, and ~replay~ pins them as a test. Each rule has a case in which it fails, so a rule that cannot fail is noticed.
+
+~NoteState~ is tested this way: every save is answered, or waits for the page; nothing waits on a task that was dropped; one operation at a time, and only a read is replaced; a stale answer changes nothing; and no reload while the page holds the note, or over edits nobody asked to drop.
+
 * Inputs and privacy
 
 - ~make check~ runs parser checks over ~crates/testkit/fixed~ and seeded random documents cut from them. The docs are not test input: they change too often to be a stable one, and ~docs-excerpt.org~ keeps what they covered.

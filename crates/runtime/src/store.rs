@@ -66,6 +66,8 @@ struct OpenDoc {
     state: NoteState,
     debounce: Option<Task<()>>,
     io_task: Option<Task<()>>,
+    /// The text the write in flight took, kept so a move can restart it after the page has gone.
+    writing: Option<(u64, String)>,
     waiters: Vec<Waiter>,
 }
 
@@ -121,6 +123,7 @@ impl DocumentStore {
                     state: NoteState::new(base, rev),
                     debounce: None,
                     io_task: None,
+                    writing: None,
                     waiters: Vec::new(),
                 },
             );
@@ -200,9 +203,9 @@ impl DocumentStore {
         for (old, new) in pairs {
             if let Some(mut doc) = self.docs.remove(&old) {
                 (doc.io_task, doc.debounce) = (None, None);
-                doc.state.rebound();
                 let dirty = doc.state.phase == Phase::Dirty;
                 self.docs.insert(new.clone(), doc);
+                self.send(&new, Input::Rebound, cx);
                 if dirty {
                     self.arm_debounce(&new, cx);
                 }
@@ -347,15 +350,18 @@ impl DocumentStore {
                     expected_base,
                     mode,
                 } => {
-                    let Some((rev, text)) = self
-                        .docs
-                        .get(path)
-                        .and_then(|d| (d.reader.as_ref()?.snapshot)(cx))
-                    else {
+                    let snapshot = self.docs.get(path).and_then(|d| {
+                        let page = d.reader.as_ref().and_then(|r| (r.snapshot)(cx));
+                        page.or_else(|| d.writing.clone())
+                    });
+                    let Some((rev, text)) = snapshot else {
                         let outcome = IoOutcome::Aborted;
                         self.send(path, Input::IoDone { op_id, outcome }, cx);
                         continue;
                     };
+                    if let Some(d) = self.docs.get_mut(path) {
+                        d.writing = Some((rev, text.clone()));
+                    }
                     let p = path.clone();
                     self.spawn_io(
                         path,
@@ -438,6 +444,9 @@ impl DocumentStore {
         doc.io_task = Some(cx.spawn(async move |this, cx| {
             let outcome = unblock(&cx.background_executor().clone(), work).await;
             let _ = this.update(cx, |s, cx| {
+                if let Some(d) = s.docs.get_mut(&done) {
+                    d.writing = None;
+                }
                 s.send(&done, Input::IoDone { op_id, outcome }, cx)
             });
         }));
