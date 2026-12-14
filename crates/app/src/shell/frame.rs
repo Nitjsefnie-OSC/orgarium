@@ -418,8 +418,7 @@ fn new_shell(
     cx: &mut Context<Frame>,
 ) -> Entity<Shell> {
     let caret = caret.or_else(|| caret_of(&loaded.path, cx));
-    let LoadedNote { path, scope, base } = loaded;
-    cx.new(|cx| Shell::new(path, scope, base, caret, chosen, window, cx))
+    cx.new(|cx| Shell::new(loaded, caret, chosen, window, cx))
 }
 
 fn options(cx: &App) -> WindowOptions {

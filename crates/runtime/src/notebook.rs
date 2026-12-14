@@ -13,6 +13,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::SystemTime;
 
 const INDEX_BATCH_SIZE: usize = 32;
 struct CancelOnDrop(Arc<AtomicBool>);
@@ -130,10 +131,19 @@ impl Notebook {
         doc: &Document,
         cx: &mut Context<Self>,
     ) -> bool {
+        self.update_from_read(path, doc, None, cx)
+    }
+
+    pub fn update_from_read(
+        &mut self,
+        path: &CanonicalPath,
+        doc: &Document,
+        read_at: Option<SystemTime>,
+        cx: &mut Context<Self>,
+    ) -> bool {
         self.pending_refresh.remove(path.as_path());
-        let changed = self
-            .index
-            .upsert(path.as_path().to_path_buf(), notes_in(doc, path.as_path()));
+        let (at, notes) = (path.as_path().to_path_buf(), notes_in(doc, path.as_path()));
+        let changed = self.index.upsert_read(at, notes, read_at);
         if changed {
             self.publish(cx);
         }

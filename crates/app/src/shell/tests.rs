@@ -63,10 +63,14 @@ pub(super) fn open(
     let (frame, cx) = app.add_window_view(move |window, cx| {
         let scope = notebook::Scope::for_note(canon.as_path(), &listed);
         let base = runtime::read_note(&canon).unwrap();
+        let modified = std::fs::metadata(canon.as_path())
+            .and_then(|m| m.modified())
+            .ok();
         let loaded = super::doc::LoadedNote {
             path: canon,
             scope,
             base,
+            modified,
         };
         Frame::note(loaded, None, window, cx)
     });
