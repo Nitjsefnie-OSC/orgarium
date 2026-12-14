@@ -84,7 +84,7 @@ impl Frame {
             "tab-add",
             "Add a notebook",
             (style::muted(), style::chip()),
-            cx.listener(|f, _, window, cx| f.add_notebook(window, cx)),
+            cx.listener(|f, _, window, cx| f.open_plus(window, cx)),
             move |over, _, cx| {
                 _ = weak.update(cx, |f, cx| {
                     f.drawer.over_add = over;

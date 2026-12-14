@@ -265,41 +265,6 @@ fn a_page_opens_as_the_tree_and_back_from_a_note_returns_to_it_with_its_filter_a
     );
 }
 
-#[test]
-fn a_folder_added_from_the_spine_is_listed_in_the_config_and_its_page_shows() {
-    let dir = tempfile::tempdir().unwrap();
-    let work = notebook(&real(&dir));
-    let config = runtime::ConfigFile {
-        path: under(&real(&dir), "config/config.toml"),
-        home: Some(real(&dir)),
-    };
-    let mut app = app();
-    app.update(|cx| {
-        crate::init(cx);
-        super::registry::set_config_file_for_test(config.clone(), cx);
-    });
-    let (frame, cx) = app.add_window_view(Frame::dashboard);
-    cx.run_until_parked();
-    cx.update(|window, cx| frame.update(cx, |f, cx| f.list_folder(work.clone(), window, cx)));
-    cx.run_until_parked();
-    let listed: Vec<_> = config
-        .load()
-        .unwrap()
-        .notebooks()
-        .map(Path::to_path_buf)
-        .collect();
-    assert_eq!(listed, std::slice::from_ref(&work), "the config lists it");
-    assert!(shows_notebook(cx), "and its page shows");
-    assert_eq!(page(cx).len(), 4);
-    cx.simulate_keystrokes(step_key(Step::Back));
-    cx.run_until_parked();
-    let tab = format!("tab-{}", runtime::encode_path(&work));
-    assert!(
-        drawn(cx, &tab),
-        "and Back, on the dashboard, the spine has its tab"
-    );
-}
-
 fn in_order(cx: &mut VisualTestContext, prefix: &str, names: &[&str]) -> Vec<String> {
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();

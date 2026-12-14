@@ -440,6 +440,7 @@ impl Frame {
         self.go(to, Move::New, window, cx);
     }
 
+    #[cfg(test)]
     pub(super) fn show_notebook_page(
         &mut self,
         root: PathBuf,

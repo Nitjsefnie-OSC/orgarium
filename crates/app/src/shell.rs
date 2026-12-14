@@ -61,6 +61,11 @@ mod notebooks;
 mod paste;
 #[cfg(test)]
 mod paste_tests;
+mod plus;
+mod plus_flow;
+#[cfg(test)]
+mod plus_tests;
+mod plus_view;
 mod quit;
 mod recent_notes;
 #[cfg(test)]

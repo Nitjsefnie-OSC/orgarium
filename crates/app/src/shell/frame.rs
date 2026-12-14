@@ -40,6 +40,7 @@ pub struct Frame {
     pub(super) work: Option<Task<()>>,
     pub(super) sidebar_works: bool,
     pub(super) about: Option<super::about::Open>,
+    pub(super) plus: Option<super::plus::Open>,
 }
 
 impl Frame {
@@ -71,6 +72,7 @@ impl Frame {
             work: None,
             sidebar_works: true,
             about: None,
+            plus: None,
         };
         frame.sync_drawer(window, cx);
         if let Shown::Dashboard(d) = &frame.shown {
@@ -367,7 +369,8 @@ impl Render for Frame {
             .relative()
             .size_full()
             .child(self.columns(body, window, cx))
-            .children(self.about_card());
+            .children(self.about_card())
+            .children(self.plus_card());
         let page = chrome::framed(below.into_any_element(), window);
         let root = div()
             .key_context("App")

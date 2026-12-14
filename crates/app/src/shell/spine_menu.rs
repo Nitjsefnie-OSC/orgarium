@@ -1,9 +1,6 @@
 use super::frame::Frame;
 use super::spine_tabs;
-use gpui::{
-    AppContext, Context, Entity, PathPromptOptions, Pixels, Point, SharedString, Subscription,
-    Window,
-};
+use gpui::{AppContext, Context, Entity, Pixels, Point, SharedString, Subscription, Window};
 use note_page::style;
 use runtime::spine::Key;
 use std::path::PathBuf;
@@ -125,39 +122,6 @@ impl Frame {
                     }
                     cx.notify();
                 }
-                Err(e) => super::chrome::alert(&e, window, cx),
-            });
-        }));
-    }
-
-    pub(super) fn add_notebook(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some("Add".into()),
-        });
-        self.work = Some(cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(mut paths))) = picked.await else {
-                return;
-            };
-            if let Some(folder) = paths.pop() {
-                let _ = this.update_in(cx, |f, window, cx| f.list_folder(folder, window, cx));
-            }
-        }));
-    }
-
-    pub(super) fn list_folder(
-        &mut self,
-        folder: PathBuf,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let listed = super::notebooks::list_folder(folder, cx);
-        self.work = Some(cx.spawn_in(window, async move |this, cx| {
-            let listed = listed.await;
-            let _ = this.update_in(cx, |f, window, cx| match listed {
-                Ok(root) => f.show_notebook_page(root, window, cx),
                 Err(e) => super::chrome::alert(&e, window, cx),
             });
         }));
