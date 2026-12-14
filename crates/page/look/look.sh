@@ -10,6 +10,7 @@ BIN=${CARGO_TARGET_DIR:-target}/debug/examples/text_page
 XVFB_WHO=look
 . "$(dirname "$0")/../../../tools/xvfb.sh"
 
+xvfb_check
 cargo build -p note-page --example text_page
 mkdir -p "$OUT"
 

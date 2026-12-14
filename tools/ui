@@ -59,6 +59,7 @@ start() {
 	[[ $size =~ ^[0-9]+x[0-9]+$ ]] || fail "--size takes WxH, not $size"
 	if running; then fail "a session is running on :$XVFB_DISPLAY; run tools/ui stop"; fi
 	[ -f "$SESSION" ] && stop
+	xvfb_check libXtst.so.6
 	(cd "$ROOT" && cargo build --bin orgarium)
 	rm -rf "$UI/env"
 	mkdir -p "$UI/env/config/orgarium" "$UI/env/state/orgarium" "$UI/env/run"

@@ -1,6 +1,27 @@
 XVFB_TOOLS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 XVFB_WHO=${XVFB_WHO:-${0##*/}}
-export VK_ICD_FILENAMES=${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}
+
+# Print the first missing dependency and fail. LIBS are extra libraries to load.
+xvfb_check() {
+	local icd lib
+	if [ -z "${VK_ICD_FILENAMES:-}" ]; then
+		for icd in "${XVFB_LVP_ICD:-}" {/usr/share,/run/opengl-driver/share}/vulkan/icd.d/lvp_icd{,."$(uname -m)"}.json; do
+			[ -n "$icd" ] && [ -f "$icd" ] && export VK_ICD_FILENAMES=$icd && break
+		done
+	fi
+	[ -n "${VK_ICD_FILENAMES:-}" ] || xvfb_missing "the lavapipe Vulkan driver (Mesa's lvp_icd*.json; or set VK_ICD_FILENAMES)"
+	command -v Xvfb >/dev/null || xvfb_missing Xvfb
+	command -v python3 >/dev/null || xvfb_missing python3
+	ffmpeg -hide_banner -devices 2>/dev/null | grep -w x11grab >/dev/null || xvfb_missing "ffmpeg with the x11grab device"
+	for lib in libX11.so.6 "$@"; do
+		python3 -I -c "import ctypes; ctypes.CDLL('$lib')" 2>/dev/null || xvfb_missing "$lib (not on the library path)"
+	done
+}
+
+xvfb_missing() {
+	echo "$XVFB_WHO: missing $1; nix develop provides it" >&2
+	exit 1
+}
 
 xvfb_start() {
 	local size=$1 n
