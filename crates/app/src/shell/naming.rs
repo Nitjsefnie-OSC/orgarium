@@ -116,7 +116,11 @@ impl NotebookTree {
 fn held(index: &Index, to: &Path) -> bool {
     let notes = index.notes_under(to.parent().unwrap_or(to)).iter();
     let notes = notes.filter(|n| !n.heading).map(|n| &n.path);
-    let mut near = notes.chain(index.folders()).chain(index.others());
+    let unread = index.unread().iter().map(|n| &n.path);
+    let mut near = notes
+        .chain(unread)
+        .chain(index.folders())
+        .chain(index.others());
     near.any(|p| notebook::same_name(p, to))
 }
 

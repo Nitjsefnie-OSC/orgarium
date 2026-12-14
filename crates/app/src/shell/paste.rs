@@ -136,13 +136,13 @@ impl NotebookTree {
         let Some(clip) = held(cx) else {
             return;
         };
-        if !clip.came_from(self, cx) && !clip.notebook.read(cx).snapshot().is_ready() {
-            return self.paste_when_read(dir, clip.notebook, window, cx);
-        }
         self.put(clip.to(self.notebook().clone(), dir), window, cx);
     }
 
     pub(super) fn put(&mut self, put: Put, window: &mut Window, cx: &mut Context<Self>) {
+        if put.notebook != put.to && !put.notebook.read(cx).snapshot().is_ready() {
+            return self.put_when_read(put, window, cx);
+        }
         match put.answer(cx) {
             Move::Ok(target) => self.place(
                 put,
@@ -166,18 +166,12 @@ impl NotebookTree {
         }
     }
 
-    fn paste_when_read(
-        &mut self,
-        dir: PathBuf,
-        notebook: Entity<Notebook>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let read = notebook.update(cx, |n, cx| n.when_ready(cx));
+    fn put_when_read(&mut self, put: Put, window: &mut Window, cx: &mut Context<Self>) {
+        let read = put.notebook.update(cx, |n, cx| n.when_ready(cx));
         cx.spawn_in(window, async move |this, cx| {
             let read = read.await;
             _ = this.update_in(cx, |p, window, cx| match read {
-                true => p.paste(dir, window, cx),
+                true => p.put(put, window, cx),
                 false => p.fail("The notebook it came from could not be read.".into(), cx),
             });
         })
