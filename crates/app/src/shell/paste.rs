@@ -5,7 +5,7 @@ use gpui::{
     App, AsyncWindowContext, Context, Entity, Global, PromptLevel, Task, WeakEntity, Window,
 };
 use notebook::PathChange;
-use runtime::{Kind, Lands, Links, Move, Notebook};
+use runtime::{Kind, Lands, Links, Move, Moving, Notebook};
 use std::path::{Path, PathBuf};
 
 /// A note or folder held to be put somewhere, by a cut, a copy, or a drag.
@@ -21,18 +21,11 @@ impl Clip {
         self.notebook.read(cx).root() == tree.root
     }
 
-    pub(super) fn path(&self) -> &PathBuf {
-        self.row.path()
-    }
-
-    pub(super) fn notebook(&self) -> &Entity<Notebook> {
-        &self.notebook
-    }
-
-    pub(super) fn to(self, dir: PathBuf) -> Put {
+    pub(super) fn to(self, to: Entity<Notebook>, dir: PathBuf) -> Put {
         Put {
             row: self.row,
             notebook: self.notebook,
+            to,
             dir,
             how: self.how,
         }
@@ -86,8 +79,25 @@ impl How {
 pub(super) struct Put {
     pub row: Row,
     pub notebook: Entity<Notebook>,
+    pub to: Entity<Notebook>,
     pub dir: PathBuf,
     pub how: How,
+}
+
+impl Put {
+    pub(super) fn answer(&self, cx: &App) -> Move {
+        let (from_index, to_index) = (
+            self.notebook.read(cx).snapshot(),
+            self.to.read(cx).snapshot(),
+        );
+        runtime::check_move(Moving {
+            from: self.row.path(),
+            dir: &self.dir,
+            kind: self.how.kind(),
+            from_index: &from_index,
+            to_index: &to_index,
+        })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -117,8 +127,8 @@ impl NotebookTree {
 
     pub(super) fn can_paste(&self, dir: &Path, cx: &App) -> bool {
         held(cx).is_some_and(|clip| {
-            let answer = self.answer(clip.row.path(), dir, clip.how, &clip.notebook, cx);
-            answer != Move::Impossible
+            let put = clip.to(self.notebook().clone(), dir.to_path_buf());
+            put.answer(cx) != Move::Impossible
         })
     }
 
@@ -129,11 +139,11 @@ impl NotebookTree {
         if !clip.came_from(self, cx) && !clip.notebook.read(cx).snapshot().is_ready() {
             return self.paste_when_read(dir, clip.notebook, window, cx);
         }
-        self.put(clip.to(dir), window, cx);
+        self.put(clip.to(self.notebook().clone(), dir), window, cx);
     }
 
     pub(super) fn put(&mut self, put: Put, window: &mut Window, cx: &mut Context<Self>) {
-        match self.answer(put.row.path(), &put.dir, put.how, &put.notebook, cx) {
+        match put.answer(cx) {
             Move::Ok(target) => self.place(
                 put,
                 files::rewrite_links(),
@@ -233,7 +243,7 @@ impl NotebookTree {
         cx: &mut Context<Self>,
     ) {
         let (here, there) = (
-            self.root.clone(),
+            put.to.read(cx).root().to_path_buf(),
             put.notebook.read(cx).root().to_path_buf(),
         );
         let replace = match (&spot, choice) {

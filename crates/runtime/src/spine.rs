@@ -30,11 +30,12 @@ pub struct Reach {
     pub tree: bool,
 }
 
-/// Where a tab puts its new notes and what is dropped on it, and the tab that then shows
-/// them: itself when it lists that folder.
+/// Where a tab puts its new notes and what is dropped on it, the notebook that folder is
+/// in, and the tab that then shows them: itself when it lists that folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Put {
     pub dir: PathBuf,
+    pub root: PathBuf,
     pub tab: Key,
 }
 
@@ -130,15 +131,16 @@ impl Tab {
 
     pub fn put(&self, spine: &[Tab]) -> Option<Put> {
         let dir = self.inbox_in(spine)?;
+        let root = notebook_of(&dir, spine)?.to_path_buf();
         let note = Note {
             path: &dir,
-            notebook: Some(notebook_of(&dir, spine)?),
+            notebook: Some(&root),
         };
         let tab = match self.shows(note, spine) {
             true => self.key.clone(),
             false => lit(note, None, spine).key,
         };
-        Some(Put { dir, tab })
+        Some(Put { dir, root, tab })
     }
 
     /// What a tab's drawer and page can show: a notebook's tree, or the list of a view
@@ -222,11 +224,10 @@ pub fn find(key: &Key, spine: &[Tab]) -> Tab {
 /// can list.
 pub fn spine(config: &Config) -> Vec<Tab> {
     let tabs: Vec<_> = config.tabs.iter().cloned().map(Tab::of_config).collect();
-    let mut spine = vec![Tab::HOME, Tab::inbox(config.inbox_folder())];
-    spine.extend(tabs.iter().filter(|t| t.root().is_some()).cloned());
-    let lists = |t: &Tab| t.root().is_some() || t.reach(&spine).is_some();
-    let shown: Vec<_> = tabs.into_iter().filter(lists).collect();
-    spine.truncate(2);
-    spine.extend(shown);
-    spine
+    let inbox = Tab::inbox(config.inbox_folder());
+    let notebooks = tabs.iter().filter(|t| t.root().is_some()).cloned();
+    let base: Vec<_> = std::iter::once(inbox.clone()).chain(notebooks).collect();
+    let lists = |t: &Tab| t.root().is_some() || t.reach(&base).is_some();
+    let shown = tabs.into_iter().filter(lists);
+    [Tab::HOME, inbox].into_iter().chain(shown).collect()
 }

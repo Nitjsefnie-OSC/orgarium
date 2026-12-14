@@ -105,35 +105,46 @@ fn with_notebook_tabs_alone_a_note_lights_its_notebook_s_tab() {
     }
 }
 
-#[test]
-fn a_notebook_s_new_notes_go_to_its_root_and_a_view_s_to_its_inbox_else_the_inbox() {
-    let mut own = view("own", Sources::All, Some("#b"));
-    if let runtime::Tab::View { inbox, .. } = &mut own {
-        *inbox = Some(PathBuf::from("/b/new"));
+fn into(mut tab: runtime::Tab, folder: &str) -> runtime::Tab {
+    if let runtime::Tab::View { inbox, .. } = &mut tab {
+        *inbox = Some(PathBuf::from(folder));
     }
+    tab
+}
+
+#[test]
+fn a_tab_puts_in_its_inbox_else_the_inbox_and_then_lights_itself_only_where_it_shows_that() {
     let (tabs, labels) = spine(vec![
         notebook("/a"),
         notebook("/b"),
-        own,
+        into(view("own", Sources::All, Some("#b")), "/b/new"),
         view("work", folders(&[("/a", "work")]), None),
         view("travel", Sources::All, Some("#travel")),
+        into(view("m", folders(&[("/a", "m")]), None), "/a/m"),
+        into(view("aside", folders(&[("/a", "m")]), None), "/a/work"),
+        into(view("stray", folders(&[("/a", "x")]), None), "/c/new"),
     ]);
+    let at = |label: &str| &tabs[labels.iter().position(|l| l == label).unwrap()];
     let cases = [
-        ("Home", Some("/a/inbox")),
-        ("Inbox", Some("/a/inbox")),
-        ("/a", Some("/a")),
-        ("/b", Some("/b")),
-        ("own", Some("/b/new")),
-        ("work", Some("/a/inbox")),
-        ("travel", Some("/a/inbox")),
+        ("Home", Some(("/a/inbox", "/a", "Inbox"))),
+        ("Inbox", Some(("/a/inbox", "/a", "Inbox"))),
+        ("/a", Some(("/a", "/a", "/a"))),
+        ("/b", Some(("/b", "/b", "/b"))),
+        ("own", Some(("/b/new", "/b", "/b"))),
+        ("work", Some(("/a/inbox", "/a", "Inbox"))),
+        ("travel", Some(("/a/inbox", "/a", "Inbox"))),
+        ("m", Some(("/a/m", "/a", "m"))),
+        ("aside", Some(("/a/work", "/a", "/a"))),
+        ("stray", None),
     ];
     for (tab, want) in cases {
-        let tab = &tabs[labels.iter().position(|l| l == tab).unwrap()];
-        let got = tab.inbox_in(&tabs);
-        assert_eq!(got, want.map(PathBuf::from), "{:?}", tab.key());
+        let got = at(tab).put(&tabs).map(|p| (p.dir, p.root, p.tab));
+        let want =
+            want.map(|(dir, root, lights)| (dir.into(), root.into(), at(lights).key().clone()));
+        assert_eq!(got, want, "{tab}");
     }
     let (alone, _) = spine(Vec::new());
-    assert_eq!(alone[0].inbox_in(&alone), None);
+    assert_eq!(alone[0].put(&alone), None);
 }
 
 #[test]
@@ -170,16 +181,4 @@ fn a_notebook_shows_a_tree_of_its_folder_and_a_view_over_one_folder_a_list_of_it
         Some(reach("/g", "/g", "/g", true)),
         "off the spine"
     );
-}
-
-#[test]
-fn a_tab_puts_nothing_where_no_notebook_on_the_spine_holds_it() {
-    let mut stray = view("stray", folders(&[("/a", "x")]), None);
-    if let runtime::Tab::View { inbox, .. } = &mut stray {
-        *inbox = Some(PathBuf::from("/c/new"));
-    }
-    let (tabs, _) = spine(vec![notebook("/a"), stray]);
-    assert_eq!(tabs[3].put(&tabs), None);
-    let kept = tabs[2].put(&tabs).map(|p| p.tab);
-    assert_eq!(kept, Some(Key::Notebook("/a".into())));
 }
