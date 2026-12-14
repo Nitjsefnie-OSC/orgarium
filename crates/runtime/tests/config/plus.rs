@@ -1,6 +1,7 @@
 use super::setup;
-use runtime::{Nesting, nesting};
+use runtime::{Look, Nesting, Query, Sources, Tab, nesting};
 use std::fs;
+use std::path::PathBuf;
 
 #[test]
 fn a_folder_is_free_tracked_inside_a_notebook_or_holding_some() {
@@ -51,3 +52,68 @@ fn a_link_into_a_notebook_is_inside_it() {
     assert_eq!(answer, Nesting::Inside(home.join("notes")));
 }
 
+fn over(id: &str, folder: PathBuf, name: &str, theme: &str) -> Tab {
+    Tab::View {
+        id: id.into(),
+        query: Query {
+            sources: Sources::Folders(vec![folder]),
+            filter: None,
+        },
+        inbox: None,
+        look: Look {
+            name: Some(name.into()),
+            theme: Some(theme.into()),
+        },
+    }
+}
+
+#[test]
+fn a_folder_holding_notebooks_is_tracked_once_they_turn_into_views_in_their_places() {
+    let (_dir, file) = setup();
+    let home = file.home.clone().unwrap();
+    let text = "# mine\n[[tab]]\nnotebook = \"~/src/a\"\nname = \"A\" # kept\n\n\
+                [[tab]]\nnotebook = \"~/notes\"\n\n\
+                [[tab]]\nnotebook = \"~/src/b\"\ntheme = \"red\"\n";
+    fs::create_dir_all(file.path.parent().unwrap()).unwrap();
+    fs::write(&file.path, text).unwrap();
+    let a = over("a", home.join("src/a"), "A", "teal");
+    let b = over("b", home.join("src/b"), "b", "red");
+    let refusals = [
+        ("one left a notebook", vec![a.clone()], "holds the notebook"),
+        (
+            "an id taken",
+            vec![a.clone(), over("a", home.join("src/b"), "b", "red")],
+            "id \"a\" is taken",
+        ),
+        (
+            "one over no notebook",
+            vec![a.clone(), b.clone(), over("x", home.join("x"), "x", "red")],
+            "is not a tracked notebook",
+        ),
+    ];
+    for (what, views, says) in refusals {
+        let err = file.track(&home.join("src"), &Look::default(), &views);
+        assert!(err.unwrap_err().to_string().contains(says), "{what}");
+        assert_eq!(fs::read_to_string(&file.path).unwrap(), text, "{what}");
+    }
+    let look = Look {
+        name: Some("Code".into()),
+        theme: Some("blue".into()),
+    };
+    assert!(file.track(&home.join("src"), &look, &[a, b]).unwrap());
+    let want = "inbox = \"~/src/a/inbox\"\n# mine\n[[tab]]\nid = \"a\"\nfolders = [\"~/src/a\"]\nname = \"A\" # kept\ntheme = \"teal\"\n\n\
+                [[tab]]\nnotebook = \"~/notes\"\n\n\
+                [[tab]]\nid = \"b\"\nfolders = [\"~/src/b\"]\nname = \"b\"\ntheme = \"red\"\n\n\
+                [[tab]]\nnotebook = \"~/src\"\nname = \"Code\"\ntheme = \"blue\"\n";
+    assert_eq!(fs::read_to_string(&file.path).unwrap(), want);
+    let config = file.load().unwrap();
+    assert!(config.problems.is_empty(), "{:?}", config.problems);
+    let notebooks: Vec<_> = config.notebooks().map(|r| r.to_path_buf()).collect();
+    assert_eq!(notebooks, [home.join("notes"), home.join("src")]);
+    let inbox = config.inbox_folder();
+    assert_eq!(
+        inbox,
+        Some(home.join("src/a/inbox")),
+        "the Inbox stays where it was"
+    );
+}

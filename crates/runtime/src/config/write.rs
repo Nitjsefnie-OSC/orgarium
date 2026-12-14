@@ -1,49 +1,83 @@
 use super::model::{Config, Look, Problem, Query, Removal, Sources, Tab, inside};
-use super::nest::{nested, resolve_folder};
+use super::nest::{Nesting, nesting, resolve_folder};
 use super::{ConfigFile, normalize};
 use std::io::{self, ErrorKind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, Value, value};
 
 impl ConfigFile {
     pub fn add_notebook(&self, folder: &Path) -> io::Result<bool> {
+        self.track(folder, &Look::default(), &[])
+    }
+
+    /// Tracks the folder, turning the notebooks it holds into the views given, each over one.
+    pub fn track(&self, folder: &Path, look: &Look, views: &[Tab]) -> io::Result<bool> {
         let mut doc = self.read()?;
+        let loaded = self.parse(&doc)?;
         let folder = normalize(folder);
-        let mut paths: Vec<_> = self
-            .parse(&doc)?
-            .config
-            .notebooks()
-            .map(resolve_folder)
+        let turned = (views.iter())
+            .map(|v| Some((resolve_folder(&one(v)?), v)))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| refused("a notebook turns into a view over its folder alone"))?;
+        let tabs_at = |root: &Path| turned.iter().find(|(r, _)| *r == resolve_folder(root));
+        let kept: Vec<_> = (loaded.config.notebooks())
+            .filter(|r| tabs_at(r).is_none())
+            .map(Path::to_path_buf)
             .collect();
-        let resolved = resolve_folder(&folder);
-        if paths.contains(&resolved) {
-            return Ok(false);
+        let shown = folder.display();
+        match nesting(&folder, &kept) {
+            Nesting::Free => {}
+            Nesting::Tracked => return Ok(false),
+            Nesting::Inside(outer) => {
+                let outer = outer.display();
+                return Err(refused(format!(
+                    "{shown} is inside the notebook {outer}, and notebooks do not nest"
+                )));
+            }
+            Nesting::Holds(inner) => {
+                let inner = inner[0].display();
+                return Err(refused(format!(
+                    "{shown} holds the notebook {inner}, and notebooks do not nest"
+                )));
+            }
         }
-        paths.push(resolved.clone());
-        let pairs = nested(&paths);
-        if let Some(pair) = pairs
-            .iter()
-            .find(|p| p.inner == resolved || p.outer == resolved)
+        let first = loaded.config.notebooks().next().map(Path::to_path_buf);
+        if loaded.config.inbox.is_none()
+            && let Some(first) = first.filter(|f| tabs_at(f).is_some())
         {
-            let msg = if pair.inner == resolved {
-                format!(
-                    "{} is inside the notebook {}",
-                    folder.display(),
-                    pair.outer.display()
-                )
-            } else {
-                format!(
-                    "{} holds the notebook {}",
-                    folder.display(),
-                    pair.inner.display()
-                )
+            doc.insert("inbox", value(self.shown(&first.join("inbox"))?));
+        }
+        let mut left: Vec<_> = turned.iter().map(|(r, _)| r).collect();
+        for (i, tab) in loaded.config.tabs.iter().enumerate() {
+            let Some((root, view)) = tab.root().and_then(tabs_at) else {
+                continue;
             };
-            return Err(refused(format!("{msg}, and notebooks do not nest")));
+            left.retain(|r| *r != root);
+            let old = tabs(&mut doc).get_mut(loaded.at[i]).expect("parsed");
+            self.turn(old, view)?;
+        }
+        if let Some(root) = left.first() {
+            return Err(refused(format!(
+                "{} is not a tracked notebook",
+                root.display()
+            )));
         }
         let mut entry = Table::new();
         entry.insert("notebook", value(self.shown(&folder)?));
+        for (key, text) in [("name", &look.name), ("theme", &look.theme)] {
+            if let Some(text) = text {
+                entry.insert(key, value(text));
+            }
+        }
         tabs(&mut doc).push(entry);
-        self.write(&doc).map(|()| true)
+        let after = self.parse(&doc)?.config.problems;
+        match after
+            .into_iter()
+            .find(|p| !loaded.config.problems.contains(p))
+        {
+            Some(problem) => Err(refused(problem)),
+            None => self.write(&doc).map(|()| true),
+        }
     }
 
     pub fn add_view(
@@ -178,6 +212,37 @@ impl ConfigFile {
         self.write(&doc).map(|()| true)
     }
 
+    /// Rewrites a notebook's entry as the view, keeping the comments on the keys it keeps.
+    fn turn(&self, old: &mut Table, view: &Tab) -> io::Result<()> {
+        let Tab::View {
+            id,
+            query,
+            inbox,
+            look,
+        } = view
+        else {
+            return Err(refused("a notebook turns into a view"));
+        };
+        let mut entry = self.view_entry(id, query, inbox.as_deref(), look)?;
+        for (mut key, item) in entry.iter_mut() {
+            let was = match key.get() {
+                "id" => "notebook".to_owned(),
+                key => key.to_owned(),
+            };
+            let was = was.as_str();
+            if let Some(k) = old.key(was) {
+                *key.leaf_decor_mut() = k.leaf_decor().clone();
+            }
+            if let (Some(v), Some(Item::Value(w))) = (item.as_value_mut(), old.get(was)) {
+                *v.decor_mut() = w.decor().clone();
+            }
+        }
+        *entry.decor_mut() = old.decor().clone();
+        entry.set_position(old.position());
+        *old = entry;
+        Ok(())
+    }
+
     fn view_entry(
         &self,
         id: &str,
@@ -268,6 +333,20 @@ fn tabs(doc: &mut DocumentMut) -> &mut ArrayOfTables {
         .or_insert(Item::ArrayOfTables(ArrayOfTables::new()))
         .as_array_of_tables_mut()
         .expect("checked by parse")
+}
+
+fn one(view: &Tab) -> Option<PathBuf> {
+    match view {
+        Tab::View {
+            query:
+                Query {
+                    sources: Sources::Folders(folders),
+                    ..
+                },
+            ..
+        } if folders.len() == 1 => Some(folders[0].clone()),
+        _ => None,
+    }
 }
 
 fn refused(msg: impl ToString) -> io::Error {
