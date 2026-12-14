@@ -33,13 +33,11 @@ fn spine(config: Vec<runtime::Tab>) -> (Vec<Tab>, Vec<String>) {
     });
     let built_in = ["Home".to_owned(), "Inbox".to_owned()].into_iter();
     let labels = built_in.chain(labels).collect();
-    let inbox = runtime::Config {
-        tabs: config.clone(),
+    let config = runtime::Config {
+        tabs: config,
         ..Default::default()
     };
-    let inbox = Tab::inbox(inbox.inbox_folder());
-    let tabs = config.into_iter().map(Tab::of_config);
-    ([Tab::HOME, inbox].into_iter().chain(tabs).collect(), labels)
+    (runtime::spine::spine(&config), labels)
 }
 
 fn label(tab: &Tab, spine: &[Tab], labels: &[String]) -> String {

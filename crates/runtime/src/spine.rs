@@ -290,14 +290,9 @@ pub fn find(key: &Key, spine: &[Tab]) -> Tab {
     })
 }
 
-/// Home, the Inbox, and the user's tabs in order: each notebook, and each view its drawer
-/// can list.
+/// Home, the Inbox, and the user's tabs in order.
 pub fn spine(config: &Config) -> Vec<Tab> {
-    let tabs: Vec<_> = config.tabs.iter().cloned().map(Tab::of_config).collect();
+    let tabs = config.tabs.iter().cloned().map(Tab::of_config);
     let inbox = Tab::inbox(config.inbox_folder());
-    let notebooks = tabs.iter().filter(|t| t.root().is_some()).cloned();
-    let base: Vec<_> = std::iter::once(inbox.clone()).chain(notebooks).collect();
-    let lists = |t: &Tab| t.root().is_some() || t.reach(&base).is_some();
-    let shown = tabs.into_iter().filter(lists);
-    [Tab::HOME, inbox].into_iter().chain(shown).collect()
+    [Tab::HOME, inbox].into_iter().chain(tabs).collect()
 }

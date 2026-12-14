@@ -55,7 +55,7 @@ enum Sources { Folders(Vec<Path>), All }
 
 A view's folders and its inbox are always inside tracked notebooks; as notebooks never nest, a folder's path alone says which. A view reads from the folders it names, each inside a notebook with a tab of its own, or from every tracked notebook. It has an inbox of its own, or writes into the Inbox. A filter is the drawer's filter, saved: words match titles and, after a =#=, tags. It is where queries over the index (see [[file:./vision.org][the vision]]) start, and a query later replaces it without changing what a tab is.
 
-The spine shows a view its page can list: for now, one over a single folder with no filter. Others are read and kept, and show once a page can list what a query keeps.
+The spine shows every view. Its page and its drawer list the notes it keeps, read from the indexes of the notebooks it reads, and follow them as they change; a note opened from the list shows under the view.
 
 A tab is saved in ~config.toml~ or lives for the session. A git notebook's tab is the only session tab: it shows while a note from it is open, and its menu pins it, which saves it.
 
