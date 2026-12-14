@@ -23,8 +23,6 @@ const RISE: f32 = 14.;
 pub const DRAWER: &str = "Drawer";
 
 pub(super) type Area = Rc<Cell<Option<Bounds<Pixels>>>>;
-/// The tab a floating drawer shows and the tab drawn joined to it, kept as it slides away.
-pub(super) type Parting = (Key, Option<(ui_kit::Tab, ui_kit::Place)>);
 
 pub(super) struct Drawer {
     trees: HashMap<Key, Entity<NotebookTree>>,
@@ -46,14 +44,15 @@ pub(super) struct Drawer {
     pub spine: Area,
     pub button: Area,
     pub pointer: ui_kit::Pointer,
-    /// Whether the pointer was on the spine or the sidebar button, and on the drawer.
     pub near: (bool, bool),
     pub(super) hover: Option<Task<()>>,
     /// The tab a dragged row is held over, which opens as a click would.
     pub(super) spring: Option<(Key, Task<()>)>,
     pub rise: Cell<f32>,
     pub drawn: Cell<bool>,
-    pub parting: RefCell<Option<Parting>>,
+    pub parting: RefCell<Option<Key>>,
+    pub sweep: RefCell<Option<super::sweep::Sweep>>,
+    pub drawn_at: Cell<(f32, bool)>,
     pub focus: FocusHandle,
     _events: Vec<Subscription>,
 }
@@ -87,6 +86,8 @@ impl Drawer {
             rise: Cell::new(RISE),
             drawn: Cell::new(false),
             parting: RefCell::default(),
+            sweep: RefCell::default(),
+            drawn_at: Cell::default(),
             focus: cx.focus_handle(),
             _events: Vec::new(),
         }
@@ -109,7 +110,6 @@ impl Drawer {
         self.trees.get(self.shows()).cloned()
     }
 
-    /// The list a tab shows in the drawer: its tree, or for Home the recent notes.
     pub(super) fn view_of(
         &self,
         tab: &Key,
@@ -389,10 +389,21 @@ impl Frame {
         }
         let tab = self.tab_to_pin(window, cx);
         if self.pinned_view(window) {
-            return self.set_pinned(false, window, cx);
+            let docked = self.docks(window);
+            self.set_pinned(false, window, cx);
+            if docked {
+                self.pop_out();
+            }
+            return;
         }
         self.choose(&tab, window, cx);
         self.set_pinned(true, window, cx);
+    }
+
+    pub(super) fn pop_out(&mut self) {
+        let d = &mut self.drawer;
+        (d.open, d.peeking, d.stay) = (true, true, true);
+        d.rise.set(0.);
     }
 
     pub(super) fn contract_to(&self, cx: &gpui::App) -> Option<PathBuf> {

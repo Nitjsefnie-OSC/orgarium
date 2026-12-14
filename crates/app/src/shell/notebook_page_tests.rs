@@ -381,6 +381,9 @@ fn a_tab_keeps_the_order_and_view_picked_for_its_page_and_its_drawer_into_the_ne
         );
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(500));
+        cx.run_until_parked();
         let drawer = "drawer-row-";
         if launch == "first launch" {
             assert_eq!(

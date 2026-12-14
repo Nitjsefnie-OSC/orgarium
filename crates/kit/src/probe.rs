@@ -17,6 +17,59 @@ pub struct Controls {
     pub inks: BTreeMap<SharedString, Hsla>,
     pub buttons: BTreeMap<SharedString, Labels>,
     pub cursors: BTreeMap<SharedString, CursorStyle>,
+    pub tabs: Vec<(SharedString, bool)>,
+    pub edge: Vec<Edge>,
+    pub painted: Vec<(SharedString, Painted)>,
+    pub feet: Vec<Foot>,
+    pub filled_feet: Vec<Foot>,
+    pub sheets: Vec<Hsla>,
+    pub ends: Vec<(i32, i32)>,
+    pub full: Vec<SharedString>,
+    /// Opaque fills over the window's body, with the radius of their bottom-right corner.
+    pub papers: Vec<(Bounds<Pixels>, f32)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Painted {
+    Shape,
+    Label,
+}
+
+pub fn painted(id: SharedString, what: Painted) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |_, _, _, cx| record(cx, |c| c.painted.push((id.clone(), what))),
+    )
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Foot {
+    pub at: (i32, i32),
+    pub reach: i32,
+    pub open: i32,
+    pub sides: [(i32, i32); 2],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Edge {
+    Line {
+        from: f32,
+        to: f32,
+        alpha: f32,
+    },
+    Fill {
+        from: f32,
+        to: f32,
+        open: f32,
+        paper: Hsla,
+    },
+}
+
+impl Edge {
+    pub fn covers(&self, y: f32) -> bool {
+        let (Edge::Line { from, to, .. } | Edge::Fill { from, to, .. }) = *self;
+        (from..=to).contains(&y)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,6 +137,15 @@ impl Controls {
         c.inks.clear();
         c.buttons.clear();
         c.cursors.clear();
+        c.tabs.clear();
+        c.painted.clear();
+        c.edge.clear();
+        c.feet.clear();
+        c.filled_feet.clear();
+        c.sheets.clear();
+        c.ends.clear();
+        c.full.clear();
+        c.papers.clear();
     }
 
     pub fn get(cx: &App, name: &str) -> Option<Bounds<Pixels>> {

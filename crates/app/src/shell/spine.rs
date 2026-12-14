@@ -16,20 +16,21 @@ pub(super) const FONT: &[u8] = note_page::SANS_MEDIUM;
 pub(super) const MARK: &str = "mark";
 
 impl Frame {
-    pub(super) fn tabs(&self, window: &Window, cx: &mut Context<Self>) -> Vec<ui_kit::Tab> {
-        let shown = self
-            .drawer_shown(window)
-            .then(|| self.drawer.shows().clone());
-        let page = self.lit(cx);
+    pub(super) fn tabs(
+        &self,
+        open: &Key,
+        cx: &mut Context<Self>,
+    ) -> Vec<(Option<Key>, ui_kit::Tab)> {
         let hovered = self.hovered().cloned();
+        let warm = note_page::theme::Theme::warm();
         let home_dir = shown::home();
         let spine = spine_tabs::spine(cx);
-        let mut drawn: Vec<ui_kit::Tab> = spine
+        let mut drawn: Vec<(Option<Key>, ui_kit::Tab)> = spine
             .iter()
             .map(|tab| {
                 let (tint, id, icon) = match tab.key() {
                     Key::Home => (
-                        (style::muted(), style::chip()),
+                        (warm.muted, warm.chip),
                         "tab-home".to_owned(),
                         Some(Icon::House),
                     ),
@@ -74,16 +75,15 @@ impl Frame {
                     drawn.drops = Some(drops(key, cx));
                 }
                 drawn.front = hovered.as_ref() == Some(key);
-                drawn.joined = shown.as_ref() == Some(key);
-                drawn.merged = page == *key && !drawn.joined;
-                drawn
+                drawn.open = open == key;
+                (Some(key.clone()), drawn)
             })
             .collect();
         let weak = cx.weak_entity();
         let mut add = ui_kit::Tab::new(
             "tab-add",
             "Add a notebook",
-            (style::muted(), style::chip()),
+            (warm.muted, warm.chip),
             cx.listener(|f, _, window, cx| f.add_notebook(window, cx)),
             move |over, _, cx| {
                 _ = weak.update(cx, |f, cx| {
@@ -94,7 +94,7 @@ impl Frame {
         );
         add.icon = Some(Icon::Plus);
         add.front = self.drawer.over_add && self.drawer.pointer.get().is_some();
-        drawn.push(add);
+        drawn.push((None, add));
         drawn
     }
 
@@ -114,7 +114,12 @@ impl Frame {
             .into_any_element()
     }
 
-    pub(super) fn spine(&self, tabs: Vec<ui_kit::Tab>, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn spine(
+        &self,
+        tabs: Vec<ui_kit::Tab>,
+        eased: Vec<ui_kit::Eased>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let header = chrome::HEADER_HEIGHT;
         let top = div()
             .flex_none()
@@ -142,10 +147,11 @@ impl Frame {
             .child(bounds.absolute().size_full())
             .child(ui_kit::binder(
                 tabs,
+                eased,
                 WIDTH,
                 TOP - f32::from(header),
                 FONT,
-                (style::paper(), style::edge(), style::ink()),
+                style::ink(),
             ));
         div()
             .flex_none()

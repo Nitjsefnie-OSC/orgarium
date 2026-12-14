@@ -268,7 +268,18 @@ fn the_sidebar_button_pins_the_drawer_beside_the_note_until_it_is_pressed_again(
     cx.simulate_resize(size(px(980.), px(760.)));
     assert_eq!(drawer(cx), (true, true));
     cx.simulate_keystrokes(key());
-    assert_eq!(drawer(cx), (false, false), "the key unpins it");
+    assert_eq!(
+        drawer(cx),
+        (true, false),
+        "the key unpins it, floating where it lay"
+    );
+    rest(cx, 150., 600.);
+    away(cx);
+    assert_eq!(
+        drawer(cx),
+        (false, false),
+        "until the pointer has been on it and left"
+    );
     cx.simulate_keystrokes(key());
     assert_eq!(drawer(cx), (true, true), "and pins it again");
     click(cx, &row(&work.join("release.org")));
@@ -412,7 +423,6 @@ fn the_drawer_goes_when_the_pointer_leaves_it_slowly_through_its_edge() {
     assert_eq!(drawer(cx), (false, false), "further on, it goes");
 }
 
-/// GPUI keeps the last place the pointer was in the window after it leaves.
 fn out_of_window(cx: &mut VisualTestContext, x: f32, y: f32) {
     let at = gpui::point(px(x), px(y));
     cx.simulate_mouse_move(at, None, Modifiers::none());

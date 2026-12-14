@@ -358,6 +358,14 @@ fn the_drawer_s_list_comes_from_the_side_of_the_tab_clicked_and_in_place_back_on
     let back = "back on the notebook it showed, no tab between: in place";
     assert_eq!(rise(cx), Ordering::Equal, "{back}");
     cx.simulate_keystrokes(key());
+    assert_eq!(
+        drawer(cx),
+        (true, false),
+        "unpinned, it floats where it lay"
+    );
+    assert_eq!(rise(cx), Ordering::Equal, "popped out, its list in place");
+    rest(cx, 150., 600.);
+    away(cx);
     super::drawer_preview_tests::rest_on_tab(cx, &personal);
     assert_eq!(drawer(cx), (true, false), "floating, on personal");
     let out = "a floating drawer comes out with its list in place";

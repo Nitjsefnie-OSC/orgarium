@@ -6,17 +6,45 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 use note_page::style;
+use ui_kit::Probed;
 
 const FRAME: Pixels = px(8.);
 pub(super) const HEADER_HEIGHT: Pixels = px(40.);
 pub(super) const WINDOW_RADIUS: f32 = 10.;
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static FLOATING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 pub(super) fn is_floating(window: &Window) -> bool {
+    #[cfg(test)]
+    if FLOATING.with(std::cell::Cell::get) {
+        return true;
+    }
     matches!(
         window.window_decorations(),
         Decorations::Client { tiling } if !tiling.is_tiled()
     ) && !window.is_maximized()
         && !window.is_fullscreen()
+}
+
+/// The radius of the window's corners inside its border, nothing when it fills the screen.
+pub(super) fn inner_radius(window: &Window) -> f32 {
+    if is_floating(window) {
+        WINDOW_RADIUS - 1.
+    } else {
+        0.
+    }
+}
+
+pub(super) fn inner_width(window: &Window) -> f32 {
+    let frame = if is_floating(window) {
+        2. * (f32::from(FRAME) + 1.)
+    } else {
+        0.
+    };
+    f32::from(window.viewport_size().width) - frame
 }
 
 pub(super) fn framed(body: AnyElement, window: &mut Window) -> Div {
@@ -33,7 +61,8 @@ pub(super) fn framed(body: AnyElement, window: &mut Window) -> Div {
                 .rounded(px(WINDOW_RADIUS))
         })
         .overflow_hidden()
-        .child(body);
+        .child(body)
+        .probe("window-inner");
     div()
         .size_full()
         .when(floating, |d| apply_floating_frame(d, window))

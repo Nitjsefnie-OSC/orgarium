@@ -1,4 +1,7 @@
-use gpui::{Hsla, hsla, rgb};
+use gpui::{
+    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId,
+    IntoElement, LayoutId, Pixels, Window, hsla, rgb,
+};
 use std::cell::Cell;
 
 const READS: f32 = 4.5;
@@ -202,4 +205,83 @@ fn text_in(hue: f32, s: f32, from: f32, ground: Hsla) -> Hsla {
 
 fn contrast(a: Hsla, b: Hsla) -> f32 {
     ui_kit::look::contrast(a, b)
+}
+
+pub fn with<R>(theme: Theme, f: impl FnOnce() -> R) -> R {
+    let was = current();
+    set(theme);
+    let out = f();
+    set(was);
+    out
+}
+
+/// Lays out and paints `child` in `theme`, as views inside it render only then.
+pub fn within(theme: Theme, child: impl IntoElement) -> Within {
+    Within {
+        theme,
+        child: child.into_any_element(),
+    }
+}
+
+pub struct Within {
+    theme: Theme,
+    child: AnyElement,
+}
+
+impl IntoElement for Within {
+    type Element = Self;
+    fn into_element(self) -> Self {
+        self
+    }
+}
+
+impl Element for Within {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let child = &mut self.child;
+        (with(self.theme, || child.request_layout(window, cx)), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let child = &mut self.child;
+        with(self.theme, || child.prepaint(window, cx));
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let child = &mut self.child;
+        with(self.theme, || child.paint(window, cx));
+    }
 }

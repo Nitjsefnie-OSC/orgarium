@@ -51,11 +51,9 @@ impl RenderOnce for HoverZone {
     }
 }
 
-/// Where the pointer is in the window, or `None` once it has left it.
 pub type Pointer = Rc<Cell<Option<gpui::Point<Pixels>>>>;
 
-/// Keeps `at` on the pointer and calls `moved` each time it changes, as hover does not:
-/// GPUI keeps the place the pointer left the window from, and hovers it again on each frame.
+/// GPUI keeps its last position once the pointer has left the window.
 pub fn track_pointer(
     at: Pointer,
     moved: impl Fn(&mut Window, &mut App) + 'static,
@@ -80,7 +78,6 @@ pub fn track_pointer(
     .size_0()
 }
 
-/// Puts `at` where each event of a kind says the pointer is, then calls `moved`.
 fn watch<E: gpui::MouseEvent>(
     at: &Pointer,
     moved: &Rc<impl Fn(&mut Window, &mut App) + 'static>,
@@ -115,7 +112,6 @@ pub fn slide_in(
         .into_any_element()
 }
 
-/// How far a floating card has come out, from 0 put away to 1 all out.
 pub fn presence(id: impl Into<ElementId>, shown: bool, window: &mut Window, cx: &mut App) -> f32 {
     let policy = gpui_base::motion::Transition::new(SLIDE).ease(ease_out_quint());
     let target = px(if shown { 1. } else { 0. });
@@ -128,8 +124,6 @@ pub fn presence(id: impl Into<ElementId>, shown: bool, window: &mut Window, cx: 
     ))
 }
 
-/// Brings a view in from `rise` below, or above if negative, as the one before it goes.
-/// It never comes from nothing: a view coming in from no offset shows at once.
 pub fn enter(id: impl Into<ElementId>, rise: f32, child: impl IntoElement, cx: &App) -> AnyElement {
     let panel = div().relative().size_full().child(child);
     if cx.reduce_motion() || rise == 0. {
