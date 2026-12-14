@@ -30,11 +30,12 @@ pub struct Reach {
     pub tree: bool,
 }
 
-/// Where a tab puts its new notes and what is dropped on it, and the tab that then shows
-/// them: itself when it lists that folder.
+/// Where a tab puts its new notes and what is dropped on it, the notebook that folder is
+/// in, and the tab that then shows them: itself when it lists that folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Put {
     pub dir: PathBuf,
+    pub root: PathBuf,
     pub tab: Key,
 }
 
@@ -130,15 +131,16 @@ impl Tab {
 
     pub fn put(&self, spine: &[Tab]) -> Option<Put> {
         let dir = self.inbox_in(spine)?;
+        let root = notebook_of(&dir, spine)?.to_path_buf();
         let note = Note {
             path: &dir,
-            notebook: Some(notebook_of(&dir, spine)?),
+            notebook: Some(&root),
         };
         let tab = match self.shows(note, spine) {
             true => self.key.clone(),
             false => lit(note, None, spine).key,
         };
-        Some(Put { dir, tab })
+        Some(Put { dir, root, tab })
     }
 
     /// What a tab's drawer and page can show: a notebook's tree, or the list of a view
