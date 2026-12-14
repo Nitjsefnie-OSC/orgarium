@@ -17,7 +17,7 @@ cargo run --bin orgarium -- path/to/note.org
 - ~make test-org~ — the comparisons with Org itself (needs ~ORG_LISP~; see below).
 - ~NOTES_CORPUS=/path/to/notes make test-corpus~ — run checks over real Org notes (colon-separated folders).
 - ~make bench~ — typing latency budgets and the wall-clock growth checks, in release mode.
-- ~make look~ — render visual check fixtures in ~crates/page/look/shots~ to ~target/look/~ (Linux, needs ~Xvfb~ and ~ffmpeg~).
+- ~make look~ — render visual check fixtures in ~crates/page/look/shots~ to ~target/look/~ (Linux; it needs what ~tools/ui~ below does).
 
 ~.github/workflows/check.yml~ runs the checks on Linux and Windows on pushes to ~main~ and pull requests, with Clippy and the tests as parallel jobs and each job caching its build (and on macOS when triggered manually with ~macos=true~). ~.github/workflows/fuzz.yml~ runs ~make fuzz~ weekly with a new seed, and by hand.
 
@@ -30,7 +30,7 @@ FUZZ_CASES=1000000 cargo test --release -p org-syntax --test checks random_docum
 
 * Drive the real app
 
-~tools/ui~ runs the debug app in a private Xvfb display with the software Vulkan driver, a throwaway config and state, and no other instance to hand off to. It sends clicks and keys through XTest (~tools/xin.py~) and saves screenshots to ~target/ui/~ once the frame stops changing, without the pointer. It needs ~Xvfb~, ~ffmpeg~ and ~python3~, as ~make look~ does, and shares its display and capture code in ~tools/xvfb.sh~. ~tools/ui help~ lists every command.
+~tools/ui~ runs the debug app in a private Xvfb display with the software Vulkan driver, a throwaway config and state, and no other instance to hand off to. It sends clicks and keys through XTest (~tools/xin.py~) and saves screenshots to ~target/ui/~ once the frame stops changing, without the pointer. It needs ~Xvfb~, ~ffmpeg~ with ~x11grab~, ~python3~, libX11, libXtst and Mesa's lavapipe driver, which ~nix develop~ provides; it says which one is missing. It finds lavapipe in ~VK_ICD_FILENAMES~, the dev shell, ~/usr/share/vulkan/icd.d~ or ~/run/opengl-driver~, and shares its display and capture code with ~make look~ in ~tools/xvfb.sh~. ~tools/ui help~ lists every command.
 
 #+begin_src sh
 tools/ui start --config scratch.toml
@@ -40,11 +40,12 @@ tools/ui type groc
 tools/ui key Escape
 tools/ui shot filtered
 tools/ui shot filtered-field --crop 300x40+480+38 --zoom 2
+tools/ui record open-inbox 1.5 -- click 89 113
 tools/ui stop
 tools/ui publish my-branch target/ui/filtered.png
 #+end_src
 
-~publish~ commits the shots to the orphan ~screenshots~ branch without checking it out, pushes it, and prints the raw.githubusercontent.com links for a pull request.
+~record~ saves 60 frames a second to ~target/ui/NAME/~ while it runs the commands after each ~--~, and a contact sheet of them in ~target/ui/NAME-sheet.png~, for checking an animation. ~publish~ commits the shots to the orphan ~screenshots~ branch without checking it out, pushes it, and prints the raw.githubusercontent.com links for a pull request.
 
 * Releases
 

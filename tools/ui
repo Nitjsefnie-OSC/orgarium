@@ -19,6 +19,9 @@ tools/ui drives the real app in a private Xvfb display. Everything lives in targ
   tools/ui type TEXT              type text
   tools/ui shot NAME [--crop WxH+X+Y] [--zoom N]
                                   capture target/ui/NAME.png once the frame is still
+  tools/ui record NAME SECONDS [-- COMMAND...]...
+                                  capture 60 fps frames to target/ui/NAME/ while running
+                                  the tools/ui commands, and a contact sheet NAME-sheet.png
   tools/ui publish [-m MESSAGE] DIR FILE...
                                   push PNGs from target/ui/ to DIR/ on the screenshots
                                   branch and print their URLs
@@ -59,6 +62,7 @@ start() {
 	[[ $size =~ ^[0-9]+x[0-9]+$ ]] || fail "--size takes WxH, not $size"
 	if running; then fail "a session is running on :$XVFB_DISPLAY; run tools/ui stop"; fi
 	[ -f "$SESSION" ] && stop
+	xvfb_check libXtst.so.6
 	(cd "$ROOT" && cargo build --bin orgarium)
 	rm -rf "$UI/env"
 	mkdir -p "$UI/env/config/orgarium" "$UI/env/state/orgarium" "$UI/env/run"
@@ -121,6 +125,37 @@ shot() {
 	echo "$UI/${name%.png}.png"
 }
 
+record() {
+	local name=${1:?record needs NAME SECONDS} secs=${2:?record needs SECONDS} dir grab frames cmd=()
+	shift 2
+	[[ $name =~ ^[A-Za-z0-9._-]+$ ]] || fail "a recording's name is letters, digits, dots, dashes and underscores"
+	[[ $secs =~ ^[0-9]+(\.[0-9]+)?$ ]] || fail "SECONDS is a number, not $secs"
+	need_session
+	dir=$UI/$name
+	rm -rf "$dir"
+	mkdir -p "$dir"
+	ffmpeg -nostdin -loglevel error -f x11grab -draw_mouse 0 -framerate 60 -video_size "$SIZE" \
+		-i ":$XVFB_DISPLAY" -t "$secs" -c:v ffv1 "$dir/.grab.mkv" &
+	grab=$!
+	sleep 0.3
+	while [ $# -gt 0 ]; do
+		[ "$1" = -- ] || fail "commands follow --, not $1"
+		shift
+		cmd=()
+		while [ $# -gt 0 ] && [ "$1" != -- ]; do cmd+=("$1") && shift; done
+		"$0" "${cmd[@]}" || fail "${cmd[*]} failed"
+	done
+	wait "$grab" || fail "the recording failed"
+	ffmpeg -nostdin -loglevel error -i "$dir/.grab.mkv" "$dir/%04d.png"
+	rm "$dir/.grab.mkv"
+	frames=$(find "$dir" -name '*.png' | wc -l)
+	ffmpeg -nostdin -loglevel error -y -i "$dir/%04d.png" -frames:v 1 \
+		-vf "drawtext=text='%{eif\:n+1\:d}':fontsize=40:fontcolor=red:x=8:y=8,select=not(mod(n\,$(((frames + 23) / 24)))),scale=iw/3:-1,tile=4x6:padding=4" \
+		"$UI/$name-sheet.png"
+	echo "$dir/ ($frames frames)"
+	echo "$UI/$name-sheet.png"
+}
+
 publish() {
 	local message="" dir file path base blob tree commit repo urls=()
 	if [ "${1:-}" = -m ]; then
@@ -167,6 +202,7 @@ click | move | drag | key | type)
 	xin "$cmd" "$@"
 	;;
 shot) shot "$@" ;;
+record) record "$@" ;;
 publish) publish "$@" ;;
 help | -h | --help) usage ;;
 *)
