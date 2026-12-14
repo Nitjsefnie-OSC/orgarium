@@ -54,6 +54,37 @@ pub fn create_untitled_note(dir: &Path) -> io::Result<(PathBuf, String)> {
     })
 }
 
+/// Makes the folder, refusing one there already, and leaves none it made when `then` fails.
+pub fn make_folder<T>(folder: &Path, then: impl FnOnce() -> io::Result<T>) -> Result<T, Refusal> {
+    let parent = folder.parent().unwrap_or(folder);
+    let missing = parent.ancestors().take_while(|a| !a.exists()).last();
+    let made = missing.unwrap_or(folder).to_path_buf();
+    fs::create_dir_all(parent).map_err(|e| Refusal::Folder(e.to_string()))?;
+    fs::create_dir(folder).map_err(|e| match e.kind() {
+        io::ErrorKind::AlreadyExists => Refusal::Folder(notebook::taken(folder)),
+        _ => Refusal::Folder(e.to_string()),
+    })?;
+    then().map_err(|e| {
+        let made = folder.ancestors().take_while(|a| a.starts_with(&made));
+        for dir in made {
+            let _ = fs::remove_dir(dir);
+        }
+        Refusal::Then(e.to_string())
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    Folder(String),
+    Then(String),
+}
+
+impl From<&str> for Refusal {
+    fn from(why: &str) -> Self {
+        Refusal::Then(why.to_owned())
+    }
+}
+
 pub fn create_folder(dir: &Path) -> io::Result<PathBuf> {
     let (path, ()) = first_free(dir, "Untitled folder", "", |path, _| fs::create_dir(path))?;
     Ok(path)

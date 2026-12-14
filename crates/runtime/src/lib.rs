@@ -25,8 +25,8 @@ pub use config::{
 };
 pub use copy::{Copied, Links, copy_as, copy_free, new_ids};
 pub use files::{
-    check_free, create_folder, create_named_note, create_untitled_note, move_free,
-    rename_no_overwrite, rewrite_closed_links, rewrite_closed_title, to_trash,
+    Refusal, check_free, create_folder, create_named_note, create_untitled_note, make_folder,
+    move_free, rename_no_overwrite, rewrite_closed_links, rewrite_closed_title, to_trash,
 };
 pub use instance::{InstanceGuard, InstanceRole, Request, SingleInstance};
 pub use io::{

@@ -1,6 +1,7 @@
 use super::setup;
-use runtime::{Look, Nesting, Query, Sources, Tab, check_id, nesting};
+use runtime::{Look, Nesting, Query, Refusal, Sources, Tab, check_id, make_folder, nesting};
 use std::fs;
+use std::io;
 use std::path::PathBuf;
 
 #[test]
@@ -50,6 +51,49 @@ fn a_link_into_a_notebook_is_inside_it() {
     std::os::unix::fs::symlink(home.join("notes/work"), home.join("link")).unwrap();
     let answer = nesting(&home.join("link"), &[home.join("notes")]);
     assert_eq!(answer, Nesting::Inside(home.join("notes")));
+}
+
+#[test]
+fn a_new_folder_is_made_with_its_parents_never_over_one_there_and_gone_when_tracking_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = |rel: &str| dir.path().join(rel);
+    fs::create_dir_all(at("Notes/taken")).unwrap();
+    let ok = || Ok::<_, io::Error>(());
+    let fails = || Err::<(), _>(io::Error::other("tab 3: id \"a\" is taken"));
+    type Then = fn() -> io::Result<()>;
+    type Case<'a> = (&'a str, &'a str, Then, Result<(), Refusal>, [bool; 2]);
+    let taken = || Err(Refusal::Folder("taken is there already".into()));
+    let refused = || Err(Refusal::Then("tab 3: id \"a\" is taken".into()));
+    let cases: [Case; 5] = [
+        ("made", "Notes/plan", ok, Ok(()), [true; 2]),
+        (
+            "with its parents",
+            "Missing/Notes/plan",
+            ok,
+            Ok(()),
+            [true; 2],
+        ),
+        ("there already", "Notes/taken", ok, taken(), [true; 2]),
+        (
+            "tracking fails",
+            "Notes/gone",
+            fails,
+            refused(),
+            [false, true],
+        ),
+        (
+            "and its parents",
+            "Gone/Deep/plan",
+            fails,
+            refused(),
+            [false; 2],
+        ),
+    ];
+    for (what, folder, then, want, there) in cases {
+        assert_eq!(make_folder(&at(folder), then), want, "{what}");
+        let top = folder.split('/').next().unwrap();
+        assert_eq!([at(folder).is_dir(), at(top).is_dir()], there, "{what}");
+    }
 }
 
 #[test]
