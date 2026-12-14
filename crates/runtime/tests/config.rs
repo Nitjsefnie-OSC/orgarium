@@ -1,3 +1,5 @@
+#[path = "config/plus.rs"]
+mod plus;
 #[path = "config/tabs.rs"]
 mod tabs;
 

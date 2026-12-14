@@ -21,6 +21,35 @@ impl std::fmt::Display for Nested {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Nesting {
+    Free,
+    Tracked,
+    Inside(PathBuf),
+    Holds(Vec<PathBuf>),
+}
+
+pub fn nesting(folder: &Path, notebooks: &[PathBuf]) -> Nesting {
+    let me = resolve_folder(folder);
+    let mut all = notebooks.to_vec();
+    all.push(folder.to_path_buf());
+    let pairs = nested(&all);
+    match pairs.iter().find(|p| p.inner == me) {
+        Some(p) if p.outer == me => Nesting::Tracked,
+        Some(p) => Nesting::Inside(p.outer.clone()),
+        None => {
+            let held: Vec<_> = (pairs.into_iter())
+                .filter(|p| p.outer == me)
+                .map(|p| p.inner)
+                .collect();
+            match held.is_empty() {
+                true => Nesting::Free,
+                false => Nesting::Holds(held),
+            }
+        }
+    }
+}
+
 pub fn nested(folders: &[PathBuf]) -> Vec<Nested> {
     left_out(folders)
         .into_iter()

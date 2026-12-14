@@ -10,7 +10,7 @@ use std::path::{Component, MAIN_SEPARATOR, Path, PathBuf};
 use toml_edit::DocumentMut;
 
 pub use model::{Config, Look, Problem, Query, Removal, Sources, Tab};
-pub use nest::{Nested, nested, resolve_folder};
+pub use nest::{Nested, Nesting, nested, nesting, resolve_folder};
 
 #[derive(Clone, Debug)]
 pub struct ConfigFile {
