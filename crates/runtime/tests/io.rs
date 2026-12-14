@@ -28,6 +28,19 @@ fn compare_and_write_detects_external_changes_and_leaves_disk_untouched() {
 }
 
 #[test]
+fn a_disk_that_already_holds_the_text_is_a_write_done() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = CanonicalPath::resolve(&dir.path().join("note.org")).unwrap();
+    fs::write(path.as_path(), "mine").unwrap();
+    let done = Ok(hash_bytes(b"mine"));
+    assert_eq!(
+        compare_and_write(&path, Some(hash_bytes(b"old")), "mine").unwrap(),
+        done
+    );
+    assert_eq!(compare_and_write(&path, None, "mine").unwrap(), done);
+}
+
+#[test]
 fn missing_base_uses_no_replace_semantics_when_file_already_exists() {
     let dir = tempfile::tempdir().unwrap();
     let path = CanonicalPath::resolve(&dir.path().join("new.org")).unwrap();
