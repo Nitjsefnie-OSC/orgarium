@@ -290,12 +290,13 @@ fn the_walk_records_each_note_s_modified_time_as_reading_the_file_finds_it() {
     let long_ago = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1000);
     let file = fs::File::options().write(true).open(&target).unwrap();
     file.set_modified(long_ago).unwrap();
-    let mut want = vec![plain.clone()];
+    let link = root.join("link.org");
     #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(&target, root.join("link.org")).unwrap();
-        want.push(root.join("link.org"));
-    }
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let want: Vec<PathBuf> = [plain.clone(), link]
+        .into_iter()
+        .filter(|p| p.exists())
+        .collect();
     let read = |p: &PathBuf| notebook::read_text(p).unwrap().1;
     let scan = Scope::Folder(root.clone()).scan(|| false);
     let walked: Vec<_> = scan.notes.iter().map(|n| (&n.path, n.modified)).collect();
