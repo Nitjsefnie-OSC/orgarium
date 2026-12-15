@@ -3,21 +3,9 @@ use std::collections::HashMap;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::time::SystemTime;
 
-pub(super) fn home() -> Option<PathBuf> {
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
-    (!home.is_empty()).then(|| PathBuf::from(home))
-}
-
 pub(super) fn folder(dir: &Path, home: Option<&Path>) -> String {
-    let full = dir.to_string_lossy().into_owned();
-    match home.map(|h| dir.strip_prefix(h)) {
-        Some(Ok(rest)) if rest.as_os_str().is_empty() => "~".to_owned(),
-        Some(Ok(rest)) => {
-            let norm: PathBuf = rest.components().collect();
-            format!("~{MAIN_SEPARATOR}{}", norm.display())
-        }
-        _ => full,
-    }
+    let shown = notebook::tilde(dir, home, MAIN_SEPARATOR);
+    shown.unwrap_or_else(|| dir.to_string_lossy().into_owned())
 }
 
 pub(super) fn notebook(

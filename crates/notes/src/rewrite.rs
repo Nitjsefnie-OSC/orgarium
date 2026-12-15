@@ -1,4 +1,4 @@
-use crate::{normalize, relative};
+use crate::paths::{FileLink, Style, file_link, relative, resolve_file, tilde};
 use org_model::{AtomKind, BlockKind, Document, MarkKind};
 use org_syntax::spans::{Span, SpanKind, cell_spans, spans};
 use std::ops::Range;
@@ -35,11 +35,7 @@ impl PathChange<'_> {
 }
 
 pub fn file_target(path: &Path, home: Option<&Path>) -> String {
-    let body = match home.and_then(|h| path.strip_prefix(h).ok()) {
-        Some(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
-        Some(rest) => format!("~/{}", slash_path(rest)),
-        None => slash_path(path),
-    };
+    let body = tilde(path, home, '/').unwrap_or_else(|| slash_path(path));
     format!("file:{body}")
 }
 
@@ -204,25 +200,13 @@ fn walk_spans(list: &[Span], base: usize, text: &str, each: Each) {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Style {
-    Home,
-    Absolute,
-    Relative,
-}
-
 fn rewrite_target(target: &str, ctx: &Ctx) -> Option<String> {
-    let (had_prefix, rest) = if let Some(r) = target.strip_prefix("file:") {
-        (true, r)
-    } else {
-        let (file, _) = split_suffix(target);
-        (!file.contains(':') && file.ends_with(".org")).then_some((false, target))?
-    };
-    let (file_part, suffix) = split_suffix(rest);
-    if file_part.is_empty() {
-        return None;
-    }
-    let (style, old_resolved) = resolve_file(file_part, ctx.old_note, ctx.home);
+    let FileLink {
+        prefixed,
+        file,
+        suffix,
+    } = file_link(target)?;
+    let (style, old_resolved) = resolve_file(file, ctx.old_note, ctx.home);
     let moved_target = remap_path(&old_resolved, ctx.from, ctx.to);
     let dir_changed = ctx.new_note.parent() != ctx.old_note.parent();
     if moved_target.is_none() && !(style == Style::Relative && dir_changed) {
@@ -230,7 +214,7 @@ fn rewrite_target(target: &str, ctx: &Ctx) -> Option<String> {
     }
     let final_target = moved_target.unwrap_or(old_resolved);
     let new_file = format_file(style, &final_target, ctx.new_note, ctx.home);
-    let prefix = if had_prefix { "file:" } else { "" };
+    let prefix = if prefixed { "file:" } else { "" };
     let new_raw = match suffix {
         Some(s) => format!("{prefix}{new_file}::{s}"),
         None => format!("{prefix}{new_file}"),
@@ -238,36 +222,11 @@ fn rewrite_target(target: &str, ctx: &Ctx) -> Option<String> {
     (new_raw != target).then_some(new_raw)
 }
 
-fn split_suffix(s: &str) -> (&str, Option<&str>) {
-    match s.split_once("::") {
-        Some((file, suffix)) => (file, Some(suffix)),
-        None => (s, None),
-    }
-}
-
-fn resolve_file(file_part: &str, old_note: &Path, home: Option<&Path>) -> (Style, PathBuf) {
-    if let Some(rest) = file_part.strip_prefix("~/") {
-        let expanded = match home {
-            Some(h) => h.join(rest),
-            None => PathBuf::from(file_part),
-        };
-        return (Style::Home, normalize(&expanded));
-    }
-    let path = Path::new(file_part);
-    if path.is_absolute() {
-        return (Style::Absolute, normalize(path));
-    }
-    let base = old_note.parent().unwrap_or(Path::new("."));
-    (Style::Relative, normalize(&base.join(path)))
-}
-
 fn format_file(style: Style, target: &Path, new_note: &Path, home: Option<&Path>) -> String {
     match style {
         Style::Home => {
-            if let Some(h) = home
-                && let Ok(rest) = target.strip_prefix(h)
-            {
-                return format!("~/{}", slash_path(rest));
+            if let Some(shown) = tilde(target, home, '/') {
+                return shown;
             }
             let base = new_note.parent().unwrap_or(Path::new("."));
             slash_path(&relative(target, base))

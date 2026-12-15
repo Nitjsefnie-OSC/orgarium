@@ -1,6 +1,5 @@
 use super::chrome;
 use super::frame::Frame;
-use super::shown;
 use super::spine_tabs;
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, Window, div,
@@ -23,7 +22,7 @@ impl Frame {
     ) -> Vec<(Option<Key>, ui_kit::Tab)> {
         let hovered = self.hovered().cloned();
         let warm = note_page::theme::Theme::warm();
-        let home_dir = shown::home();
+        let home_dir = notebook::home_dir();
         let spine = spine_tabs::spine(cx);
         let mut drawn: Vec<(Option<Key>, ui_kit::Tab)> = spine
             .iter()

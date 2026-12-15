@@ -318,7 +318,7 @@ impl Places {
         Self {
             roots: roots(cx),
             names: names(cx),
-            home: shown::home(),
+            home: notebook::home_dir(),
         }
     }
 

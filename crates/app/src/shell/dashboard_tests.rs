@@ -227,7 +227,7 @@ fn home_shows_the_twelve_latest_names_a_loose_note_s_folder_and_keeps_its_order_
         let e = &d.read(cx).entries[0];
         (d.entity_id(), e.notebook.clone())
     });
-    let folder = super::shown::folder(&loose, super::shown::home().as_deref());
+    let folder = super::shown::folder(&loose, notebook::home_dir().as_deref());
     assert_eq!(
         place, folder,
         "a note outside every notebook names its folder"

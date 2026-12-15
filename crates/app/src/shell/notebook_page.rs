@@ -2,7 +2,6 @@ use super::frame::{Frame, Shown};
 use super::history::Listing;
 pub(super) use super::notebook_tree::NotebookEvent;
 use super::notebook_tree::NotebookTree;
-use super::shown;
 use super::spine_tabs;
 use gpui::{
     AnyElement, App, AppContext, Context, Div, Entity, EventEmitter, IntoElement, ParentElement,
@@ -88,7 +87,10 @@ pub(super) const NO_NOTEBOOK: &str = "Add a notebook with + to start.";
 
 fn name_of(tab: &Key, cx: &App) -> String {
     let spine = spine_tabs::spine(cx);
-    spine_tabs::name(&runtime::spine::find(tab, &spine), shown::home().as_deref())
+    spine_tabs::name(
+        &runtime::spine::find(tab, &spine),
+        notebook::home_dir().as_deref(),
+    )
 }
 
 fn page() -> Div {

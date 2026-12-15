@@ -122,6 +122,16 @@ fn home_relative_links_stay_home_relative() {
 }
 
 #[test]
+fn a_bare_tilde_link_names_the_home_folder() {
+    let home = Path::new("/home/ada");
+    let src = "See [[file:~][Home]].\n";
+    let note = home.join("notes/a.org");
+    let moved = home.join("notes/sub/a.org");
+    let edits = rewrite_links_edits(src, &note, &note, &moved, Some(home));
+    assert!(edits.is_empty(), "a link from home stays as written");
+}
+
+#[test]
 fn file_target_uses_forward_slashes_and_tilde_home() {
     let home = Path::new("/home/ada");
     assert_eq!(

@@ -4,7 +4,6 @@ use super::move_links::snapshot_for_rewrite;
 use super::registry::{
     bin, changed, live_notebooks, live_shell_at, notebooks_holding, roots, store,
 };
-use super::shown;
 use gpui::{App, AsyncApp, Context, Entity, Task, Window};
 use notebook::PathChange;
 use runtime::spine::Key;
@@ -154,7 +153,7 @@ pub(super) fn rename_file(
 
 pub(super) fn rewrite_links() -> Links {
     Links::Rewrite {
-        home: shown::home(),
+        home: notebook::home_dir(),
     }
 }
 
