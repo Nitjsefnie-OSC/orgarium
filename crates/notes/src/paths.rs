@@ -18,7 +18,7 @@ pub fn expand_home(written: &str, home: Option<&Path>) -> Option<PathBuf> {
 }
 
 pub fn under_home<'a>(path: &'a Path, home: Option<&Path>) -> Option<&'a Path> {
-    path.strip_prefix(home?).ok()
+    path.strip_prefix(home.filter(|h| h.has_root())?).ok()
 }
 
 pub fn tilde(path: &Path, home: Option<&Path>, sep: char) -> Option<String> {

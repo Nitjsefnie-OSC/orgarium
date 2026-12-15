@@ -77,7 +77,7 @@ impl ConfigFile {
                     folder.display()
                 ),
             ));
-        };
+        }
         let shown = notebook::tilde(folder, home, '/');
         Ok(shown.unwrap_or_else(|| folder.to_string_lossy().into_owned()))
     }

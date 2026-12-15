@@ -32,6 +32,8 @@ fn the_home_folder_is_read_and_written_as_tilde_one_way() {
         tilde(&home.join("x"), Some(home), '/').as_deref(),
         Some("~/x")
     );
+    let unrooted = Path::new("");
+    assert_eq!(tilde(Path::new("/srv/notes"), Some(unrooted), '/'), None);
 }
 
 #[test]
