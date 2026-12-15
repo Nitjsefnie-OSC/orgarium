@@ -362,11 +362,31 @@ fn a_column_picked_while_home_reads_its_notes_sorts_by_what_it_reads() {
         paths,
         "a sort picked while Home reads waits for the read"
     );
-    cx.simulate_resize(size(px(600.), px(700.)));
+    let sorted = |cx: &mut VisualTestContext| home.read_with(cx, |d, _| d.sort);
+    assert_eq!(sorted(cx), None, "nor marks the column sorted yet");
+    home.update(cx, |d, cx| d.fit(600., cx));
     cx.run_until_parked();
     assert_eq!(drawn(cx), paths, "and a resize moves no row");
+    assert_eq!(sorted(cx), None);
     pause.disarm();
     pause.release();
     cx.run_until_parked();
     assert_eq!(rows(cx).0, ["Note 0", "Note 1", "Note 2", "Note 3"]);
+
+    let pause = runtime::test_support::IoPause::before();
+    home.update(cx, |d, cx| d.refresh(cx));
+    cx.run_until_parked();
+    assert!(pause.try_take_started(), "the read of the notes paused");
+    let gone = runtime::encode_path(&paths[1]).into();
+    let list = home.read_with(cx, |d, _| d.recent.clone());
+    list.update(cx, |_, cx| cx.emit(ui_kit::ListEvent::Remove(gone)));
+    cx.run_until_parked();
+    assert_eq!(
+        rows(cx).0,
+        ["Note 0", "Note 2", "Note 3"],
+        "a row removed while Home reads leaves at once, and the rest stay"
+    );
+    drop(pause);
+    cx.run_until_parked();
+    assert_eq!(rows(cx).0, ["Note 0", "Note 2", "Note 3"]);
 }

@@ -63,14 +63,18 @@ pub struct Dashboard {
     side: bool,
     keys: Vec<usize>,
     pub(super) entries: Vec<Entry>,
-    /// The rows a read in flight completes.
-    reading: Option<Vec<Entry>>,
+    reading: Option<Reading>,
     pub(super) sort: Option<(usize, bool)>,
     pub(super) menu: Option<super::dashboard_commands::Open>,
     banner: Banner,
     _events: Subscription,
     pub(super) _work: Option<Task<()>>,
-    _read: Option<Task<()>>,
+}
+
+/// A read of the recent notes in flight, and the sort picked while it runs.
+struct Reading {
+    sort: Option<(usize, bool)>,
+    _task: Task<()>,
 }
 
 impl EventEmitter<DashboardEvent> for Dashboard {}
@@ -103,7 +107,6 @@ impl Dashboard {
             banner: Banner::orgarium(),
             _events,
             _work: None,
-            _read: None,
         };
         dashboard.refresh(cx);
         dashboard
@@ -118,19 +121,27 @@ impl Dashboard {
             .cloned()
             .collect();
         let entries: Vec<Entry> = known.into_iter().map(|k| k.entry).collect();
-        self.reading = (!missing.is_empty()).then(|| entries.clone());
-        if self.sort.is_none() || self.reading.is_none() {
-            self.entries = entries;
-            self.show(cx);
+        let sort = self.reading.take().map_or(self.sort, |r| r.sort);
+        if missing.is_empty() {
+            (self.sort, self.entries) = (sort, entries);
+            return self.show(cx);
         }
-        self.read_missing(missing, places, cx);
+        match self.sort {
+            None => self.entries = entries.clone(),
+            Some(_) => (self.entries).retain(|e| entries.iter().any(|at| at.path == e.path)),
+        }
+        self.draw(cx);
+        let task = self.read_missing(entries, missing, places, cx);
+        self.reading = Some(Reading { sort, _task: task });
     }
 
-    fn read_missing(&mut self, missing: Vec<Known>, places: Places, cx: &mut Context<Self>) {
-        if missing.is_empty() {
-            self._read = None;
-            return;
-        }
+    fn read_missing(
+        &mut self,
+        mut entries: Vec<Entry>,
+        missing: Vec<Known>,
+        places: Places,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
         let roots = places.roots.clone();
         let read = runtime::spawn_io(cx, move || {
             let read = |k: Known| {
@@ -140,25 +151,22 @@ impl Dashboard {
             };
             missing.into_iter().map(read).collect()
         });
-        self._read = Some(cx.spawn(async move |this, cx| {
+        cx.spawn(async move |this, cx| {
             let read: Vec<(Entry, Option<Scope>)> = read.await;
+            for (mut e, scope) in read {
+                if let Some(scope) = scope {
+                    e.notebook = places.name(&scope);
+                }
+                if let Some(at) = entries.iter_mut().find(|at| at.path == e.path) {
+                    *at = e;
+                }
+            }
             let _ = this.update(cx, |d, cx| {
-                let mut entries = d.reading.take().unwrap_or_default();
-                for (mut e, scope) in read {
-                    if let Some(scope) = scope {
-                        e.notebook = places.name(&scope);
-                    }
-                    if let Some(at) = entries.iter_mut().find(|at| at.path == e.path) {
-                        *at = e;
-                    }
-                }
-                d.entries = entries;
-                match d.sort {
-                    Some(_) => d.show(cx),
-                    None => d.draw(cx),
-                }
+                let sort = d.reading.take().map_or(d.sort, |r| r.sort);
+                (d.sort, d.entries) = (sort, entries);
+                d.show(cx);
             });
-        }));
+        })
     }
 
     pub fn focus(dashboard: &Entity<Self>, window: &mut Window, cx: &mut gpui::App) {
@@ -181,12 +189,17 @@ impl Dashboard {
     }
 
     pub(super) fn sort_by(&mut self, column: usize, cx: &mut Context<Self>) {
-        self.sort = match self.sort {
+        let now = self.reading.as_ref().map_or(self.sort, |r| r.sort);
+        let next = match now {
             Some((at, last_first)) if at == column => Some((column, !last_first)),
             _ => Some((column, column == MODIFIED)),
         };
-        if self.reading.is_none() {
-            self.show(cx);
+        match &mut self.reading {
+            Some(reading) => reading.sort = next,
+            None => {
+                self.sort = next;
+                self.show(cx);
+            }
         }
     }
 
