@@ -305,3 +305,12 @@ fn a_name_is_set_changed_and_taken_away_and_the_rest_of_the_file_stays() {
         assert!(after.contains(kept), "lost {kept:?}:\n{after}");
     }
 }
+
+#[test]
+fn a_missing_file_loads_as_none_and_an_empty_one_as_the_defaults() {
+    let (_dir, file) = setup();
+    assert_eq!(file.load_existing().unwrap(), None);
+    std::fs::create_dir_all(file.path.parent().unwrap()).unwrap();
+    std::fs::write(&file.path, "").unwrap();
+    assert_eq!(file.load_existing().unwrap(), Some(file.load().unwrap()));
+}

@@ -3,10 +3,16 @@
     all(windows, feature = "windows-gui", not(test)),
     windows_subsystem = "windows"
 )]
+#![cfg_attr(
+    test,
+    allow(clippy::disallowed_methods, clippy::disallowed_types, reason = "tests")
+)]
 mod banner;
 mod cli;
 #[cfg(test)]
 mod cli_tests;
+#[cfg(test)]
+mod clippy_config_tests;
 mod launch;
 mod licenses;
 mod shell;

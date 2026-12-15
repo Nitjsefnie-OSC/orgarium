@@ -59,6 +59,20 @@ pub fn create_folder(dir: &Path) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+pub fn remove_empty_folder(path: &Path) -> io::Result<()> {
+    fs::remove_dir(path)
+}
+
+pub fn create_empty_note(path: &Path) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    match OpenOptions::new().write(true).create_new(true).open(path) {
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        other => other.map(drop),
+    }
+}
+
 pub(crate) fn first_free<T>(
     dir: &Path,
     stem: &str,

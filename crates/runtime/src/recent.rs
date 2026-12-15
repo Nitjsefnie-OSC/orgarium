@@ -1,9 +1,9 @@
-use crate::io::{atomic_write, unblock};
+use crate::io::{unblock, write_state};
 use crate::path::{decode_path, encode_path};
 use gpui::{BackgroundExecutor, Task};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::{fs, io};
 
 pub const RECENT_LIMIT: usize = 100;
@@ -54,7 +54,8 @@ struct WriterInner {
     waiters: Vec<async_channel::Sender<()>>,
 }
 
-struct ClearInFlight(Option<Arc<Mutex<WriterInner>>>);
+#[expect(clippy::disallowed_types, reason = "#220")]
+struct ClearInFlight(Option<Arc<std::sync::Mutex<WriterInner>>>);
 impl Drop for ClearInFlight {
     fn drop(&mut self) {
         if let Some(state) = self.0.take()
@@ -68,17 +69,19 @@ impl Drop for ClearInFlight {
     }
 }
 
+#[expect(clippy::disallowed_types, reason = "#220")]
 pub struct RecentWriter {
     file: PathBuf,
-    state: Arc<Mutex<WriterInner>>,
+    state: Arc<std::sync::Mutex<WriterInner>>,
     _task: Option<Task<()>>,
 }
 
 impl RecentWriter {
+    #[expect(clippy::disallowed_types, reason = "#220")]
     pub fn new(file: PathBuf) -> Self {
         Self {
             file,
-            state: Arc::new(Mutex::new(WriterInner::default())),
+            state: Arc::new(std::sync::Mutex::new(WriterInner::default())),
             _task: None,
         }
     }
@@ -139,14 +142,11 @@ impl RecentWriter {
 }
 
 pub fn save_recent(file: &Path, notes: &[RecentNote]) -> io::Result<()> {
-    if let Some(parent) = file.parent() {
-        fs::create_dir_all(parent)?;
-    }
     let mut out = String::new();
     for note in notes {
         let _ = writeln!(out, "{}\t{}", note.caret, encode_path(&note.path));
     }
-    atomic_write(file, out.as_bytes())
+    write_state(file, out.as_bytes())
 }
 
 pub fn load_recent(file: &Path) -> io::Result<RecentNotes> {

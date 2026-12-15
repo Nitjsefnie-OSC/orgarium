@@ -53,6 +53,11 @@ pub(crate) fn in_background(
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "the launcher, before the app"
+)]
 fn spawn(
     flags: &[&str],
     notes: &[CanonicalPath],
@@ -86,6 +91,10 @@ fn spawn(
 }
 
 /// On Windows the GUI build is one folder above `bin`.
+#[cfg_attr(
+    windows,
+    expect(clippy::disallowed_methods, reason = "the launcher, before the app")
+)]
 fn app_exe() -> std::io::Result<PathBuf> {
     let me = std::env::current_exe()?;
     #[cfg(windows)]
@@ -117,6 +126,7 @@ pub(crate) fn wait_for(
     }
 }
 
+#[expect(clippy::disallowed_methods, reason = "the launcher, before the app")]
 fn print_tail(log: &Path) {
     let text = std::fs::read_to_string(log).unwrap_or_default();
     let lines: Vec<_> = text.lines().collect();

@@ -168,6 +168,7 @@ pub fn load(config: Option<&Config>, cx: &mut App) {
 }
 
 fn load_from(file: Option<PathBuf>, config: Option<&Config>, cx: &mut App) {
+    #[expect(clippy::disallowed_methods, reason = "#223")]
     let text = file.as_ref().and_then(|f| std::fs::read_to_string(f).ok());
     let state = text.as_deref().map(parse).unwrap_or_default();
     cx.set_global(Kept { state, file });
@@ -208,10 +209,7 @@ pub fn update(change: impl FnOnce(&mut UiState), cx: &mut App) {
     if let Some(file) = file {
         let text = render(&state);
         runtime::spawn_io(cx, move || {
-            if let Some(dir) = file.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            if let Err(e) = runtime::atomic_write(&file, text.as_bytes()) {
+            if let Err(e) = runtime::write_state(&file, text.as_bytes()) {
                 crate::report(format!("{}: {e}", file.display()));
             }
         })

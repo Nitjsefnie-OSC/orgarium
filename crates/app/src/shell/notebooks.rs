@@ -8,9 +8,9 @@ pub fn read_config() -> Option<Config> {
 }
 
 pub(super) fn read_config_in(file: Option<ConfigFile>) -> Option<Config> {
-    let file = file.filter(|f| f.path.exists())?;
-    let config = match file.load() {
-        Ok(config) => config,
+    let config = match file?.load_existing() {
+        Ok(Some(config)) => config,
+        Ok(None) => return None,
         Err(e) => {
             crate::report(e);
             return None;

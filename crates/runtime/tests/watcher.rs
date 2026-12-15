@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_types, clippy::disallowed_methods, reason = "tests")]
 use gpui::{AppContext, TestAppContext};
 use notebook::{Index, Scope};
 use notify::event::{CreateKind, Event, EventKind, ModifyKind, RemoveKind, RenameMode};
