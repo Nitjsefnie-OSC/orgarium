@@ -17,9 +17,18 @@ pub fn expand_home(written: &str, home: Option<&Path>) -> Option<PathBuf> {
     Some(home?.join(after_home(written)?))
 }
 
+pub fn under_home<'a>(path: &'a Path, home: Option<&Path>) -> Option<&'a Path> {
+    path.strip_prefix(home?).ok()
+}
+
 pub fn tilde(path: &Path, home: Option<&Path>, sep: char) -> Option<String> {
-    let rest = path.strip_prefix(home?).ok()?;
-    let parts: Vec<_> = rest.iter().map(|p| p.to_string_lossy()).collect();
+    let parts: Vec<_> = (under_home(path, home)?.components())
+        .filter_map(|c| match c {
+            Component::Normal(p) => Some(p.to_string_lossy()),
+            Component::ParentDir => Some("..".into()),
+            _ => None,
+        })
+        .collect();
     Some(match parts.is_empty() {
         true => "~".to_owned(),
         false => format!("~{sep}{}", parts.join(&sep.to_string())),
@@ -65,4 +74,27 @@ pub(crate) fn resolve_file(file: &str, note: &Path, home: Option<&Path>) -> (Sty
     }
     let base = note.parent().unwrap_or(Path::new("."));
     (Style::Relative, normalize(&base.join(path)))
+}
+
+pub(crate) struct FileLink<'a> {
+    pub prefixed: bool,
+    pub file: &'a str,
+    pub suffix: Option<&'a str>,
+}
+
+pub(crate) fn file_link(target: &str) -> Option<FileLink<'_>> {
+    let (prefixed, rest) = match target.strip_prefix("file:") {
+        Some(rest) => (true, rest),
+        None => (false, target),
+    };
+    let (file, suffix) = match rest.split_once("::") {
+        Some((file, suffix)) => (file, Some(suffix)),
+        None => (rest, None),
+    };
+    let local = prefixed || (file.ends_with(".org") && !file.contains(':'));
+    (local && !file.is_empty()).then_some(FileLink {
+        prefixed,
+        file,
+        suffix,
+    })
 }

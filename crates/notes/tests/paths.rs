@@ -1,4 +1,4 @@
-use notebook::{expand_home, tilde};
+use notebook::{LinkTarget, expand_home, parse_link, tilde};
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 #[test]
@@ -19,11 +19,28 @@ fn the_home_folder_is_read_and_written_as_tilde_one_way() {
 
     let written = [
         (home.to_path_buf(), Some("~".to_owned())),
-        (home.join("notes").join("a"), Some(format!("~{sep}notes{sep}a"))),
+        (
+            home.join("notes").join("a"),
+            Some(format!("~{sep}notes{sep}a")),
+        ),
         (PathBuf::from("/srv/notes"), None),
     ];
     for (path, shown) in written {
         assert_eq!(tilde(&path, Some(home), sep), shown, "{}", path.display());
     }
-    assert_eq!(tilde(&home.join("x"), Some(home), '/').as_deref(), Some("~/x"));
+    assert_eq!(
+        tilde(&home.join("x"), Some(home), '/').as_deref(),
+        Some("~/x")
+    );
+}
+
+#[test]
+fn a_file_link_with_no_file_names_nothing() {
+    let note = Path::new("/n/a.org");
+    for target in ["file:", "file:::Plans"] {
+        assert_eq!(parse_link(target, note), None, "{target}");
+    }
+    let plans = parse_link("file:b.org::Plans", note);
+    let b = PathBuf::from("/n/b.org");
+    assert!(matches!(plans, Some(LinkTarget::File { path, relative: true }) if path == b));
 }

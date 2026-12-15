@@ -64,7 +64,12 @@ impl ConfigFile {
     }
 
     fn shown(&self, folder: &Path) -> io::Result<String> {
-        let Some(written) = folder.to_str() else {
+        let home = self.home.as_deref();
+        if notebook::under_home(folder, home)
+            .unwrap_or(folder)
+            .to_str()
+            .is_none()
+        {
             return Err(io::Error::new(
                 ErrorKind::InvalidInput,
                 format!(
@@ -73,8 +78,8 @@ impl ConfigFile {
                 ),
             ));
         };
-        let shown = notebook::tilde(folder, self.home.as_deref(), '/');
-        Ok(shown.unwrap_or_else(|| written.to_owned()))
+        let shown = notebook::tilde(folder, home, '/');
+        Ok(shown.unwrap_or_else(|| folder.to_string_lossy().into_owned()))
     }
 
     fn invalid(&self, msg: impl std::fmt::Display) -> io::Error {

@@ -3,8 +3,8 @@ mod rewrite;
 mod scope;
 mod title;
 use org_model::{BlockKind, Document, DrawerBody};
-use paths::{Style, relative, resolve_file};
-pub use paths::{expand_home, home_dir, normalize, tilde};
+use paths::{Style, file_link, relative, resolve_file};
+pub use paths::{expand_home, home_dir, normalize, tilde, under_home};
 pub use rewrite::{PathChange, file_target, remap_path, rewrite_links_edits};
 pub use scope::{Filter, Listed, Scan, Scope, listed_root};
 use std::collections::{BTreeMap, HashMap};
@@ -95,19 +95,12 @@ pub fn parse_link(target: &str, from: &Path) -> Option<LinkTarget> {
         let id = id.split("::").next().unwrap_or(id);
         return Some(LinkTarget::Id(id.to_owned()));
     }
-    let file = target.strip_prefix("file:").or_else(|| {
-        let head = target.split("::").next().unwrap_or(target);
-        let looks_local = head.ends_with(".org") && !head.contains(':');
-        looks_local.then_some(target)
-    });
-    if let Some(file) = file {
-        let file = file.split("::").next().unwrap_or(file);
-        let (style, path) = resolve_file(file, from, home_dir().as_deref());
+    if let Some(link) = file_link(target) {
+        let (style, path) = resolve_file(link.file, from, home_dir().as_deref());
         let relative = style == Style::Relative;
         return Some(LinkTarget::File { path, relative });
     }
-    target
-        .contains(':')
+    (target.contains(':') && !target.starts_with("file:"))
         .then(|| LinkTarget::External(target.to_owned()))
 }
 

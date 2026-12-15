@@ -314,3 +314,21 @@ fn a_missing_file_loads_as_none_and_an_empty_one_as_the_defaults() {
     std::fs::write(&file.path, "").unwrap();
     assert_eq!(file.load_existing().unwrap(), Some(file.load().unwrap()));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_home_folder_not_in_utf8_still_writes_folders_under_it_as_tilde() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join(std::ffi::OsStr::from_bytes(b"h\xff"));
+    let file = ConfigFile {
+        path: dir.path().join("config.toml"),
+        home: Some(home.clone()),
+    };
+    assert!(file.add_notebook(&home.join("notes")).unwrap());
+    let text = fs::read_to_string(&file.path).unwrap();
+    assert_eq!(text, "[[tab]]\nnotebook = \"~/notes\"\n");
+    let away = dir.path().join(std::ffi::OsStr::from_bytes(b"x\xff"));
+    let refused = file.add_notebook(&away).unwrap_err();
+    assert_eq!(refused.kind(), ErrorKind::InvalidInput);
+}

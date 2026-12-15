@@ -1,4 +1,4 @@
-use crate::paths::{Style, relative, resolve_file, tilde};
+use crate::paths::{FileLink, Style, file_link, relative, resolve_file, tilde};
 use org_model::{AtomKind, BlockKind, Document, MarkKind};
 use org_syntax::spans::{Span, SpanKind, cell_spans, spans};
 use std::ops::Range;
@@ -201,17 +201,12 @@ fn walk_spans(list: &[Span], base: usize, text: &str, each: Each) {
 }
 
 fn rewrite_target(target: &str, ctx: &Ctx) -> Option<String> {
-    let (had_prefix, rest) = if let Some(r) = target.strip_prefix("file:") {
-        (true, r)
-    } else {
-        let (file, _) = split_suffix(target);
-        (!file.contains(':') && file.ends_with(".org")).then_some((false, target))?
-    };
-    let (file_part, suffix) = split_suffix(rest);
-    if file_part.is_empty() {
-        return None;
-    }
-    let (style, old_resolved) = resolve_file(file_part, ctx.old_note, ctx.home);
+    let FileLink {
+        prefixed,
+        file,
+        suffix,
+    } = file_link(target)?;
+    let (style, old_resolved) = resolve_file(file, ctx.old_note, ctx.home);
     let moved_target = remap_path(&old_resolved, ctx.from, ctx.to);
     let dir_changed = ctx.new_note.parent() != ctx.old_note.parent();
     if moved_target.is_none() && !(style == Style::Relative && dir_changed) {
@@ -219,19 +214,12 @@ fn rewrite_target(target: &str, ctx: &Ctx) -> Option<String> {
     }
     let final_target = moved_target.unwrap_or(old_resolved);
     let new_file = format_file(style, &final_target, ctx.new_note, ctx.home);
-    let prefix = if had_prefix { "file:" } else { "" };
+    let prefix = if prefixed { "file:" } else { "" };
     let new_raw = match suffix {
         Some(s) => format!("{prefix}{new_file}::{s}"),
         None => format!("{prefix}{new_file}"),
     };
     (new_raw != target).then_some(new_raw)
-}
-
-fn split_suffix(s: &str) -> (&str, Option<&str>) {
-    match s.split_once("::") {
-        Some((file, suffix)) => (file, Some(suffix)),
-        None => (s, None),
-    }
 }
 
 fn format_file(style: Style, target: &Path, new_note: &Path, home: Option<&Path>) -> String {
