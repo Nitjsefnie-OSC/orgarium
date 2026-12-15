@@ -283,7 +283,7 @@ impl NotebookTree {
         let from = row.path().clone();
         let root = self.root.clone();
         let task = match &row {
-            Row::Note(_) if !file_only => files::rename_title(root, from, to.to_owned(), cx),
+            Row::Note(_) if !file_only => files::rename_title(from, to.to_owned(), cx),
             Row::Note(_) => files::rename_file(root, from, to.to_owned(), true, cx),
             Row::Folder(_) => files::rename_file(root, from, to.to_owned(), false, cx),
         };
@@ -383,7 +383,7 @@ impl NotebookTree {
         let Some(dir) = self.pending_new_note.clone() else {
             return self.settle(NEW_NOTE_ID, window, cx);
         };
-        let task = files::create_named_note(self.root.clone(), dir, name.to_owned(), cx);
+        let task = files::create_named_note(dir, name.to_owned(), cx);
         let then = |p: &mut Self, path: PathBuf, cx: &mut Context<Self>| {
             p.pending_new_note = None;
             p.reveal = Some(p.id(&Row::Note(path.clone())));
@@ -397,7 +397,7 @@ impl NotebookTree {
         if self.waiting(cx) || !self.trees() {
             return;
         }
-        let task = files::create_folder(self.root.clone(), dir, cx);
+        let task = files::create_folder(dir, cx);
         self.after_path(
             task,
             |p, path, cx| {

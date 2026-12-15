@@ -116,3 +116,40 @@ fn a_new_note_or_folder_takes_the_first_free_name_and_a_note_a_matching_title() 
     assert_eq!(made, dir.path().join("Untitled folder 2"));
     assert!(made.is_dir());
 }
+
+#[test]
+fn a_loose_notebook_holds_only_its_note_through_a_folder_made_beside_it_and_a_rename() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = super::tests::real(&dir);
+    let note = folder.join("loose.org");
+    fs::write(&note, "#+title: Loose\n").unwrap();
+    let mut app = super::tests::app();
+    let scope = notebook::Scope::Loose(note.clone());
+    let loose = app.update(|cx| super::registry::acquire_notebook(scope, cx));
+    app.run_until_parked();
+    let index = |app: &mut gpui::TestAppContext| loose.read_with(app, |n, _| n.snapshot());
+    let files = |app: &mut gpui::TestAppContext| -> Vec<PathBuf> {
+        index(app).note_files().map(Path::to_path_buf).collect()
+    };
+    assert_eq!(files(&mut app), std::slice::from_ref(&note));
+
+    let made = app.update(|cx| super::files::create_folder(folder.join("beside"), cx));
+    app.run_until_parked();
+    assert!(made.is_ready());
+    assert!(
+        index(&mut app).folders().is_empty(),
+        "a folder beside the note is not the loose notebook's"
+    );
+
+    let rename = |cx: &mut gpui::App| {
+        super::files::rename_file(folder.clone(), note.clone(), "renamed".into(), true, cx)
+    };
+    let renamed = app.update(rename);
+    app.run_until_parked();
+    assert!(renamed.is_ready());
+    assert!(folder.join("renamed.org").exists());
+    assert!(
+        files(&mut app).is_empty(),
+        "the renamed note leaves the old loose notebook"
+    );
+}
