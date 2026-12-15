@@ -21,7 +21,7 @@ fn state_dir() -> Option<PathBuf> {
         return Some(PathBuf::from(dir).join("orgarium"));
     }
     #[cfg(unix)]
-    return Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/state/orgarium"));
+    return Some(notebook::home_dir()?.join(".local/state/orgarium"));
     #[cfg(windows)]
     return Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("orgarium"));
     #[cfg(not(any(unix, windows)))]

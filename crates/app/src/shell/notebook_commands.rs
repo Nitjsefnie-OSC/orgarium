@@ -429,7 +429,7 @@ impl NotebookTree {
         };
         let target = match &note.id {
             Some(id) => format!("id:{id}"),
-            None => notebook::file_target(&note.path, super::shown::home().as_deref()),
+            None => notebook::file_target(&note.path, notebook::home_dir().as_deref()),
         };
         let link = format!("[[{target}][{}]]", note.title);
         cx.write_to_clipboard(ClipboardItem::new_string(link));

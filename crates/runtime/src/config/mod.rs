@@ -4,9 +4,10 @@ mod parse;
 mod write;
 
 use crate::write_state;
+use notebook::normalize;
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::path::{Component, MAIN_SEPARATOR, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use toml_edit::DocumentMut;
 
 pub use model::{Config, Look, Problem, Query, Removal, Sources, Tab};
@@ -21,7 +22,7 @@ pub struct ConfigFile {
 impl ConfigFile {
     /// `$XDG_CONFIG_HOME` or `~/.config` on Unix, `%APPDATA%` on Windows.
     pub fn user() -> Option<Self> {
-        let home = home_dir();
+        let home = notebook::home_dir();
         let path = config_dir(home.as_deref())?.join("config.toml");
         Some(ConfigFile { path, home })
     }
@@ -56,39 +57,24 @@ impl ConfigFile {
     }
 
     fn expand(&self, path: &str) -> PathBuf {
-        let rest = path
-            .strip_prefix('~')
-            .filter(|r| r.is_empty() || r.starts_with(['/', MAIN_SEPARATOR]));
-        let path = match (rest, &self.home) {
-            (Some(rest), Some(home)) => home.join(rest.trim_start_matches(['/', MAIN_SEPARATOR])),
-            _ => PathBuf::from(path),
-        };
+        let home = self.home.as_deref();
+        let path = notebook::expand_home(path, home).unwrap_or_else(|| PathBuf::from(path));
         let dir = self.path.parent().unwrap_or(Path::new(""));
         normalize(&dir.join(path))
     }
 
     fn shown(&self, folder: &Path) -> io::Result<String> {
-        let rest = self.home.as_ref().and_then(|h| folder.strip_prefix(h).ok());
-        let shown = match rest {
-            Some(rest) if rest.as_os_str().is_empty() => Some("~".to_owned()),
-            Some(rest) => rest.to_str().map(|_| {
-                let parts: Vec<_> = rest
-                    .components()
-                    .map(|c| c.as_os_str().to_string_lossy())
-                    .collect();
-                format!("~/{}", parts.join("/"))
-            }),
-            None => folder.to_str().map(str::to_owned),
-        };
-        shown.ok_or_else(|| {
-            io::Error::new(
+        let Some(written) = folder.to_str() else {
+            return Err(io::Error::new(
                 ErrorKind::InvalidInput,
                 format!(
                     "{}: a TOML file can only name a folder in UTF-8",
                     folder.display()
                 ),
-            )
-        })
+            ));
+        };
+        let shown = notebook::tilde(folder, self.home.as_deref(), '/');
+        Ok(shown.unwrap_or_else(|| written.to_owned()))
     }
 
     fn invalid(&self, msg: impl std::fmt::Display) -> io::Error {
@@ -97,26 +83,6 @@ impl ConfigFile {
             format!("{}: {msg}", self.path.display()),
         )
     }
-}
-
-fn normalize(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for c in path.components() {
-        match c {
-            Component::ParentDir => _ = out.pop(),
-            Component::CurDir => {}
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-fn home_dir() -> Option<PathBuf> {
-    #[cfg(windows)]
-    let home = std::env::var_os("USERPROFILE");
-    #[cfg(not(windows))]
-    let home = std::env::var_os("HOME");
-    home.filter(|h| !h.is_empty()).map(PathBuf::from)
 }
 
 fn config_dir(home: Option<&Path>) -> Option<PathBuf> {

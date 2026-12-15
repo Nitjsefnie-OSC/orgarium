@@ -1,11 +1,14 @@
+mod paths;
 mod rewrite;
 mod scope;
 mod title;
 use org_model::{BlockKind, Document, DrawerBody};
+use paths::{Style, relative, resolve_file};
+pub use paths::{expand_home, home_dir, normalize, tilde};
 pub use rewrite::{PathChange, file_target, remap_path, rewrite_links_edits};
 pub use scope::{Filter, Listed, Scan, Scope, listed_root};
 use std::collections::{BTreeMap, HashMap};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 pub use title::{
@@ -99,9 +102,8 @@ pub fn parse_link(target: &str, from: &Path) -> Option<LinkTarget> {
     });
     if let Some(file) = file {
         let file = file.split("::").next().unwrap_or(file);
-        let base = from.parent().unwrap_or(Path::new("."));
-        let relative = !(file.starts_with('~') || Path::new(file).is_absolute());
-        let path = normalize(&base.join(expand(file)));
+        let (style, path) = resolve_file(file, from, home_dir().as_deref());
+        let relative = style == Style::Relative;
         return Some(LinkTarget::File { path, relative });
     }
     target
@@ -406,33 +408,4 @@ impl Index {
             }
         }
     }
-}
-
-fn expand(file: &str) -> PathBuf {
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
-    match (file.strip_prefix("~/"), home) {
-        (Some(rest), Some(home)) if !home.is_empty() => Path::new(&home).join(rest),
-        _ => PathBuf::from(file),
-    }
-}
-
-pub(crate) fn normalize(p: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for c in p.components() {
-        match c {
-            Component::ParentDir => _ = out.pop(),
-            Component::CurDir => {}
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-pub(crate) fn relative(path: &Path, base: &Path) -> PathBuf {
-    let (p, b): (Vec<_>, Vec<_>) = (path.components().collect(), base.components().collect());
-    let common = p.iter().zip(&b).take_while(|(x, y)| x == y).count();
-    let mut out = PathBuf::new();
-    out.extend(std::iter::repeat_n("..", b.len() - common));
-    out.extend(&p[common..]);
-    out
 }

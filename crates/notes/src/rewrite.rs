@@ -1,4 +1,4 @@
-use crate::{normalize, relative};
+use crate::paths::{Style, relative, resolve_file, tilde};
 use org_model::{AtomKind, BlockKind, Document, MarkKind};
 use org_syntax::spans::{Span, SpanKind, cell_spans, spans};
 use std::ops::Range;
@@ -35,11 +35,7 @@ impl PathChange<'_> {
 }
 
 pub fn file_target(path: &Path, home: Option<&Path>) -> String {
-    let body = match home.and_then(|h| path.strip_prefix(h).ok()) {
-        Some(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
-        Some(rest) => format!("~/{}", slash_path(rest)),
-        None => slash_path(path),
-    };
+    let body = tilde(path, home, '/').unwrap_or_else(|| slash_path(path));
     format!("file:{body}")
 }
 
@@ -204,13 +200,6 @@ fn walk_spans(list: &[Span], base: usize, text: &str, each: Each) {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Style {
-    Home,
-    Absolute,
-    Relative,
-}
-
 fn rewrite_target(target: &str, ctx: &Ctx) -> Option<String> {
     let (had_prefix, rest) = if let Some(r) = target.strip_prefix("file:") {
         (true, r)
@@ -245,29 +234,11 @@ fn split_suffix(s: &str) -> (&str, Option<&str>) {
     }
 }
 
-fn resolve_file(file_part: &str, old_note: &Path, home: Option<&Path>) -> (Style, PathBuf) {
-    if let Some(rest) = file_part.strip_prefix("~/") {
-        let expanded = match home {
-            Some(h) => h.join(rest),
-            None => PathBuf::from(file_part),
-        };
-        return (Style::Home, normalize(&expanded));
-    }
-    let path = Path::new(file_part);
-    if path.is_absolute() {
-        return (Style::Absolute, normalize(path));
-    }
-    let base = old_note.parent().unwrap_or(Path::new("."));
-    (Style::Relative, normalize(&base.join(path)))
-}
-
 fn format_file(style: Style, target: &Path, new_note: &Path, home: Option<&Path>) -> String {
     match style {
         Style::Home => {
-            if let Some(h) = home
-                && let Ok(rest) = target.strip_prefix(h)
-            {
-                return format!("~/{}", slash_path(rest));
+            if let Some(shown) = tilde(target, home, '/') {
+                return shown;
             }
             let base = new_note.parent().unwrap_or(Path::new("."));
             slash_path(&relative(target, base))

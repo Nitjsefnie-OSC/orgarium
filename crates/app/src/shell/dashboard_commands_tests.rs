@@ -92,7 +92,7 @@ fn a_recent_note_s_x_and_a_notebook_s_tab_menu_take_them_off_their_lists_and_lea
     press(cx, &tab(&work), MouseButton::Right);
     press(cx, "menu-Remove from notebooks", MouseButton::Left);
     assert!(listed(&config).is_empty());
-    let folder = super::shown::folder(&work, super::shown::home().as_deref());
+    let folder = super::shown::folder(&work, notebook::home_dir().as_deref());
     assert_eq!(
         place(cx),
         folder,
