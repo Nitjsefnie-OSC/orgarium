@@ -18,7 +18,7 @@ pub(super) fn plan<'a>(
     app.update(|cx| {
         crate::init(cx);
         let listed = vec![folder(work.clone()), folder(personal)];
-        super::registry::set_config(
+        super::tests::set_config(
             runtime::Config {
                 tabs: listed,
                 ..Default::default()
@@ -328,7 +328,7 @@ fn a_note_opened_by_a_name_with_no_file_gets_its_file_at_once() {
     let app = app();
     app.update(|cx| {
         crate::init(cx);
-        super::registry::set_config(
+        super::tests::set_config(
             runtime::Config {
                 tabs: vec![folder(work.clone())],
                 ..Default::default()

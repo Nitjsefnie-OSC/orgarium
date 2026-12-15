@@ -1,6 +1,6 @@
 use super::history::Visit;
 use super::registry::{
-    Ask, acquire_notebook, caret_of, is_open_elsewhere, left, opened, roots, save_or_ask,
+    Ask, acquire_notebook, caret_of, config, is_open_elsewhere, left, opened, roots, save_or_ask,
     store as global_store,
 };
 use super::reload::remap_caret;
@@ -39,6 +39,7 @@ fn disk_text(base: &DiskState) -> String {
 pub(crate) struct LoadedNote {
     pub path: CanonicalPath,
     pub scope: Scope,
+    pub config: Arc<runtime::Config>,
     pub base: DiskState,
     pub modified: Option<SystemTime>,
 }
@@ -48,7 +49,8 @@ pub(crate) fn load_note(
     require_existing: bool,
     cx: &mut App,
 ) -> Task<std::io::Result<LoadedNote>> {
-    let roots = roots(cx);
+    let loaded_config = config(cx);
+    let roots: Vec<_> = loaded_config.notebooks().map(Path::to_path_buf).collect();
     runtime::spawn_io(cx, move || {
         let base = if require_existing {
             runtime::read_existing(&path)?
@@ -61,6 +63,7 @@ pub(crate) fn load_note(
         Ok(LoadedNote {
             path,
             scope,
+            config: loaded_config,
             base,
             modified,
         })
@@ -75,20 +78,16 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let LoadedNote {
-            path,
-            scope,
-            base,
-            modified,
-        } = loaded;
         let store = global_store(cx);
-        let notebook = acquire_notebook(scope, cx);
-        let page = Self::new_page(disk_text(&base), cx);
+        let settings = super::settings::settings(cx);
+        let notebook = acquire_notebook(loaded.scope, cx);
+        let page = Self::new_page(disk_text(&loaded.base), cx);
         let mut shell = Self {
-            path: path.clone(),
+            path: loaded.path.clone(),
             _events: None,
             _store_events: Some(cx.subscribe_in(&store, window, Self::on_store)),
             _notebook_events: Some(cx.subscribe(&notebook, Self::on_index)),
+            _settings_events: Some(cx.subscribe(&settings, Self::on_config)),
             page: page.clone(),
             store,
             notebook,
@@ -97,8 +96,11 @@ impl Shell {
             keys_stay: false,
             chosen,
             pending_close: None,
+            pending_rescope: None,
         };
-        shell.mount_page(page, path, Some((base, modified)), caret, false, window, cx);
+        let base = Some((loaded.base, loaded.modified));
+        shell.mount_page(page, loaded.path, base, caret, false, window, cx);
+        shell.rescope_if_stale(&loaded.config, cx);
         shell
     }
 
@@ -203,20 +205,29 @@ impl Shell {
         }
     }
 
+    pub(super) fn switch_notebook(&mut self, scope: Scope, cx: &mut Context<Self>) -> bool {
+        if *self.notebook.read(cx).scope() == scope {
+            return false;
+        }
+        self.notebook = acquire_notebook(scope, cx);
+        self._notebook_events = Some(cx.subscribe(&self.notebook, Self::on_index));
+        true
+    }
+
     pub(super) fn on_path_moved(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
         let Some(next) = notebook::remap_path(self.path.as_path(), from, to) else {
             return;
         };
+        let was_rescoping = self.pending_rescope.take().is_some();
         self.path = CanonicalPath::from_resolved(next);
-        let scope = Scope::for_note(self.path.as_path(), &roots(cx));
-        if *self.notebook.read(cx).scope() != scope {
-            self.notebook = acquire_notebook(scope, cx);
-            self._notebook_events = Some(cx.subscribe(&self.notebook, Self::on_index));
-        }
+        self.switch_notebook(Scope::for_note(self.path.as_path(), &roots(cx)), cx);
         self.last_title = self.title(cx);
         let snap = self.notebook.read(cx).snapshot();
         let path = self.path.as_path().to_path_buf();
         self.page.update(cx, |p, cx| offer(p, &snap, &path, cx));
+        if was_rescoping {
+            cx.emit(super::history::Rescoped);
+        }
         cx.notify();
     }
 
@@ -310,33 +321,33 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), Miss> {
-        let LoadedNote {
-            path,
-            scope,
-            base,
-            modified,
-        } = note;
         if !self.can_leave(cx) {
             return Err(Miss::CannotLeave);
         }
-        if is_open_elsewhere(&path, window.window_handle(), cx) {
+        if is_open_elsewhere(&note.path, window.window_handle(), cx) {
             return Err(Miss::AlreadyOpen);
         }
-        let page = Self::new_page(disk_text(&base), cx);
+        let page = Self::new_page(disk_text(&note.base), cx);
         let at = match arrival {
             Arrival::Caret(at) => Some(at),
-            Arrival::Id(id) => find(&page, path.as_path(), id.as_deref(), cx)
+            Arrival::Id(id) => find(&page, note.path.as_path(), id.as_deref(), cx)
                 .map_err(|e| {
                     self.fail(e, cx);
                     Miss::NoId
                 })?
-                .or_else(|| (path != self.path).then(|| caret_of(&path, cx)).flatten()),
+                .or_else(|| {
+                    (note.path != self.path)
+                        .then(|| caret_of(&note.path, cx))
+                        .flatten()
+                }),
         };
-        if *self.notebook.read(cx).scope() != scope {
-            self.notebook = acquire_notebook(scope, cx);
-            self._notebook_events = Some(cx.subscribe(&self.notebook, Self::on_index));
+        let was_rescoping = self.pending_rescope.take().is_some();
+        self.switch_notebook(note.scope, cx);
+        let base = Some((note.base, note.modified));
+        self.mount_page(page, note.path, base, at, true, window, cx);
+        if !self.rescope_if_stale(&note.config, cx) && was_rescoping {
+            cx.emit(super::history::Rescoped);
         }
-        self.mount_page(page, path, Some((base, modified)), at, true, window, cx);
         Ok(())
     }
 
@@ -353,8 +364,11 @@ impl Shell {
     }
 
     pub(super) fn retire(&mut self) {
-        (self._events, self._store_events, self._notebook_events) = (None, None, None);
-        (self.pending_nav, self.pending_close) = (None, None);
+        self._events = None;
+        self._store_events = None;
+        self._notebook_events = None;
+        self._settings_events = None;
+        (self.pending_nav, self.pending_close, self.pending_rescope) = (None, None, None);
     }
 
     pub(super) fn fail(&mut self, error: String, cx: &mut Context<Self>) {
@@ -452,7 +466,12 @@ pub(super) fn find(
     }
 }
 
-fn offer(page: &mut TextPage, snap: &Arc<Index>, from: &Path, cx: &mut Context<TextPage>) {
+pub(super) fn offer(
+    page: &mut TextPage,
+    snap: &Arc<Index>,
+    from: &Path,
+    cx: &mut Context<TextPage>,
+) {
     let notes = snap
         .notes()
         .iter()

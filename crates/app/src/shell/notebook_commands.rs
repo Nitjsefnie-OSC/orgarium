@@ -1,7 +1,6 @@
 use super::files;
 use super::notebook_tree::{NotebookEvent, NotebookTree};
 use super::paste::How;
-use super::spine_tabs;
 use gpui::{
     App, AppContext, ClipboardItem, Context, Entity, Pixels, Point, SharedString, Subscription,
     Task, Window,
@@ -319,14 +318,6 @@ impl NotebookTree {
 
     pub(super) fn target_dir(&self, cx: &App) -> PathBuf {
         self.dir_at(self.list.read(cx).selected(cx).as_deref())
-    }
-
-    pub(super) fn current(&self, cx: &App) -> bool {
-        let spine = spine_tabs::spine(cx);
-        let reach = runtime::spine::find(&self.tab, &spine).reach(&spine);
-        reach.is_some_and(|r| {
-            r.root == self.root && r.folder == self.folder && r.inbox == self.inbox
-        })
     }
 
     pub(super) fn new_note(&mut self, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) {

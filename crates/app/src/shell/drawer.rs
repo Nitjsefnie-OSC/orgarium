@@ -25,8 +25,10 @@ pub const DRAWER: &str = "Drawer";
 pub(super) type Area = Rc<Cell<Option<Bounds<Pixels>>>>;
 
 pub(super) struct Drawer {
-    trees: HashMap<Key, Entity<NotebookTree>>,
+    pub(super) trees: HashMap<Key, (Entity<NotebookTree>, Subscription)>,
     home: Option<Entity<Dashboard>>,
+    pub last_lit: Key,
+    pub awaiting_rescope: bool,
     pub chosen: Key,
     pub preview: Option<Key>,
     pub from: Option<(PathBuf, Key)>,
@@ -63,6 +65,8 @@ impl Drawer {
         Drawer {
             trees: HashMap::new(),
             home: None,
+            last_lit: Key::Home,
+            awaiting_rescope: false,
             chosen: Key::Home,
             preview: None,
             from: None,
@@ -97,17 +101,8 @@ impl Drawer {
         self.preview.as_ref().unwrap_or(&self.chosen)
     }
 
-    pub(super) fn forget(&mut self, tab: &Key) {
-        if self.chosen == *tab {
-            self.chosen = Key::Home;
-        }
-        if self.preview.as_ref() == Some(tab) {
-            self.preview = None;
-        }
-    }
-
     pub(super) fn tree(&self) -> Option<Entity<NotebookTree>> {
-        self.trees.get(self.shows()).cloned()
+        self.trees.get(self.shows()).map(|(t, _)| t.clone())
     }
 
     pub(super) fn view_of(
@@ -115,11 +110,11 @@ impl Drawer {
         tab: &Key,
     ) -> (Option<Entity<NotebookTree>>, Option<Entity<Dashboard>>) {
         let home = (*tab == Key::Home).then(|| self.home.clone()).flatten();
-        (self.trees.get(tab).cloned(), home)
+        (self.trees.get(tab).map(|(t, _)| t.clone()), home)
     }
 
     fn chosen_tree(&self) -> Option<Entity<NotebookTree>> {
-        self.trees.get(&self.chosen).cloned()
+        self.trees.get(&self.chosen).map(|(t, _)| t.clone())
     }
 
     pub(super) fn home(&self) -> Option<Entity<Dashboard>> {
@@ -131,16 +126,19 @@ impl Drawer {
     }
 
     pub(super) fn all_trees(&self) -> Vec<Entity<NotebookTree>> {
-        self.trees.values().cloned().collect()
+        self.trees.values().map(|(t, _)| t.clone()).collect()
     }
 
-    fn has_view(&self, tab: &Key) -> bool {
+    pub(super) fn has_view(&self, tab: &Key) -> bool {
         self.trees.contains_key(tab) || (*tab == Key::Home && self.home.is_some())
     }
 }
 
 impl Frame {
     pub(super) fn lit(&self, cx: &gpui::App) -> Key {
+        if self.drawer.awaiting_rescope {
+            return self.drawer.last_lit.clone();
+        }
         let spine = spine_tabs::spine(cx);
         let tab = match &self.shown {
             Shown::Note(shell) => {
@@ -168,25 +166,15 @@ impl Frame {
     }
 
     pub(super) fn sync_drawer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.drawer.awaiting_rescope = false;
         if !self.drawer.peeking || self.on_page() {
             (self.drawer.open, self.drawer.peeking) = (false, false);
         }
         let tab = self.lit(cx);
-        match &self.shown {
-            Shown::Note(shell) if tab != Key::Home => {
-                let note = shell.read(cx).path.as_path().to_path_buf();
-                self.drawer.left_on_note.insert(tab.clone(), note);
-            }
-            _ => _ = self.drawer.left_on_note.remove(&tab),
-        }
-        self.choose(&tab, window, cx);
-        if let (Some(tree), Shown::Note(shell)) = (self.drawer.tree(), &self.shown) {
-            let path = shell.read(cx).path.as_path().to_path_buf();
-            tree.update(cx, |t, cx| t.reveal_note(&path, cx));
-        }
+        self.light_tab(tab, window, cx);
     }
 
-    fn view_of(&mut self, tab: &Key, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn view_of(&mut self, tab: &Key, window: &mut Window, cx: &mut Context<Self>) {
         if self.drawer._events.is_empty() {
             let focus = self.drawer.focus.clone();
             let left =
@@ -199,17 +187,17 @@ impl Frame {
             self.drawer._events.push(events);
             self.drawer.home = Some(home);
         }
-        let made = self.drawer.trees.get(tab);
-        if made.is_some_and(|t| t.read(cx).current(cx)) {
+        if self.drawer.trees.contains_key(tab) {
             return;
         }
-        self.drawer.trees.remove(tab);
         let spine = spine_tabs::spine(cx);
+        if self.drawer.awaiting_rescope && !spine.iter().any(|t| t.key() == tab) {
+            return;
+        }
         if let Some(reach) = runtime::spine::find(tab, &spine).reach(&spine) {
             let tree = cx.new(|cx| NotebookTree::side(tab.clone(), reach, window, cx));
             let events = cx.subscribe_in(&tree, window, Self::on_drawer);
-            self.drawer._events.push(events);
-            self.drawer.trees.insert(tab.clone(), tree);
+            self.drawer.trees.insert(tab.clone(), (tree, events));
         }
     }
 
@@ -243,6 +231,9 @@ impl Frame {
     }
 
     pub(super) fn back_to_lit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.drawer.awaiting_rescope {
+            return;
+        }
         let tab = self.lit(cx);
         self.choose(&tab, window, cx);
     }

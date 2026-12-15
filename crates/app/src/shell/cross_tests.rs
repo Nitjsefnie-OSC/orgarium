@@ -86,7 +86,7 @@ fn track(roots: &[&Path], cx: &mut VisualTestContext) {
         .map(|r| super::tests::folder(r.to_path_buf()))
         .collect();
     cx.update(|_, cx| {
-        super::registry::set_config(
+        super::tests::set_config(
             runtime::Config {
                 tabs,
                 ..Default::default()

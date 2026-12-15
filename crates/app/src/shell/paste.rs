@@ -45,8 +45,8 @@ pub(super) fn let_go(cx: &mut App) {
     cx.set_global(Held(None));
 }
 
-pub(super) fn keep_if_tracked(roots: &[PathBuf], cx: &mut App) {
-    let gone = held(cx).is_some_and(|c| !roots.iter().any(|r| r == c.notebook.read(cx).root()));
+pub(super) fn on_config_changed(change: &super::settings::ConfigChanged, cx: &mut App) {
+    let gone = held(cx).is_some_and(|c| change.root_removed(c.notebook.read(cx).root()));
     if gone {
         let_go(cx);
     }

@@ -28,7 +28,7 @@ fn dashboard<'a>(
         set_recent_file_for_test(recent, cx);
         set_config_file_for_test(config.clone(), cx);
         let config = super::notebooks::read_config_in(Some(config.clone())).unwrap();
-        super::registry::set_config(config, cx);
+        super::tests::set_config(config, cx);
     });
     let (frame, cx) = app.add_window_view(Frame::dashboard);
     cx.simulate_resize(size(px(980.), px(760.)));
@@ -126,7 +126,7 @@ fn removing_a_notebook_s_tab_leaves_the_view_of_it_that_was_open() {
         .add_view("a", &query, None, &Default::default())
         .unwrap();
     let read = super::notebooks::read_config_in(Some(config.clone())).unwrap();
-    cx.update(|_, cx| super::registry::set_config(read, cx));
+    cx.update(|_, cx| super::tests::set_config(read, cx));
     let view = runtime::spine::Key::View("a".into());
     cx.update(|window, cx| frame.update(cx, |f, cx| f.show_page(view.clone(), window, cx)));
     cx.run_until_parked();

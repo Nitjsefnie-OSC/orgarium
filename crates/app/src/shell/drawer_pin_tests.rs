@@ -444,7 +444,7 @@ fn a_window_launched_on_home_s_page_opens_a_recent_note_with_the_drawer_as_it_wa
                 tabs: vec![super::tests::folder(work.clone())],
                 ..Default::default()
             };
-            super::registry::set_config(config, cx);
+            super::tests::set_config(config, cx);
         });
         let (_, cx) = app.add_window_view(Frame::dashboard);
         cx.simulate_resize(gpui::size(px(980.), px(760.)));
