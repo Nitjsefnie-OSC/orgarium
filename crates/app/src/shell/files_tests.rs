@@ -190,3 +190,46 @@ fn a_folder_moved_in_tells_every_notebook_that_holds_what_arrives() {
         "the loose notebook of the note that arrives reads it"
     );
 }
+
+#[test]
+fn a_move_into_another_notebook_brings_the_other_files_its_rules_keep() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = super::tests::real(&dir);
+    let (work, personal) = (root.join("work"), root.join("personal"));
+    fs::create_dir_all(work.join("trip/.cache")).unwrap();
+    fs::create_dir_all(work.join("trip/skip")).unwrap();
+    fs::create_dir_all(personal.join(".git")).unwrap();
+    fs::write(personal.join(".gitignore"), "*.log\nskip/\n").unwrap();
+    for name in [
+        "trip/plan.org",
+        "trip/map.png",
+        "trip/debug.log",
+        "trip/.cache/x",
+        "trip/skip/x",
+        "photo.jpg",
+    ] {
+        fs::write(work.join(name), "").unwrap();
+    }
+    let app = super::tests::app();
+    let (_work, personal_nb) = app.update(|cx| {
+        let acquire = super::registry::acquire_notebook;
+        let folder = |p: &Path| notebook::Scope::Folder(p.to_path_buf());
+        (acquire(folder(&work), cx), acquire(folder(&personal), cx))
+    });
+    app.run_until_parked();
+    for name in ["trip", "photo.jpg"] {
+        let spot = super::files::Spot::Exact(personal.join(name));
+        let (links, from) = (runtime::Links::AsWritten, work.join(name));
+        let moved = app.update(|cx| super::files::move_path(work.clone(), from, spot, links, cx));
+        app.run_until_parked();
+        assert!(moved.is_ready(), "{name}");
+    }
+    let index = personal_nb.read_with(&app, |n, _| n.snapshot());
+    let mut others = index.others().to_vec();
+    others.sort();
+    assert_eq!(
+        others,
+        [personal.join("photo.jpg"), personal.join("trip/map.png")]
+    );
+    assert_eq!(index.folders(), [personal.join("trip")]);
+}

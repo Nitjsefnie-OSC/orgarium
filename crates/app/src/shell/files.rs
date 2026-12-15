@@ -242,8 +242,11 @@ async fn move_path_async(
             let departed = nb.update(cx, |n, cx| n.record_moved(&from, &to, cx));
             arrivals.files.extend(departed.files);
             arrivals.folders.extend(departed.folders);
+            arrivals.others.extend(departed.others);
         }
-        let arriving = arrivals.files.iter().chain(&arrivals.folders);
+        let arriving = (arrivals.files.iter())
+            .chain(&arrivals.folders)
+            .chain(&arrivals.others);
         for nb in notebooks_holding(arriving.map(PathBuf::as_path), cx) {
             nb.update(cx, |n, cx| n.record_arrived(&arrivals, cx));
         }
