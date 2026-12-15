@@ -283,7 +283,7 @@ fn an_open_note_can_be_renamed_moved_and_trashed_with_links_rewritten() {
     rescan(&frame, cx);
 
     let open = CanonicalPath::resolve(&standup).unwrap();
-    cx.update(|_, cx| crate::open_or_focus(open, cx));
+    cx.cx.update(|cx| crate::open_or_focus(open, cx));
     cx.run_until_parked();
     let standup_id = runtime::encode_path(&standup);
     with_page_in(&frame, cx, |p, w, cx| {
@@ -300,8 +300,8 @@ fn an_open_note_can_be_renamed_moved_and_trashed_with_links_rewritten() {
             .contains("[[file:meetings/Daily sync.org][Standup]]"),
         "closed incoming link rewritten"
     );
-    let open_paths = cx.update(|_, cx| {
-        let shells = super::registry::all_live_shells(cx).into_iter();
+    let open_paths = cx.cx.update(|cx| {
+        let shells = super::registry::open_notes(None, cx).into_iter();
         let path = |s: gpui::Entity<super::Shell>| s.read(cx).path.as_path().to_path_buf();
         shells.map(|(_, s)| path(s)).collect::<Vec<_>>()
     });
@@ -325,7 +325,7 @@ fn an_open_note_can_be_renamed_moved_and_trashed_with_links_rewritten() {
             .contains("[[file:hiring/2025/Daily sync.org][Standup]]"),
         "incoming link updated after move"
     );
-    let open_text = cx.update(|_, cx| {
+    let open_text = cx.cx.update(|cx| {
         let shell = super::registry::live_shell_at(&moved, cx).expect("still open at moved path");
         shell.read(cx).page.read(cx).text().to_owned()
     });
@@ -339,7 +339,10 @@ fn an_open_note_can_be_renamed_moved_and_trashed_with_links_rewritten() {
     cx.run_until_parked();
     assert!(!moved.exists());
     assert!(under(&root, "bin/Daily sync.org").exists());
-    assert!(cx.update(|_, cx| super::registry::all_live_shells(cx).is_empty()));
+    assert!(
+        cx.cx
+            .update(|cx| super::registry::open_notes(None, cx).is_empty())
+    );
 }
 
 #[test]

@@ -144,7 +144,7 @@ fn a_note_open_in_another_window_comes_forward_and_the_dashboard_stays() {
     let mut app = app();
     let (_, cx) = dashboard(&mut app, &real(&dir), &[(&a, 0), (&b, 0)]);
     let ca = CanonicalPath::resolve(&a).unwrap();
-    cx.update(|_, cx| crate::open_or_focus(ca, cx));
+    cx.cx.update(|cx| crate::open_or_focus(ca, cx));
     cx.run_until_parked();
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
@@ -174,14 +174,14 @@ fn showing_the_dashboard_brings_forward_a_window_that_shows_it_or_opens_one() {
     let (_, cx) = super::tests::open(&mut app, a);
     let count = |cx: &mut VisualTestContext| cx.update(|_, cx| cx.windows().len());
     assert_eq!(count(cx), 1);
-    cx.update(|_, cx| super::show_dashboard(cx));
+    cx.cx.update(super::show_dashboard);
     cx.run_until_parked();
     assert_eq!(
         count(cx),
         2,
         "the note's window shows no dashboard, so one opens"
     );
-    cx.update(|_, cx| super::show_dashboard(cx));
+    cx.cx.update(super::show_dashboard);
     cx.run_until_parked();
     assert_eq!(count(cx), 2, "and then that one comes forward");
 }

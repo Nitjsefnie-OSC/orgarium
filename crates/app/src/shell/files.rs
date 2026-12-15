@@ -2,7 +2,7 @@ use super::frame::{Frame, Shown};
 use super::history::{Listing, Screen};
 use super::move_links::snapshot_for_rewrite;
 use super::registry::{
-    bin, changed, live_notebooks, live_shell_at, notebooks_holding, roots, store,
+    bin, changed, frames, live_notebooks, live_shell_at, notebooks_holding, roots, store,
 };
 use gpui::{App, AsyncApp, Context, Entity, Task, Window};
 use notebook::PathChange;
@@ -361,20 +361,16 @@ pub(super) fn trash_path(root: PathBuf, path: PathBuf, cx: &mut App) -> Task<Res
 fn paths_changed(change: PathChange, root: &Path, cx: &mut App) {
     changed(change, cx);
     super::paste::follow(change, cx);
-    for w in cx.windows() {
-        if let Some(frame) = w.downcast::<Frame>() {
-            let _ = frame.update(cx, |f, window, cx| {
-                f.on_path_changed(change, root, window, cx)
-            });
-        }
+    for frame in frames(cx) {
+        let _ = frame.update(cx, |f, window, cx| {
+            f.on_path_changed(change, root, window, cx)
+        });
     }
 }
 
 pub(super) fn refresh_dashboards(cx: &mut App) {
-    for w in cx.windows() {
-        if let Some(frame) = w.downcast::<Frame>() {
-            let _ = frame.update(cx, |f, _, cx| f.refresh_home(cx));
-        }
+    for frame in frames(cx) {
+        let _ = frame.update(cx, |f, _, cx| f.refresh_home(cx));
     }
 }
 

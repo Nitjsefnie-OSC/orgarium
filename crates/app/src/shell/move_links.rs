@@ -1,4 +1,4 @@
-use super::registry::{all_live_shells, live_notebook};
+use super::registry::{live_notebook, open_notes};
 use gpui::{App, AsyncApp, Entity};
 use notebook::Scope;
 use std::collections::HashSet;
@@ -26,7 +26,7 @@ impl RewriteSnapshot {
 
 pub(super) fn snapshot_for_rewrite(root: &Path, cx: &App) -> RewriteSnapshot {
     let scope = Scope::Folder(root.to_path_buf());
-    let open_shells: OpenShells = all_live_shells(cx)
+    let open_shells: OpenShells = open_notes(None, cx)
         .into_iter()
         .filter_map(|(_, s)| {
             let p = s.read(cx).path.as_path().to_path_buf();

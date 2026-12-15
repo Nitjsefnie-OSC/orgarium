@@ -59,6 +59,8 @@ mod notebook_tree;
 #[cfg(test)]
 mod notebook_tree_tests;
 mod notebooks;
+#[cfg(test)]
+mod open_notes_tests;
 mod paste;
 #[cfg(test)]
 mod paste_tests;
@@ -136,8 +138,8 @@ pub struct Shell {
     pub(super) pending_close: Option<Task<()>>,
     pub(super) notebook: Entity<Notebook>,
     pub(super) _events: Option<Subscription>,
-    pub(super) _store_events: Subscription,
-    pub(super) _notebook_events: Subscription,
+    pub(super) _store_events: Option<Subscription>,
+    pub(super) _notebook_events: Option<Subscription>,
 }
 
 #[derive(Debug, PartialEq, Eq)]

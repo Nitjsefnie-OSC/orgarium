@@ -1,7 +1,7 @@
 use super::history::Visit;
 use super::registry::{
-    Ask, acquire_notebook, caret_of, is_open_elsewhere, left, opened, register_shell, roots,
-    save_or_ask, store as global_store,
+    Ask, acquire_notebook, caret_of, is_open_elsewhere, left, opened, roots, save_or_ask,
+    store as global_store,
 };
 use super::reload::remap_caret;
 use super::{Arrival, Miss, Shell};
@@ -84,12 +84,11 @@ impl Shell {
         let store = global_store(cx);
         let notebook = acquire_notebook(scope, cx);
         let page = Self::new_page(disk_text(&base), cx);
-        register_shell(window.window_handle(), cx.entity().downgrade(), cx);
         let mut shell = Self {
             path: path.clone(),
             _events: None,
-            _store_events: cx.subscribe_in(&store, window, Self::on_store),
-            _notebook_events: cx.subscribe(&notebook, Self::on_index),
+            _store_events: Some(cx.subscribe_in(&store, window, Self::on_store)),
+            _notebook_events: Some(cx.subscribe(&notebook, Self::on_index)),
             page: page.clone(),
             store,
             notebook,
@@ -212,7 +211,7 @@ impl Shell {
         let scope = Scope::for_note(self.path.as_path(), &roots(cx));
         if *self.notebook.read(cx).scope() != scope {
             self.notebook = acquire_notebook(scope, cx);
-            self._notebook_events = cx.subscribe(&self.notebook, Self::on_index);
+            self._notebook_events = Some(cx.subscribe(&self.notebook, Self::on_index));
         }
         self.last_title = self.title(cx);
         let snap = self.notebook.read(cx).snapshot();
@@ -320,7 +319,7 @@ impl Shell {
         if !self.can_leave(cx) {
             return Err(Miss::CannotLeave);
         }
-        if is_open_elsewhere(&path, Some(cx.entity_id()), cx) {
+        if is_open_elsewhere(&path, window.window_handle(), cx) {
             return Err(Miss::AlreadyOpen);
         }
         let page = Self::new_page(disk_text(&base), cx);
@@ -335,7 +334,7 @@ impl Shell {
         };
         if *self.notebook.read(cx).scope() != scope {
             self.notebook = acquire_notebook(scope, cx);
-            self._notebook_events = cx.subscribe(&self.notebook, Self::on_index);
+            self._notebook_events = Some(cx.subscribe(&self.notebook, Self::on_index));
         }
         self.mount_page(page, path, Some((base, modified)), at, true, window, cx);
         Ok(())
@@ -351,6 +350,11 @@ impl Shell {
 
     pub(super) fn caret(&self, cx: &App) -> usize {
         self.page.read(cx).editor.sel.head
+    }
+
+    pub(super) fn retire(&mut self) {
+        (self._events, self._store_events, self._notebook_events) = (None, None, None);
+        (self.pending_nav, self.pending_close) = (None, None);
     }
 
     pub(super) fn fail(&mut self, error: String, cx: &mut Context<Self>) {

@@ -50,7 +50,8 @@ fn a_reload_from_disk_keeps_the_caret_without_moving_the_note_first() {
     let mut app = app();
     let (shell, cx) = open(&mut app, a.clone());
     put_caret(&shell, 3, cx);
-    cx.update(|_, cx| crate::open_or_focus(CanonicalPath::resolve(&b).unwrap(), cx));
+    cx.cx
+        .update(|cx| crate::open_or_focus(CanonicalPath::resolve(&b).unwrap(), cx));
     cx.run_until_parked();
     assert_eq!(recent(cx), [(b.clone(), 0), (a.clone(), 0)]);
 

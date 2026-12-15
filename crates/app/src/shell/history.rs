@@ -297,7 +297,12 @@ impl Shell {
         if !self.still_at(&from.path, from.rev, cx) {
             return;
         }
-        if focus_open_note(&to.path, Some(cx.entity_id()), to.arrival.clone(), cx) {
+        if focus_open_note(
+            &to.path,
+            Some(window.window_handle()),
+            to.arrival.clone(),
+            cx,
+        ) {
             return;
         }
         let (mut moved, mut gone) = (false, false);

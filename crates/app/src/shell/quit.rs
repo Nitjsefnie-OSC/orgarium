@@ -1,11 +1,11 @@
-use super::registry::{Notebooks, left, live_shells, notebooks_mut, store};
+use super::registry::{Notebooks, left, notebooks_mut, open_notes, store};
 use gpui::{App, AsyncApp, Global, PromptLevel, Task};
 use runtime::{CanonicalPath, QuitSignal, SaveError};
 use std::cell::Cell;
 use std::rc::Rc;
 
 fn flush_recent(cx: &mut App) -> Option<Task<()>> {
-    for (_, shell) in live_shells(None, cx) {
+    for (_, shell) in open_notes(None, cx) {
         let (path, caret) = (shell.read(cx).path.clone(), shell.read(cx).caret(cx));
         left(&path, caret, cx);
     }
@@ -83,7 +83,7 @@ async fn choose(path: &CanonicalPath, err: &SaveError, ask: Ask, cx: &mut AsyncA
         ));
     }
     let answer = cx.update(|cx| {
-        let (handle, _) = live_shells(None, cx)
+        let (handle, _) = open_notes(None, cx)
             .into_iter()
             .find(|(_, s)| s.read(cx).path == *path)?;
         handle
@@ -144,7 +144,7 @@ fn start_quit(ask: Ask, status: i32, cx: &mut App) {
     if ask != Ask::Nobody && quitting(cx) {
         return;
     }
-    let shells = live_shells(None, cx);
+    let shells = open_notes(None, cx);
     for (handle, shell) in &shells {
         let page = shell.read(cx).page.clone();
         let _ = handle.update(cx, |_, window, cx| {
