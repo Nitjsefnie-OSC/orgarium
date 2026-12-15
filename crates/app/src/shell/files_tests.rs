@@ -153,3 +153,40 @@ fn a_loose_notebook_holds_only_its_note_through_a_folder_made_beside_it_and_a_re
         "the renamed note leaves the old loose notebook"
     );
 }
+
+#[test]
+fn a_folder_moved_in_tells_every_notebook_that_holds_what_arrives() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = super::tests::real(&dir);
+    let (nb, sub) = (root.join("nb"), root.join("sub"));
+    let note = sub.join("x.org");
+    fs::create_dir_all(&sub).unwrap();
+    fs::write(&note, "#+title: Old\n").unwrap();
+    fs::create_dir_all(nb.join("sub")).unwrap();
+    fs::write(nb.join("sub/x.org"), "#+title: Moved\n").unwrap();
+    let mut app = super::tests::app();
+    let (_folder, loose) = app.update(|cx| {
+        let folder = notebook::Scope::Folder(nb.clone());
+        let loose = notebook::Scope::Loose(note.clone());
+        let acquire = super::registry::acquire_notebook;
+        (acquire(folder, cx), acquire(loose, cx))
+    });
+    app.run_until_parked();
+    let title = |app: &mut gpui::TestAppContext| {
+        let index = loose.read_with(app, |n, _| n.snapshot());
+        index.title_of("file:x.org", &note)
+    };
+    assert_eq!(title(&mut app).as_deref(), Some("Old"));
+    fs::remove_dir_all(&sub).unwrap();
+    let spot = super::files::Spot::Exact(sub.clone());
+    let links = runtime::Links::AsWritten;
+    let moved =
+        app.update(|cx| super::files::move_path(nb.clone(), nb.join("sub"), spot, links, cx));
+    app.run_until_parked();
+    assert!(moved.is_ready());
+    assert_eq!(
+        title(&mut app).as_deref(),
+        Some("Moved"),
+        "the loose notebook of the note that arrives reads it"
+    );
+}

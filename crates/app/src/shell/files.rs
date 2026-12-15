@@ -38,7 +38,7 @@ pub(super) fn create_folder(dir: PathBuf, cx: &mut App) -> Task<Result<PathBuf, 
     cx.spawn(async move |cx| {
         let path = made.await?;
         cx.update(|cx| {
-            for nb in notebooks_holding(&path, cx) {
+            for nb in notebooks_holding([path.as_path()], cx) {
                 nb.update(cx, |n, cx| _ = n.record_folder(path.clone(), cx));
             }
         });
@@ -243,7 +243,8 @@ async fn move_path_async(
             arrivals.files.extend(departed.files);
             arrivals.folders.extend(departed.folders);
         }
-        for nb in notebooks_holding(&to, cx) {
+        let arriving = arrivals.files.iter().chain(&arrivals.folders);
+        for nb in notebooks_holding(arriving.map(PathBuf::as_path), cx) {
             nb.update(cx, |n, cx| n.record_arrived(&arrivals, cx));
         }
         let change = PathChange::Moved {
@@ -291,7 +292,7 @@ pub(super) fn copy_path(
             .await?;
         cx.update(|cx| {
             for dir in &copied.folders {
-                for nb in notebooks_holding(dir, cx) {
+                for nb in notebooks_holding([dir.as_path()], cx) {
                     nb.update(cx, |n, cx| _ = n.record_folder(dir.clone(), cx));
                 }
             }

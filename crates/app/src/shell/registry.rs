@@ -82,9 +82,16 @@ pub(super) fn live_notebooks(cx: &App) -> Vec<Entity<Notebook>> {
         .unwrap_or_default()
 }
 
-pub(super) fn notebooks_holding(path: &std::path::Path, cx: &App) -> Vec<Entity<Notebook>> {
+/// The live notebooks whose scope holds any of `paths`.
+pub(super) fn notebooks_holding<'a>(
+    paths: impl IntoIterator<Item = &'a std::path::Path> + Clone,
+    cx: &App,
+) -> Vec<Entity<Notebook>> {
     let mut live = live_notebooks(cx);
-    live.retain(|nb| nb.read(cx).scope().holds(path));
+    live.retain(|nb| {
+        let scope = nb.read(cx).scope();
+        paths.clone().into_iter().any(|p| scope.holds(p))
+    });
     live
 }
 
