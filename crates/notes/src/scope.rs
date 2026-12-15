@@ -10,14 +10,37 @@ pub enum Scope {
     Loose(PathBuf),
 }
 
+/// The listed notebook that holds `path`: the outermost of `roots` at or above it.
+pub fn listed_root<'a, R>(path: &Path, roots: impl IntoIterator<Item = &'a R>) -> Option<&'a Path>
+where
+    R: AsRef<Path> + ?Sized + 'a,
+{
+    let holding = roots.into_iter().map(AsRef::as_ref);
+    holding
+        .filter(|r| path.starts_with(r))
+        .min_by_key(|r| r.components().count())
+}
+
 impl Scope {
-    pub fn for_note(file: &Path, listed: &[PathBuf]) -> Scope {
+    /// `listed_root`, else an unlisted repository holding no listed root, else the note alone.
+    pub fn for_note<'a, R>(file: &Path, roots: impl IntoIterator<Item = &'a R> + Clone) -> Scope
+    where
+        R: AsRef<Path> + ?Sized + 'a,
+    {
         let dir = file.parent().unwrap_or(Path::new(""));
-        let in_list = dir.ancestors().filter(|d| listed.iter().any(|l| l == d));
-        let repo = || repository(dir).filter(|r| !listed.iter().any(|l| l.starts_with(r)));
-        match in_list.last().or_else(repo) {
+        let holds_none = |r: &Path| !roots.clone().into_iter().any(|l| l.as_ref().starts_with(r));
+        let repo = || repository(dir).filter(|r| holds_none(r));
+        match listed_root(dir, roots.clone()).or_else(repo) {
             Some(root) => Scope::Folder(root.to_path_buf()),
             None => Scope::Loose(file.to_path_buf()),
+        }
+    }
+
+    /// The scope's extent: under its root, or the loose note itself.
+    pub fn holds(&self, path: &Path) -> bool {
+        match self {
+            Scope::Folder(root) => path.starts_with(root),
+            Scope::Loose(file) => path == file,
         }
     }
 
@@ -157,21 +180,19 @@ impl Filter {
     }
 
     pub fn holds(&self, path: &Path, is_dir: bool) -> bool {
-        let root = match &self.scope {
-            Scope::Loose(file) => return path == file,
-            Scope::Folder(root) => root,
-        };
-        let Ok(rel) = path.strip_prefix(root) else {
+        if !self.scope.holds(path) {
             return false;
+        }
+        let Scope::Folder(root) = &self.scope else {
+            return true;
         };
+        let rel = path.strip_prefix(root).unwrap_or(path);
         let hidden = rel.iter().any(|c| c.to_string_lossy().starts_with('.'));
         !hidden && !self.ignored(path, is_dir)
     }
 
     pub fn is_rule(&self, path: &Path) -> bool {
-        self.git
-            && path.file_name().is_some_and(|n| n == ".gitignore")
-            && path.starts_with(self.scope.root())
+        self.git && path.file_name().is_some_and(|n| n == ".gitignore") && self.scope.holds(path)
     }
 
     /// As git decides: an ignored folder's contents stay ignored.

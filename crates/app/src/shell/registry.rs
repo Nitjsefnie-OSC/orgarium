@@ -82,6 +82,24 @@ pub(super) fn live_notebooks(cx: &App) -> Vec<Entity<Notebook>> {
         .unwrap_or_default()
 }
 
+/// The live notebooks whose scope holds any of `paths`.
+pub(super) fn notebooks_holding<'a>(
+    paths: impl IntoIterator<Item = &'a std::path::Path> + Clone,
+    cx: &App,
+) -> Vec<Entity<Notebook>> {
+    let mut live = live_notebooks(cx);
+    live.retain(|nb| {
+        let scope = nb.read(cx).scope();
+        paths.clone().into_iter().any(|p| scope.holds(p))
+    });
+    live
+}
+
+pub(super) fn live_notebook(scope: &Scope, cx: &App) -> Option<Entity<Notebook>> {
+    let notebooks = cx.try_global::<Notebooks>()?;
+    notebooks.by_scope.get(scope)?.upgrade()
+}
+
 pub(super) fn all_live_shells(cx: &App) -> Vec<(AnyWindowHandle, Entity<Shell>)> {
     live_shells(None, cx)
 }
@@ -109,11 +127,7 @@ pub(super) fn quit_count_for_test(cx: &App) -> usize {
 }
 
 pub(super) fn acquire_notebook(scope: Scope, cx: &mut App) -> Entity<Notebook> {
-    if let Some(existing) = cx
-        .try_global::<Notebooks>()
-        .and_then(|n| n.by_scope.get(&scope))
-        .and_then(WeakEntity::upgrade)
-    {
+    if let Some(existing) = live_notebook(&scope, cx) {
         return existing;
     }
     let source = if cx

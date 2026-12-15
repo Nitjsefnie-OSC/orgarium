@@ -50,7 +50,7 @@ impl Notebook {
         cx: &mut App,
     ) -> Entity<Self> {
         cx.new(|cx| {
-            let mut index = LiveIndex::new(scope.root().to_path_buf());
+            let mut index = LiveIndex::new(scope.clone());
             // Reserve generation 1 synchronously so any live update before the OS watcher starts
             // outranks the initial scan and is never dropped by `finish_scan`.
             let initial_gen = index.next_gen();

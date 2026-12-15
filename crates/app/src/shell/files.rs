@@ -1,7 +1,9 @@
 use super::frame::{Frame, Shown};
 use super::history::{Listing, Screen};
 use super::move_links::snapshot_for_rewrite;
-use super::registry::{bin, changed, live_notebooks, live_shell_at, roots, store};
+use super::registry::{
+    bin, changed, live_notebooks, live_shell_at, notebooks_holding, roots, store,
+};
 use super::shown;
 use gpui::{App, AsyncApp, Context, Entity, Task, Window};
 use notebook::PathChange;
@@ -10,7 +12,6 @@ use runtime::{CanonicalPath, Links};
 use std::path::{Path, PathBuf};
 
 pub(super) fn create_named_note(
-    root: PathBuf,
     dir: PathBuf,
     name: String,
     cx: &mut App,
@@ -25,26 +26,20 @@ pub(super) fn create_named_note(
         let (canon, caret) = made.await?;
         cx.update(|cx| super::registry::opened(&canon, caret, cx));
         let path = canon.into_path_buf();
-        refresh_indexed(Some(&root), vec![path.clone()], cx).await;
+        refresh_indexed(vec![path.clone()], cx).await;
         Ok(path)
     })
 }
 
-pub(super) fn create_folder(
-    root: PathBuf,
-    dir: PathBuf,
-    cx: &mut App,
-) -> Task<Result<PathBuf, String>> {
+pub(super) fn create_folder(dir: PathBuf, cx: &mut App) -> Task<Result<PathBuf, String>> {
     let made = runtime::spawn_io(cx, move || {
         runtime::create_folder(&dir).map_err(|e| e.to_string())
     });
     cx.spawn(async move |cx| {
         let path = made.await?;
         cx.update(|cx| {
-            for nb in live_notebooks(cx) {
-                if nb.read(cx).root() == root || path.starts_with(nb.read(cx).root()) {
-                    nb.update(cx, |n, cx| _ = n.record_folder(path.clone(), cx));
-                }
+            for nb in notebooks_holding([path.as_path()], cx) {
+                nb.update(cx, |n, cx| _ = n.record_folder(path.clone(), cx));
             }
         });
         Ok(path)
@@ -73,7 +68,6 @@ pub(super) fn discard_new_folder(
 }
 
 pub(super) fn rename_title(
-    root: PathBuf,
     path: PathBuf,
     new_title: String,
     cx: &mut App,
@@ -82,11 +76,10 @@ pub(super) fn rename_title(
         Ok(title) => title.to_owned(),
         Err(e) => return Task::ready(Err(e)),
     };
-    cx.spawn(async move |cx| rename_title_async(root, path, new_title, cx).await)
+    cx.spawn(async move |cx| rename_title_async(path, new_title, cx).await)
 }
 
 async fn rename_title_async(
-    root: PathBuf,
     path: PathBuf,
     new_title: String,
     cx: &mut AsyncApp,
@@ -99,13 +92,12 @@ async fn rename_title_async(
     if leased {
         return Err("Close the open popup in the note first.".into());
     }
-    apply_title_update(&root, &path, shell, &new_title, cx).await?;
+    apply_title_update(&path, shell, &new_title, cx).await?;
     cx.update(refresh_dashboards);
     Ok(path)
 }
 
 async fn apply_title_update(
-    root: &Path,
     path: &Path,
     shell: Option<Entity<super::Shell>>,
     new_title: &str,
@@ -135,7 +127,7 @@ async fn apply_title_update(
         .await
         .map_err(|e| e.to_string())?;
     if updated.is_some() {
-        refresh_indexed(Some(root), vec![path.to_path_buf()], cx).await;
+        refresh_indexed(vec![path.to_path_buf()], cx).await;
     }
     Ok(())
 }
@@ -251,10 +243,8 @@ async fn move_path_async(
             arrivals.files.extend(departed.files);
             arrivals.folders.extend(departed.folders);
         }
-        let lands_in = notebooks
-            .iter()
-            .filter(|nb| to.starts_with(nb.read(cx).root()));
-        for nb in lands_in.collect::<Vec<_>>() {
+        let arriving = arrivals.files.iter().chain(&arrivals.folders);
+        for nb in notebooks_holding(arriving.map(PathBuf::as_path), cx) {
             nb.update(cx, |n, cx| n.record_arrived(&arrivals, cx));
         }
         let change = PathChange::Moved {
@@ -283,7 +273,6 @@ async fn save_open_under(path: &Path, doing: &str, cx: &mut AsyncApp) -> Result<
 }
 
 pub(super) fn copy_path(
-    root: PathBuf,
     from: PathBuf,
     spot: Spot,
     links: Links,
@@ -302,31 +291,25 @@ pub(super) fn copy_path(
             })
             .await?;
         cx.update(|cx| {
-            for nb in live_notebooks(cx) {
-                for dir in &copied.folders {
-                    if dir.starts_with(nb.read(cx).root()) {
-                        nb.update(cx, |n, cx| _ = n.record_folder(dir.clone(), cx));
-                    }
+            for dir in &copied.folders {
+                for nb in notebooks_holding([dir.as_path()], cx) {
+                    nb.update(cx, |n, cx| _ = n.record_folder(dir.clone(), cx));
                 }
             }
         });
-        refresh_indexed(Some(&root), copied.files, cx).await;
+        refresh_indexed(copied.files, cx).await;
         cx.update(refresh_dashboards);
         Ok(copied.to)
     })
 }
 
-pub(super) async fn refresh_indexed(root: Option<&Path>, paths: Vec<PathBuf>, cx: &mut AsyncApp) {
+pub(super) async fn refresh_indexed(paths: Vec<PathBuf>, cx: &mut AsyncApp) {
     let waiters: Vec<_> = cx.update(|cx| {
         live_notebooks(cx)
             .into_iter()
             .filter_map(|nb| {
-                let nb_root = nb.read(cx).root().to_path_buf();
-                let hits: Vec<_> = paths
-                    .iter()
-                    .filter(|p| root == Some(nb_root.as_path()) || p.starts_with(&nb_root))
-                    .cloned()
-                    .collect();
+                let scope = nb.read(cx).scope();
+                let hits: Vec<_> = paths.iter().filter(|p| scope.holds(p)).cloned().collect();
                 (!hits.is_empty()).then(|| {
                     nb.update(cx, |n, cx| {
                         n.refresh_paths(hits, cx);

@@ -6,6 +6,7 @@ use gpui::{
     PathPromptOptions, Render, SharedString, Styled, Subscription, Task, Window, div, px,
 };
 use note_page::style;
+use notebook::Scope;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use ui_kit::Probed;
@@ -62,12 +63,18 @@ pub struct Dashboard {
     side: bool,
     keys: Vec<usize>,
     pub(super) entries: Vec<Entry>,
+    reading: Option<Reading>,
     pub(super) sort: Option<(usize, bool)>,
     pub(super) menu: Option<super::dashboard_commands::Open>,
     banner: Banner,
     _events: Subscription,
     pub(super) _work: Option<Task<()>>,
-    _read: Option<Task<()>>,
+}
+
+/// A read of the recent notes in flight, and the sort picked while it runs.
+struct Reading {
+    sort: Option<(usize, bool)>,
+    _task: Task<()>,
 }
 
 impl EventEmitter<DashboardEvent> for Dashboard {}
@@ -94,12 +101,12 @@ impl Dashboard {
             side: false,
             keys,
             entries: Vec::new(),
+            reading: None,
             sort: None,
             menu: None,
             banner: Banner::orgarium(),
             _events,
             _work: None,
-            _read: None,
         };
         dashboard.refresh(cx);
         dashboard
@@ -108,38 +115,58 @@ impl Dashboard {
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         let places = Places::new(cx);
         let recent = recent(cx).0.into_iter().take(SHOWN);
-        let known: Vec<(Entry, bool)> = recent.map(|n| known_entry(&n.path, &places, cx)).collect();
-        let missing: Vec<Entry> = (known.iter())
-            .filter(|(_, read)| !read)
-            .map(|(e, _)| e.clone())
+        let known: Vec<Known> = recent.map(|n| known_entry(&n.path, &places, cx)).collect();
+        let missing: Vec<Known> = (known.iter())
+            .filter(|k| !k.read || !k.placed)
+            .cloned()
             .collect();
-        self.entries = known.into_iter().map(|(e, _)| e).collect();
-        if self.sort.is_none() || missing.is_empty() {
-            self.show(cx);
+        let entries: Vec<Entry> = known.into_iter().map(|k| k.entry).collect();
+        let sort = self.reading.take().map_or(self.sort, |r| r.sort);
+        if missing.is_empty() {
+            (self.sort, self.entries) = (sort, entries);
+            return self.show(cx);
         }
-        self.read_missing(missing, cx);
+        match self.sort {
+            None => self.entries = entries.clone(),
+            Some(_) => (self.entries).retain(|e| entries.iter().any(|at| at.path == e.path)),
+        }
+        self.draw(cx);
+        let task = self.read_missing(entries, missing, places, cx);
+        self.reading = Some(Reading { sort, _task: task });
     }
 
-    fn read_missing(&mut self, missing: Vec<Entry>, cx: &mut Context<Self>) {
-        if missing.is_empty() {
-            self._read = None;
-            return;
-        }
-        let read = runtime::spawn_io(cx, move || missing.into_iter().map(read_entry).collect());
-        self._read = Some(cx.spawn(async move |this, cx| {
-            let read: Vec<Entry> = read.await;
+    fn read_missing(
+        &mut self,
+        mut entries: Vec<Entry>,
+        missing: Vec<Known>,
+        places: Places,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        let roots = places.roots.clone();
+        let read = runtime::spawn_io(cx, move || {
+            let read = |k: Known| {
+                let scope = (!k.placed).then(|| Scope::for_note(&k.entry.path, &roots));
+                let entry = if k.read { k.entry } else { read_entry(k.entry) };
+                (entry, scope)
+            };
+            missing.into_iter().map(read).collect()
+        });
+        cx.spawn(async move |this, cx| {
+            let read: Vec<(Entry, Option<Scope>)> = read.await;
+            for (mut e, scope) in read {
+                if let Some(scope) = scope {
+                    e.notebook = places.name(&scope);
+                }
+                if let Some(at) = entries.iter_mut().find(|at| at.path == e.path) {
+                    *at = e;
+                }
+            }
             let _ = this.update(cx, |d, cx| {
-                for e in read {
-                    if let Some(at) = d.entries.iter_mut().find(|at| at.path == e.path) {
-                        *at = e;
-                    }
-                }
-                match d.sort {
-                    Some(_) => d.show(cx),
-                    None => d.draw(cx),
-                }
+                let sort = d.reading.take().map_or(d.sort, |r| r.sort);
+                (d.sort, d.entries) = (sort, entries);
+                d.show(cx);
             });
-        }));
+        })
     }
 
     pub fn focus(dashboard: &Entity<Self>, window: &mut Window, cx: &mut gpui::App) {
@@ -153,7 +180,7 @@ impl Dashboard {
             self.keys = keys;
             let columns = self.keys.iter().map(|k| column(*k)).collect();
             self.recent.update(cx, |l, cx| l.set_columns(columns, cx));
-            self.show(cx);
+            self.draw(cx);
         }
     }
 
@@ -162,11 +189,18 @@ impl Dashboard {
     }
 
     pub(super) fn sort_by(&mut self, column: usize, cx: &mut Context<Self>) {
-        self.sort = match self.sort {
+        let now = self.reading.as_ref().map_or(self.sort, |r| r.sort);
+        let next = match now {
             Some((at, last_first)) if at == column => Some((column, !last_first)),
             _ => Some((column, column == MODIFIED)),
         };
-        self.show(cx);
+        match &mut self.reading {
+            Some(reading) => reading.sort = next,
+            None => {
+                self.sort = next;
+                self.show(cx);
+            }
+        }
     }
 
     pub(super) fn show(&mut self, cx: &mut Context<Self>) {
@@ -288,29 +322,45 @@ impl Places {
         }
     }
 
-    fn of(&self, path: &Path) -> String {
-        let holding = self.roots.iter().filter(|r| path.starts_with(r));
-        match holding.max_by_key(|r| r.as_os_str().len()) {
-            Some(root) => shown::notebook(root, &self.names, self.home.as_deref()),
-            None => shown::folder(path.parent().unwrap_or(path), self.home.as_deref()),
+    fn name(&self, scope: &Scope) -> String {
+        let home = self.home.as_deref();
+        match scope {
+            Scope::Folder(root) => shown::notebook(root, &self.names, home),
+            Scope::Loose(_) => shown::folder(scope.root(), home),
         }
     }
 }
 
-fn known_entry(path: &Path, places: &Places, cx: &gpui::App) -> (Entry, bool) {
-    let mut e = Entry {
+/// A recent note as far as Home knows it without the disk: read when a notebook has read it,
+/// placed when a listed notebook holds it.
+#[derive(Clone)]
+struct Known {
+    entry: Entry,
+    read: bool,
+    placed: bool,
+}
+
+fn known_entry(path: &Path, places: &Places, cx: &gpui::App) -> Known {
+    let listed = notebook::listed_root(path, &places.roots);
+    let mut entry = Entry {
         path: path.to_path_buf(),
         title: notebook::stem(path),
-        notebook: places.of(path),
+        notebook: listed.map_or_else(String::new, |root| {
+            places.name(&Scope::Folder(root.to_path_buf()))
+        }),
         tags: Vec::new(),
         modified: None,
     };
     let note = indexed_note(path, cx);
     let read = note.is_some();
     if let Some(n) = note {
-        (e.title, e.tags, e.modified) = (n.title, n.tags, n.modified);
+        (entry.title, entry.tags, entry.modified) = (n.title, n.tags, n.modified);
     }
-    (e, read)
+    Known {
+        entry,
+        read,
+        placed: listed.is_some(),
+    }
 }
 
 #[expect(clippy::disallowed_methods, reason = "#221")]

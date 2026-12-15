@@ -1,7 +1,7 @@
 use super::registry::{config_file, set_config};
 use gpui::{App, Task};
 use runtime::{Config, ConfigFile, Query, Sources, Tab};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub fn read_config() -> Option<Config> {
     read_config_in(ConfigFile::user())
@@ -19,9 +19,8 @@ pub(super) fn read_config_in(file: Option<ConfigFile>) -> Option<Config> {
     for problem in &config.problems {
         crate::report(format!("config.toml: {problem}"));
     }
-    let roots: Vec<PathBuf> = config.notebooks().map(Path::to_path_buf).collect();
     let listed = config.listed_notebooks.into_iter();
-    let real = |folder: PathBuf| under_real_root(folder, &roots);
+    let real = |folder: PathBuf| runtime::resolve_folder(&folder);
     Some(Config {
         tabs: (config.tabs.into_iter())
             .filter_map(|tab| checked(tab, &real))
@@ -79,17 +78,6 @@ fn resolved(tab: Tab, real: &impl Fn(PathBuf) -> PathBuf) -> Option<Tab> {
             look,
         },
     })
-}
-
-/// The folder under its notebook's real root; the folder itself may not be there yet.
-fn under_real_root(folder: PathBuf, roots: &[PathBuf]) -> PathBuf {
-    let under = roots
-        .iter()
-        .find_map(|r| Some((r, folder.strip_prefix(r).ok()?)));
-    match under {
-        Some((root, rest)) => runtime::canonicalize(root).map_or(folder.clone(), |r| r.join(rest)),
-        None => folder,
-    }
 }
 
 pub(super) fn list_folder(folder: PathBuf, cx: &mut App) -> Task<Result<PathBuf, String>> {

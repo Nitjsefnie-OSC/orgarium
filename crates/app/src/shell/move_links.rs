@@ -1,5 +1,6 @@
-use super::registry::{all_live_shells, live_notebooks};
+use super::registry::{all_live_shells, live_notebook};
 use gpui::{App, AsyncApp, Entity};
+use notebook::Scope;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -24,22 +25,20 @@ impl RewriteSnapshot {
 }
 
 pub(super) fn snapshot_for_rewrite(root: &Path, cx: &App) -> RewriteSnapshot {
+    let scope = Scope::Folder(root.to_path_buf());
     let open_shells: OpenShells = all_live_shells(cx)
         .into_iter()
         .filter_map(|(_, s)| {
             let p = s.read(cx).path.as_path().to_path_buf();
-            p.starts_with(root).then_some((p, s))
+            scope.holds(&p).then_some((p, s))
         })
         .collect();
     let open_set: HashSet<PathBuf> = open_shells.iter().map(|(p, _)| p.clone()).collect();
     let mut closed = Vec::new();
-    for nb in live_notebooks(cx) {
-        if nb.read(cx).root() == root {
-            let snap = nb.read(cx).snapshot();
-            let files = snap.note_files().filter(|p| !open_set.contains(*p));
-            closed.extend(files.map(Path::to_path_buf));
-            break;
-        }
+    if let Some(nb) = live_notebook(&scope, cx) {
+        let snap = nb.read(cx).snapshot();
+        let files = snap.note_files().filter(|p| !open_set.contains(*p));
+        closed.extend(files.map(Path::to_path_buf));
     }
     RewriteSnapshot {
         open_shells,
@@ -83,7 +82,7 @@ pub(super) async fn rewrite_after_move(
             .await;
         if !rewritten.is_empty() {
             let paths = rewritten.into_iter().map(|(p, _)| p).collect();
-            super::files::refresh_indexed(None, paths, cx).await;
+            super::files::refresh_indexed(paths, cx).await;
         }
     }
 }

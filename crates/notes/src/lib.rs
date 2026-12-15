@@ -3,7 +3,7 @@ mod scope;
 mod title;
 use org_model::{BlockKind, Document, DrawerBody};
 pub use rewrite::{PathChange, file_target, remap_path, rewrite_links_edits};
-pub use scope::{Filter, Listed, Scan, Scope};
+pub use scope::{Filter, Listed, Scan, Scope, listed_root};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, OnceLock};

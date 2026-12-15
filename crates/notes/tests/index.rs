@@ -1,5 +1,5 @@
 use notebook::{Index, Link, LinkTarget, Place, Scope, file_tags, locate, notes_in, parse_link};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[test]
 fn a_note_has_the_tags_of_all_its_filetags_lines_once_each_and_a_heading_none() {
@@ -27,7 +27,7 @@ fn indexes_titles_ids_and_resolves_links() {
     )
     .unwrap();
     std::fs::write(&b, "* Beta heading\n").unwrap();
-    let index = Index::scan(Scope::for_note(&a, &[]).root());
+    let index = Index::scan(Scope::for_note(&a, &[] as &[PathBuf]).root());
     let titles: Vec<_> = index
         .notes()
         .iter()

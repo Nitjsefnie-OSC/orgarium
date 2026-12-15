@@ -253,7 +253,7 @@ impl NotebookTree {
             }
             match how {
                 How::Copy => {
-                    cx.update(|cx| files::copy_path(here, from, spot, links, cx))
+                    cx.update(|cx| files::copy_path(from, spot, links, cx))
                         .await
                 }
                 How::Drag | How::Cut => {

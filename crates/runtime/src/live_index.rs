@@ -1,5 +1,5 @@
 use crate::marks::Marks;
-use notebook::{Index, Listed, Note};
+use notebook::{Index, Listed, Note, Scope};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -29,7 +29,7 @@ impl State {
 
 #[derive(Clone, Debug)]
 pub struct LiveIndex {
-    root: PathBuf,
+    scope: Scope,
     files: BTreeMap<PathBuf, (u64, State)>,
     folders: Marks,
     others: Marks,
@@ -40,9 +40,9 @@ pub struct LiveIndex {
 }
 
 impl LiveIndex {
-    pub fn new(root: PathBuf) -> Self {
+    pub fn new(scope: Scope) -> Self {
         Self {
-            root,
+            scope,
             files: BTreeMap::new(),
             folders: Marks::default(),
             others: Marks::default(),
@@ -54,7 +54,11 @@ impl LiveIndex {
     }
 
     pub fn root(&self) -> &Path {
-        &self.root
+        self.scope.root()
+    }
+
+    fn holds_folder(&self, dir: &Path) -> bool {
+        matches!(self.scope, Scope::Folder(_)) && self.scope.holds(dir) && dir != self.root()
     }
 
     pub fn next_gen(&mut self) -> u64 {
@@ -136,13 +140,13 @@ impl LiveIndex {
     }
 
     pub fn add_folder(&mut self, dir: PathBuf) -> bool {
-        if !dir.starts_with(&self.root) || dir == self.root {
+        if !self.holds_folder(&dir) {
             return false;
         }
         let g = self.next_gen();
         let mut changed = false;
         let mut cur = dir.as_path();
-        while cur != self.root && cur.starts_with(&self.root) {
+        while self.holds_folder(cur) {
             changed |= self.folders.mark(cur.to_path_buf(), g, true);
             let Some(parent) = cur.parent() else { break };
             cur = parent;
@@ -151,7 +155,7 @@ impl LiveIndex {
     }
 
     pub fn mark_other(&mut self, path: PathBuf, on: bool) -> bool {
-        if !path.starts_with(&self.root) {
+        if !self.scope.holds(&path) {
             return false;
         }
         let g = self.next_gen();
@@ -166,14 +170,14 @@ impl LiveIndex {
         let others = self.others.remap(from, to, g);
         let changed = moved_files || !dirs.is_empty() || !others.is_empty();
         for next in dirs {
-            match next.starts_with(&self.root) {
-                true if next != self.root => _ = self.folders.mark(next, g, true),
+            match self.scope.holds(&next) {
+                true if self.holds_folder(&next) => _ = self.folders.mark(next, g, true),
                 true => {}
                 false => out.folders.push(next),
             }
         }
         for next in others {
-            match next.starts_with(&self.root) {
+            match self.scope.holds(&next) {
                 true => _ = self.others.mark(next, g, true),
                 false => out.others.push(next),
             }
@@ -202,7 +206,7 @@ impl LiveIndex {
         let mut reread = Vec::new();
         for (old, next, notes) in &moved {
             self.files.insert(old.clone(), (g, State::Gone));
-            match (next.starts_with(&self.root), notes) {
+            match (self.scope.holds(next), notes) {
                 (true, Some(notes)) => {
                     _ = self
                         .files
@@ -266,7 +270,7 @@ impl LiveIndex {
         }
         let folders = self.folders.on().cloned().collect();
         let others = self.others.on().cloned().collect();
-        let index = Index::from_shared(self.root.clone(), notes, self.ready)
+        let index = Index::from_shared(self.root().to_path_buf(), notes, self.ready)
             .with_unread(self.listed, unread);
         Arc::new(index.with_folders(folders).with_others(others))
     }
