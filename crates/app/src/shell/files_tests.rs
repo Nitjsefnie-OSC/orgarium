@@ -197,13 +197,15 @@ fn a_move_into_another_notebook_brings_the_other_files_its_rules_keep() {
     let root = super::tests::real(&dir);
     let (work, personal) = (root.join("work"), root.join("personal"));
     fs::create_dir_all(work.join("trip/.cache")).unwrap();
+    fs::create_dir_all(work.join("trip/skip")).unwrap();
     fs::create_dir_all(personal.join(".git")).unwrap();
-    fs::write(personal.join(".gitignore"), "*.log\n").unwrap();
+    fs::write(personal.join(".gitignore"), "*.log\nskip/\n").unwrap();
     for name in [
         "trip/plan.org",
         "trip/map.png",
         "trip/debug.log",
         "trip/.cache/x",
+        "trip/skip/x",
         "photo.jpg",
     ] {
         fs::write(work.join(name), "").unwrap();
