@@ -15,6 +15,7 @@ mod dashboard_commands_tests;
 mod dashboard_tests;
 mod doc;
 mod drawer;
+mod drawer_config;
 mod drawer_drag;
 mod drawer_hover;
 #[cfg(test)]
@@ -74,6 +75,7 @@ mod reload;
 mod reload_tests;
 #[cfg(test)]
 mod report_tests;
+mod rescope;
 #[cfg(test)]
 mod review_tests;
 mod settings;
