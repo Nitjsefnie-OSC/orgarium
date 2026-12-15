@@ -29,6 +29,44 @@ The parser feeds the note, the note feeds the decorations, and the page draws th
 
 A decoration styles a range, hides it until the caret enters, hangs it left of the text, or draws it as a widget. A position is an offset and a side, because the offset at a soft wrap belongs to two rows.
 
+* Ownership map
+
+Each concept has one owner. Other parts derive from it or read it. A change reaches its readers from the owner, by an event or by a snapshot they read, never by a call someone placed by hand. A change to who owns or derives what starts here. "Today" marks where the code still differs, with the issue that tracks it.
+
+- *Note file.* Owner: the disk. The app changes it only through ~runtime~ (~io.rs~, ~files.rs~, ~copy.rs~) on the ~blocking~ pool. Derived: the store's ~DiskState~ for an open note, and the index entry for every note. Changes reach readers through the watcher's ~WatchEvent~ in ~Notebook::dispatch_watch_event~, which goes to the index and the store. Today the app also writes outside ~runtime~ (~doc::create_empty~, ~files::discard_new_folder~), and its own creations, moves and removals reach the index by hand from ~shell/files.rs~ ([[https://github.com/andyp1xe1/orgarium/issues/218][#218]]).
+
+- *Scope.* Owner: ~Scope::for_note~ (~notes/src/scope.rs~), from the configured roots and the note's path. The scope is a configured root, an unlisted git repository that holds the note and no configured root, or the loose note alone. Derived: which notebook a note belongs to, and the walk's ~Filter~. Today five other places decide which notebook holds a path ([[https://github.com/andyp1xe1/orgarium/issues/217][#217]]), and the scope is worked out when a note loads or moves, not when the config changes ([[https://github.com/andyp1xe1/orgarium/issues/219][#219]]).
+
+- *Notebook.* Owner: ~Notebook~ (~runtime/src/notebook.rs~), one per scope, made by ~acquire_notebook~ and kept in ~Notebooks::by_scope~ (~shell/registry.rs~). UI thread. Today the registry holds it weakly, so it lives only while a shell, a tree, a name check, a held clip, a put or a drag holds it ([[https://github.com/andyp1xe1/orgarium/issues/225][#225]]).
+
+- *Live index.* Owner: the notebook's ~LiveIndex~ (~runtime/src/live_index.rs~), the only writer of index entries. Generations order its writes. Fed by the scan and refresh tasks, by the open note's parse, and by the app's file commands (~record_*~, ~update_from_*~, ~refresh_paths~). Files are read on ~blocking~ and parsed on GPUI's background pool. Today the index itself lives on the UI thread and stats files there ([[https://github.com/andyp1xe1/orgarium/issues/223][#223]]), and the open note feeds it three ways ([[https://github.com/andyp1xe1/orgarium/issues/222][#222]]).
+
+- *Index snapshot.* Owner: ~Notebook::snapshot~, an immutable ~Arc<Index>~ that ~publish~ builds. Derived: a tree's rows, the open note's link completions and link names, Home's titles, tags and times, move checks, ~id:~ lookups, name checks. Changes reach readers through the ~Arc<Index>~ event (~Shell::on_index~, ~NotebookTree::load~, ~naming::Held~), or when a reader calls ~snapshot()~ as it needs it. A snapshot can be partial (~is_listed~, ~is_read~, ~is_ready~). Today some readers use a partial one as complete ([[https://github.com/andyp1xe1/orgarium/issues/224][#224]]).
+
+- *Open note.* Its text: the page's ~Note~ in ~TextPage~, on the UI thread, on the per-key path. Its disk state and save cycle: ~NoteState~ decides, and the one ~DocumentStore~ (a global) runs its effects on ~blocking~. The store reads the page through ~NoteReader~ and tells readers by ~StoreEvent~ (~Saved~, ~Reload~, ~PhaseChanged~, ~Moved~). Derived: the header's saving and conflict state, the open note's index entry. Today the store hears of disk changes only through a notebook, and nothing hears ~StoreEvent::Moved~ ([[https://github.com/andyp1xe1/orgarium/issues/218][#218]]).
+
+- *Page and shell.* ~Frame~, one per window, owns what the window shows (~Shown~: a note, Home, a tab's page, or an empty tab), the history (~Trail~), and the drawer. ~Shell~ owns one open note: its path, its page, and the notebook of its scope. UI thread. The frame hears from the shell (~Moved~, ~Failed~), from Home (~DashboardEvent~) and from a page (~NotebookEvent~). Today open windows are listed two ways, and a shell kept for the sweep still counts as open ([[https://github.com/andyp1xe1/orgarium/issues/227][#227]]).
+
+- *Path change.* Today it has no owner: ~shell/files.rs~ tells each reader by hand, and a move made outside the app reaches only the index and the store ([[https://github.com/andyp1xe1/orgarium/issues/218][#218]]).
+
+- *Tabs.* Derived, not owned: ~runtime::spine::spine~ computes them from the config each time someone asks (~spine_tabs::spine~), and a tab's ~Reach~ and ~Put~ from them.
+
+- *Drawer.* Owned by the ~Frame~ (~Drawer~): a ~NotebookTree~ for each tab it has shown, and one Home. Each tree subscribes to its notebook.
+
+- *UI state.* Owner: ~ui_state~ (the ~Kept~ global): the drawer's pinning and widths, and each tab's sort and tree-or-list on the page and in the drawer. Read when a drawer or tree is built, written by ~ui_state::update~ and ~keep~; the file is written on ~blocking~. Today its writes are not kept in order ([[https://github.com/andyp1xe1/orgarium/issues/220][#220]]).
+
+- *Home.* ~Dashboard~, two per window: the page's (~Frame::home~) and the drawer's (~Drawer::home~). Derived from the recent notes and the index (~indexed_note~). Today it hears of changes only from hand-placed calls (~refresh_dashboards~) and a refresh on each visit, and reads the disk itself for notes no notebook has read ([[https://github.com/andyp1xe1/orgarium/issues/221][#221]]).
+
+- *Recent notes.* Owner: ~Notebooks::recent~ (~RecentNotes~), UI thread, edited only through ~shell/recent_notes.rs~ (~opened~, ~left~, ~changed~, ~forget~). Derived: Home's rows, the caret a note opens at (~caret_of~), the note a tab goes back to (~Frame::latest_note~). Written by ~RecentWriter~, whose loop runs on GPUI's background pool and whose writes run on ~blocking~, behind an ~Arc<Mutex>~ ([[https://github.com/andyp1xe1/orgarium/issues/220][#220]]).
+
+- *Config.* Owner: ~Notebooks::settings~ (~Arc<Config>~), set by ~set_config~ at launch and again after ~list_folder~ or ~unlist~ write ~config.toml~ on ~blocking~. Derived: tabs, roots (~roots~), names (~names~), scopes, which ~ui_state~ entries are kept. The file is not watched. Today readers pull it, other windows and open notes miss its changes ([[https://github.com/andyp1xe1/orgarium/issues/219][#219]]), and two edits in flight can lose one ([[https://github.com/andyp1xe1/orgarium/issues/220][#220]]).
+
+- *Held clip and drag.* Owners: the ~paste::Held~ and ~notebook_moves::Dragging~ globals, each holding a ~Clip~. Trees observe ~Held~ to mark a cut row.
+
+- *Watcher.* Owner: each ~Notebook~ (~_watch_task~, ~Watches~). notify's thread, one per notebook; ~debounce_loop~ and ~collect~ run on the UI thread behind a fixed ~WATCH_DEBOUNCE~. It sends ~WatchEvent~ to its notebook, which passes it to the store (~DocumentStore::notify_watch_event~). Today it stats files on the UI thread ([[https://github.com/andyp1xe1/orgarium/issues/223][#223]]).
+
+The socket listener (~instance.rs~) has a thread of its own.
+
 * Decisions
 
 - The app matches one pinned Org release, as [[file:./org-parity.org][About Org parity]] explains.
