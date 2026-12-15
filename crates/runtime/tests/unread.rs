@@ -1,4 +1,4 @@
-use notebook::{Listed, notes_in};
+use notebook::{Listed, Scope, notes_in};
 use runtime::LiveIndex;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -71,7 +71,7 @@ fn a_note_listed_but_unread_is_never_taken_for_one_read() {
         handed,
     } in cases
     {
-        let mut idx = LiveIndex::new(root.clone());
+        let mut idx = LiveIndex::new(Scope::Folder(root.clone()));
         let scan = idx.next_gen();
         assert!(idx.list(scan, &[listed(&a)]));
         let snap = idx.snapshot();
@@ -109,7 +109,7 @@ fn a_note_listed_but_unread_is_never_taken_for_one_read() {
         );
     }
 
-    let mut idx = LiveIndex::new(root.clone());
+    let mut idx = LiveIndex::new(Scope::Folder(root.clone()));
     let scan = idx.next_gen();
     idx.list(scan, &[listed(&a)]);
     idx.apply_changes(scan, vec![(a.clone(), parsed())], vec![]);
@@ -152,7 +152,7 @@ fn a_note_listed_but_unread_is_never_taken_for_one_read() {
     let unsorted = notebook::Index::default().with_unread(true, vec![listed(&c), listed(&b)]);
     assert!(unsorted.has(&b) && unsorted.has(&c));
 
-    let mut idx = LiveIndex::new(root.clone());
+    let mut idx = LiveIndex::new(Scope::Folder(root.clone()));
     let scan = idx.next_gen();
     let opened = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(7);
     idx.upsert_read(a.clone(), parsed(), Some(opened));

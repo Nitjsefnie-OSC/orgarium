@@ -1,4 +1,4 @@
-use notebook::{Index, Note, notes_in};
+use notebook::{Index, Note, Scope, notes_in};
 use runtime::LiveIndex;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -16,7 +16,7 @@ fn at(index: &Index, path: &Path) -> Arc<Note> {
 fn a_snapshot_shares_every_note_a_change_left_alone_with_the_one_before() {
     let root = PathBuf::from("/nb");
     let (a, b, c) = (root.join("a.org"), root.join("b.org"), root.join("c.org"));
-    let mut idx = LiveIndex::new(root.clone());
+    let mut idx = LiveIndex::new(Scope::Folder(root.clone()));
     let scan = idx.next_gen();
     let read = [
         (&a, "#+title: A\n"),
