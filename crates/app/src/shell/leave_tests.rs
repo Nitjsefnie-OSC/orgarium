@@ -228,12 +228,12 @@ fn second_ctrl_c_quits_without_waiting_for_the_answer_and_exits_with_130() {
     let (_, cx) = conflicted(&mut app, &path);
     let status = exit_status(cx);
 
-    cx.update(|_, cx| quit_on_signal(QuitSignal::Interrupt, cx));
+    cx.cx.update(|cx| quit_on_signal(QuitSignal::Interrupt, cx));
     cx.run_until_parked();
     assert!(cx.has_pending_prompt());
     assert_eq!(cx.update(|_, cx| quit_count_for_test(cx)), 0);
 
-    cx.update(|_, cx| quit_on_signal(QuitSignal::Interrupt, cx));
+    cx.cx.update(|cx| quit_on_signal(QuitSignal::Interrupt, cx));
     assert_eq!(cx.update(|_, cx| quit_count_for_test(cx)), 1);
     assert_eq!(fs::read_to_string(&path).unwrap(), "theirs");
     cx.run_until_parked();
@@ -252,7 +252,7 @@ fn sigterm_saves_what_it_can_and_quits_without_asking_with_143() {
     let (_, cx) = conflicted(&mut app, &a);
     let status = exit_status(cx);
 
-    cx.update(|_, cx| quit_on_signal(QuitSignal::Terminate, cx));
+    cx.cx.update(|cx| quit_on_signal(QuitSignal::Terminate, cx));
     cx.run_until_parked();
     assert!(!cx.has_pending_prompt());
     assert_eq!(cx.update(|_, cx| quit_count_for_test(cx)), 1);

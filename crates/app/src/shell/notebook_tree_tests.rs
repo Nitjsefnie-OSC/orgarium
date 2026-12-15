@@ -163,7 +163,7 @@ fn notes_and_folders_move_with_the_recent_notes_and_open_notes_but_not_over_anot
     assert!(under(&work, "meetings/standup.org").exists());
 
     let open = CanonicalPath::resolve(&under(&work, "meetings/standup.org")).unwrap();
-    cx.update(|_, cx| crate::open_or_focus(open, cx));
+    cx.cx.update(|cx| crate::open_or_focus(open, cx));
     cx.run_until_parked();
     fs::create_dir(work.join("archive")).unwrap();
     rescan(&frame, cx);
@@ -171,7 +171,8 @@ fn notes_and_folders_move_with_the_recent_notes_and_open_notes_but_not_over_anot
     let moved_open = under(&work, "archive/meetings/standup.org");
     assert!(moved_open.exists() && !work.join("meetings").exists());
     assert!(
-        cx.update(|_, cx| super::registry::live_shell_at(&moved_open, cx).is_some()),
+        cx.cx
+            .update(|cx| super::registry::live_shell_at(&moved_open, cx).is_some()),
         "open note inside moved folder stays open at its new path"
     );
     drags_light_only_where_they_would_move(&frame, &work, cx);

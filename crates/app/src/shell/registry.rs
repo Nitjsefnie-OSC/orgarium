@@ -5,8 +5,8 @@ pub use super::quit::{quit_on_signal, request_quit, watch_exit_status};
 pub(super) use super::recent_notes::set_recent_file_for_test;
 pub use super::recent_notes::{caret_of, read_recent, set_recent};
 pub(super) use super::recent_notes::{changed, forget, left, opened, recent};
-use super::{Arrival, Shell, doc::find};
-use gpui::{AnyWindowHandle, App, AppContext, Entity, EntityId, Global, Task, WeakEntity};
+use super::{Arrival, Shell, doc::find, frame::Frame};
+use gpui::{AnyWindowHandle, App, AppContext, Entity, Global, Task, WeakEntity, WindowHandle};
 use notebook::Scope;
 use runtime::{CanonicalPath, ConfigFile, DocumentStore, Notebook, RecentNotes, RecentWriter};
 use std::collections::{BTreeMap, HashMap};
@@ -22,7 +22,6 @@ pub(super) struct Notebooks {
     settings: Arc<runtime::Config>,
     config: Option<ConfigFile>,
     bin: Option<PathBuf>,
-    shells: Vec<(AnyWindowHandle, WeakEntity<Shell>)>,
     pub(super) recent: RecentNotes,
     /// None when the list did not read, so a broken file is never written over.
     pub(super) recent_writer: Option<RecentWriter>,
@@ -100,12 +99,30 @@ pub(super) fn live_notebook(scope: &Scope, cx: &App) -> Option<Entity<Notebook>>
     notebooks.by_scope.get(scope)?.upgrade()
 }
 
-pub(super) fn all_live_shells(cx: &App) -> Vec<(AnyWindowHandle, Entity<Shell>)> {
-    live_shells(None, cx)
+pub(super) fn frames(cx: &App) -> Vec<WindowHandle<Frame>> {
+    let windows = cx.windows().into_iter();
+    windows.filter_map(|w| w.downcast::<Frame>()).collect()
+}
+
+pub(super) fn open_notes(
+    skip: Option<AnyWindowHandle>,
+    cx: &App,
+) -> Vec<(WindowHandle<Frame>, Entity<Shell>)> {
+    let skip = skip.map(|w| w.window_id());
+    let others = frames(cx)
+        .into_iter()
+        .filter(|f| Some(f.window_id()) != skip);
+    others
+        .filter_map(|f| {
+            let frame = f.read(cx);
+            debug_assert!(frame.is_ok(), "a window on the stack must be skipped");
+            Some((f, frame.ok()?.shell()?.clone()))
+        })
+        .collect()
 }
 
 pub(super) fn live_shell_at(path: &std::path::Path, cx: &App) -> Option<Entity<Shell>> {
-    live_shells(None, cx)
+    open_notes(None, cx)
         .into_iter()
         .find(|(_, s)| s.read(cx).path.as_path() == path)
         .map(|(_, s)| s)
@@ -191,46 +208,23 @@ pub(super) fn names(cx: &App) -> HashMap<PathBuf, String> {
     named.collect()
 }
 
-pub(super) fn register_shell(handle: AnyWindowHandle, weak: WeakEntity<Shell>, cx: &mut App) {
-    if cx.has_global::<Notebooks>() {
-        let n = cx.global_mut::<Notebooks>();
-        n.shells.retain(|(_, w)| w.upgrade().is_some());
-        n.shells.push((handle, weak));
-    }
-}
-
-pub(super) fn live_shells(
-    skip: Option<EntityId>,
-    cx: &App,
-) -> Vec<(AnyWindowHandle, Entity<Shell>)> {
-    cx.try_global::<Notebooks>()
-        .map(|n| {
-            n.shells
-                .iter()
-                .filter_map(|(h, w)| w.upgrade().map(|e| (*h, e)))
-                .filter(|(_, e)| Some(e.entity_id()) != skip)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 pub fn focus_existing(path: &CanonicalPath, cx: &mut App) -> bool {
     focus_open_note(path, None, Arrival::Id(None), cx)
 }
 
-pub(super) fn is_open_elsewhere(path: &CanonicalPath, skip: Option<EntityId>, cx: &App) -> bool {
-    live_shells(skip, cx)
+pub(super) fn is_open_elsewhere(path: &CanonicalPath, skip: AnyWindowHandle, cx: &App) -> bool {
+    open_notes(Some(skip), cx)
         .into_iter()
         .any(|(_, s)| s.read(cx).path == *path)
 }
 
 pub(super) fn focus_open_note(
     path: &CanonicalPath,
-    skip: Option<EntityId>,
+    skip: Option<AnyWindowHandle>,
     arrival: Arrival,
     cx: &mut App,
 ) -> bool {
-    let Some((handle, shell)) = live_shells(skip, cx)
+    let Some((handle, shell)) = open_notes(skip, cx)
         .into_iter()
         .find(|(_, s)| s.read(cx).path == *path)
     else {

@@ -144,7 +144,7 @@ fn a_note_open_in_another_window_comes_forward_and_the_dashboard_stays() {
     let mut app = app();
     let (_, cx) = dashboard(&mut app, &real(&dir), &[(&a, 0), (&b, 0)]);
     let ca = CanonicalPath::resolve(&a).unwrap();
-    cx.update(|_, cx| crate::open_or_focus(ca, cx));
+    cx.cx.update(|cx| crate::open_or_focus(ca, cx));
     cx.run_until_parked();
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
