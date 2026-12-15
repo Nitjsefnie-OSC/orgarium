@@ -49,10 +49,6 @@ pub enum StoreEvent {
         path: CanonicalPath,
         phase: Phase,
     },
-    Moved {
-        from: CanonicalPath,
-        to: CanonicalPath,
-    },
 }
 
 type Waiter = (
@@ -209,10 +205,6 @@ impl DocumentStore {
                 if dirty {
                     self.arm_debounce(&new, cx);
                 }
-                cx.emit(StoreEvent::Moved {
-                    from: old.clone(),
-                    to: new.clone(),
-                });
                 moved.push((old, new));
             }
         }
