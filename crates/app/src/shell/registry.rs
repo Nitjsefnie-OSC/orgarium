@@ -212,6 +212,10 @@ pub fn focus_existing(path: &CanonicalPath, cx: &mut App) -> bool {
     focus_open_note(path, None, Arrival::Id(None), cx)
 }
 
+pub(super) fn focus_elsewhere(path: &CanonicalPath, here: AnyWindowHandle, cx: &mut App) -> bool {
+    focus_open_note(path, Some(here), Arrival::Id(None), cx)
+}
+
 pub(super) fn is_open_elsewhere(path: &CanonicalPath, skip: AnyWindowHandle, cx: &App) -> bool {
     open_notes(Some(skip), cx)
         .into_iter()

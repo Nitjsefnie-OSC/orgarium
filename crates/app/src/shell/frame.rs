@@ -4,10 +4,8 @@ use super::drawer::Drawer;
 use super::header::{Control, SwitchFocus};
 use super::history::{Failed, Moved, Screen, Step, Trail};
 use super::notebook_page::{NotebookEvent, NotebookPage};
-use super::registry::{caret_of, focus_open_note};
-use super::{
-    Arrival, GoBack, GoForward, GoHome, NewNote, Quit, SaveNow, Shell, ToggleDrawer, chrome,
-};
+use super::registry::{caret_of, focus_elsewhere};
+use super::{GoBack, GoForward, GoHome, NewNote, Quit, SaveNow, Shell, ToggleDrawer, chrome};
 use gpui::{
     App, AppContext, Bounds, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
     ParentElement, Render, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
@@ -308,8 +306,7 @@ impl Frame {
             let read = match read.await {
                 Ok(path) => {
                     let Ok(load) = cx.update(|window, cx| {
-                        let here = Some(window.window_handle());
-                        let open = focus_open_note(&path, here, Arrival::Id(None), cx);
+                        let open = focus_elsewhere(&path, window.window_handle(), cx);
                         (!open).then(|| load_note(path.clone(), true, cx))
                     }) else {
                         return;
@@ -328,11 +325,6 @@ impl Frame {
         }));
     }
 
-    fn focus_elsewhere(&self, path: &CanonicalPath, window: &Window, cx: &mut App) -> bool {
-        let here = Some(window.window_handle());
-        focus_open_note(path, here, Arrival::Id(None), cx)
-    }
-
     fn opened(
         &mut self,
         read: Result<LoadedNote, (String, ErrorKind)>,
@@ -346,7 +338,7 @@ impl Frame {
             return;
         }
         match read {
-            Ok(loaded) if !self.focus_elsewhere(&loaded.path, window, cx) => {
+            Ok(loaded) if !focus_elsewhere(&loaded.path, window.window_handle(), cx) => {
                 let chosen = !matches!(how, Move::Restore);
                 let shell = new_shell(loaded, caret, chosen, window, cx);
                 let to = Screen::Note(shell.read(cx).here(cx));
