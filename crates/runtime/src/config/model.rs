@@ -105,7 +105,7 @@ impl Config {
     }
 
     pub fn inbox_folder(&self) -> Option<PathBuf> {
-        let tracked = |f: &PathBuf| self.notebooks().any(|root| f.starts_with(root));
+        let tracked = |f: &PathBuf| notebook::listed_root(f, self.notebooks()).is_some();
         let first = || Some(self.notebooks().next()?.join("inbox"));
         self.inbox.clone().filter(tracked).or_else(first)
     }

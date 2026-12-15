@@ -1,4 +1,5 @@
 use crate::{Config, Look, Query, Sources};
+use notebook::listed_root;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -131,7 +132,7 @@ impl Tab {
 
     pub fn put(&self, spine: &[Tab]) -> Option<Put> {
         let dir = self.inbox_in(spine)?;
-        let root = notebook_of(&dir, spine)?.to_path_buf();
+        let root = listed_root(&dir, roots(spine))?.to_path_buf();
         let note = Note {
             path: &dir,
             notebook: Some(&root),
@@ -150,7 +151,7 @@ impl Tab {
             crate::Tab::Notebook { root, .. } => (root.as_path(), root, true),
             crate::Tab::View { query, .. } => match (&query.sources, &query.filter) {
                 (Sources::Folders(one), None) if one.len() == 1 => {
-                    (notebook_of(&one[0], spine)?, &one[0], false)
+                    (listed_root(&one[0], roots(spine))?, &one[0], false)
                 }
                 _ => return None,
             },
@@ -181,9 +182,9 @@ impl Tab {
         let Sources::Folders(folders) = &query.sources else {
             return None;
         };
-        let mut roots = folders.iter().map(|f| notebook_of(f, spine));
-        let one = roots.next().flatten()?;
-        roots
+        let mut holding = folders.iter().map(|f| listed_root(f, roots(spine)));
+        let one = holding.next().flatten()?;
+        holding
             .all(|r| r == Some(one))
             .then(|| find(&Key::Notebook(one.to_path_buf()), spine))
     }
@@ -207,9 +208,8 @@ pub fn lit(note: Note, from: Option<&Tab>, spine: &[Tab]) -> Tab {
         .unwrap_or(Tab::HOME)
 }
 
-fn notebook_of<'a>(folder: &Path, spine: &'a [Tab]) -> Option<&'a Path> {
-    let mut roots = spine.iter().filter_map(Tab::root);
-    roots.find(|root| folder.starts_with(root))
+fn roots(spine: &[Tab]) -> impl Iterator<Item = &Path> {
+    spine.iter().filter_map(Tab::root)
 }
 
 pub fn find(key: &Key, spine: &[Tab]) -> Tab {
