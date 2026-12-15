@@ -192,14 +192,22 @@ fn a_folder_moved_in_tells_every_notebook_that_holds_what_arrives() {
 }
 
 #[test]
-fn a_folder_moved_into_another_notebook_brings_its_other_files_to_its_index() {
+fn a_move_into_another_notebook_brings_the_other_files_its_rules_keep() {
     let dir = tempfile::tempdir().unwrap();
     let root = super::tests::real(&dir);
     let (work, personal) = (root.join("work"), root.join("personal"));
-    fs::create_dir_all(work.join("trip")).unwrap();
-    fs::create_dir_all(&personal).unwrap();
-    fs::write(work.join("trip/plan.org"), "#+title: Plan\n").unwrap();
-    fs::write(work.join("trip/map.png"), "").unwrap();
+    fs::create_dir_all(work.join("trip/.cache")).unwrap();
+    fs::create_dir_all(personal.join(".git")).unwrap();
+    fs::write(personal.join(".gitignore"), "*.log\n").unwrap();
+    for name in [
+        "trip/plan.org",
+        "trip/map.png",
+        "trip/debug.log",
+        "trip/.cache/x",
+        "photo.jpg",
+    ] {
+        fs::write(work.join(name), "").unwrap();
+    }
     let app = super::tests::app();
     let (_work, personal_nb) = app.update(|cx| {
         let acquire = super::registry::acquire_notebook;
@@ -207,12 +215,19 @@ fn a_folder_moved_into_another_notebook_brings_its_other_files_to_its_index() {
         (acquire(folder(&work), cx), acquire(folder(&personal), cx))
     });
     app.run_until_parked();
-    let spot = super::files::Spot::Exact(personal.join("trip"));
-    let links = runtime::Links::AsWritten;
-    let from = work.join("trip");
-    let moved = app.update(|cx| super::files::move_path(work.clone(), from, spot, links, cx));
-    app.run_until_parked();
-    assert!(moved.is_ready());
+    for name in ["trip", "photo.jpg"] {
+        let spot = super::files::Spot::Exact(personal.join(name));
+        let (links, from) = (runtime::Links::AsWritten, work.join(name));
+        let moved = app.update(|cx| super::files::move_path(work.clone(), from, spot, links, cx));
+        app.run_until_parked();
+        assert!(moved.is_ready(), "{name}");
+    }
     let index = personal_nb.read_with(&app, |n, _| n.snapshot());
-    assert_eq!(index.others(), [personal.join("trip/map.png")]);
+    let mut others = index.others().to_vec();
+    others.sort();
+    assert_eq!(
+        others,
+        [personal.join("photo.jpg"), personal.join("trip/map.png")]
+    );
+    assert_eq!(index.folders(), [personal.join("trip")]);
 }

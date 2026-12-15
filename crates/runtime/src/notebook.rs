@@ -179,10 +179,18 @@ impl Notebook {
 
     pub fn record_arrived(&mut self, arrivals: &Arrivals, cx: &mut Context<Self>) {
         let mut changed = false;
-        for dir in &arrivals.folders {
+        for dir in arrivals
+            .folders
+            .iter()
+            .filter(|d| self.filter.holds(d, true))
+        {
             changed |= self.index.add_folder(dir.clone());
         }
-        for file in &arrivals.others {
+        for file in arrivals
+            .others
+            .iter()
+            .filter(|f| self.filter.holds(f, false))
+        {
             changed |= self.index.mark_other(file.clone(), true);
         }
         if changed {
