@@ -349,8 +349,22 @@ fn a_column_picked_while_home_reads_its_notes_sorts_by_what_it_reads() {
     home.update(cx, |d, cx| d.refresh(cx));
     cx.run_until_parked();
     assert!(pause.try_take_started(), "the read of the notes paused");
+    let drawn = |cx: &mut VisualTestContext| -> Vec<PathBuf> {
+        home.read_with(cx, |d, _| {
+            d.entries.iter().map(|e| e.path.clone()).collect()
+        })
+    };
     let column = cx.update(|_, cx| ui_kit::Controls::get(cx, "recent-column-0"));
     cx.simulate_click(column.unwrap().center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(
+        drawn(cx),
+        paths,
+        "a sort picked while Home reads waits for the read"
+    );
+    cx.simulate_resize(size(px(600.), px(700.)));
+    cx.run_until_parked();
+    assert_eq!(drawn(cx), paths, "and a resize moves no row");
     pause.disarm();
     pause.release();
     cx.run_until_parked();

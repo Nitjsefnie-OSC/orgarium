@@ -63,6 +63,8 @@ pub struct Dashboard {
     side: bool,
     keys: Vec<usize>,
     pub(super) entries: Vec<Entry>,
+    /// The rows a read in flight completes.
+    reading: Option<Vec<Entry>>,
     pub(super) sort: Option<(usize, bool)>,
     pub(super) menu: Option<super::dashboard_commands::Open>,
     banner: Banner,
@@ -95,6 +97,7 @@ impl Dashboard {
             side: false,
             keys,
             entries: Vec::new(),
+            reading: None,
             sort: None,
             menu: None,
             banner: Banner::orgarium(),
@@ -114,8 +117,10 @@ impl Dashboard {
             .filter(|k| !k.read || !k.placed)
             .cloned()
             .collect();
-        self.entries = known.into_iter().map(|k| k.entry).collect();
-        if self.sort.is_none() || missing.is_empty() {
+        let entries: Vec<Entry> = known.into_iter().map(|k| k.entry).collect();
+        self.reading = (!missing.is_empty()).then(|| entries.clone());
+        if self.sort.is_none() || self.reading.is_none() {
+            self.entries = entries;
             self.show(cx);
         }
         self.read_missing(missing, places, cx);
@@ -138,14 +143,16 @@ impl Dashboard {
         self._read = Some(cx.spawn(async move |this, cx| {
             let read: Vec<(Entry, Option<Scope>)> = read.await;
             let _ = this.update(cx, |d, cx| {
+                let mut entries = d.reading.take().unwrap_or_default();
                 for (mut e, scope) in read {
                     if let Some(scope) = scope {
                         e.notebook = places.name(&scope);
                     }
-                    if let Some(at) = d.entries.iter_mut().find(|at| at.path == e.path) {
+                    if let Some(at) = entries.iter_mut().find(|at| at.path == e.path) {
                         *at = e;
                     }
                 }
+                d.entries = entries;
                 match d.sort {
                     Some(_) => d.show(cx),
                     None => d.draw(cx),
@@ -165,7 +172,7 @@ impl Dashboard {
             self.keys = keys;
             let columns = self.keys.iter().map(|k| column(*k)).collect();
             self.recent.update(cx, |l, cx| l.set_columns(columns, cx));
-            self.show(cx);
+            self.draw(cx);
         }
     }
 
@@ -178,7 +185,9 @@ impl Dashboard {
             Some((at, last_first)) if at == column => Some((column, !last_first)),
             _ => Some((column, column == MODIFIED)),
         };
-        self.show(cx);
+        if self.reading.is_none() {
+            self.show(cx);
+        }
     }
 
     pub(super) fn show(&mut self, cx: &mut Context<Self>) {
