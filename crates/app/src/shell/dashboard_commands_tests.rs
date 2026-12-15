@@ -98,6 +98,10 @@ fn a_recent_note_s_x_and_a_notebook_s_tab_menu_take_them_off_their_lists_and_lea
         folder,
         "and its folder once the notebook is gone"
     );
+    fs::create_dir_all(work.join(".git")).unwrap();
+    frame.update(cx, |f, cx| f.refresh_home(cx));
+    cx.run_until_parked();
+    assert_eq!(place(cx), "work", "or the repository that holds it");
     assert!(work.join("a.org").exists(), "its notes stay");
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
