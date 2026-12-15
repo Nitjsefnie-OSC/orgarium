@@ -313,6 +313,7 @@ fn known_entry(path: &Path, places: &Places, cx: &gpui::App) -> (Entry, bool) {
     (e, read)
 }
 
+#[expect(clippy::disallowed_methods, reason = "#221")]
 fn read_entry(mut e: Entry) -> Entry {
     if let Ok(summary) = notebook::read_summary(&e.path) {
         (e.title, e.tags) = (summary.title, summary.tags);

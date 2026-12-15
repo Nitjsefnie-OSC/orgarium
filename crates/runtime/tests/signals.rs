@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_types, clippy::disallowed_methods, reason = "tests")]
 #[cfg(unix)]
 #[test]
 fn quit_signals_reach_a_moved_listener_and_sighup_is_dropped() {

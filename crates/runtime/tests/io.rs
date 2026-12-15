@@ -1,4 +1,7 @@
-use runtime::{CanonicalPath, DiskState, compare_and_write, hash_bytes, read_existing, read_note};
+use runtime::{
+    CanonicalPath, DiskState, compare_and_write, create_empty_note, hash_bytes, is_gone,
+    read_existing, read_note, write_state,
+};
 use std::fs;
 use std::io::ErrorKind;
 use std::sync::Arc;
@@ -116,4 +119,34 @@ fn invalid_utf8_fails_consistently_across_reads_and_writes() {
         assert_eq!(err.kind(), ErrorKind::InvalidData);
     }
     assert_eq!(fs::read(path.as_path()).unwrap(), bad);
+}
+
+#[test]
+fn a_state_file_is_written_into_a_folder_made_for_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("state/orgarium/ui");
+    assert!(is_gone(&file));
+    write_state(&file, b"one").unwrap();
+    write_state(&file, b"two").unwrap();
+    assert!(!is_gone(&file));
+    assert_eq!(fs::read_to_string(&file).unwrap(), "two");
+}
+
+#[test]
+fn an_empty_note_is_made_with_its_folders_and_never_over_a_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a/b/new.org");
+    create_empty_note(&path).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "");
+    fs::write(&path, "kept").unwrap();
+    create_empty_note(&path).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "kept");
+}
+
+#[test]
+fn a_path_under_a_file_is_gone() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("was-a-folder");
+    fs::write(&file, "").unwrap();
+    assert!(is_gone(&file.join("note.org")));
 }

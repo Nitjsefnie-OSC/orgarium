@@ -5,7 +5,6 @@ use notify::event::{CreateKind, ModifyKind, RemoveKind};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::time::Duration;
 
 pub const WATCH_DEBOUNCE: Duration = Duration::from_millis(100);
@@ -23,7 +22,8 @@ pub enum WatchSource {
 
 const PER_FOLDER: bool = cfg!(any(target_os = "linux", target_os = "android"));
 
-pub struct Watches(Mutex<RecommendedWatcher>);
+#[expect(clippy::disallowed_types, reason = "#223")]
+pub struct Watches(std::sync::Mutex<RecommendedWatcher>);
 
 impl Watches {
     pub fn enter(&self, dir: &Path) {
@@ -44,6 +44,7 @@ pub fn walk_watched(
     scope.walk(cancelled, |dir| watches.iter().for_each(|w| w.enter(dir)))
 }
 
+#[expect(clippy::disallowed_types, reason = "#223")]
 pub fn start_os_watcher(
     scope: &Scope,
 ) -> notify::Result<(Watches, async_channel::Receiver<notify::Result<Event>>)> {
@@ -56,7 +57,7 @@ pub fn start_os_watcher(
         _ => RecursiveMode::NonRecursive,
     };
     watcher.watch(scope.root(), mode)?;
-    Ok((Watches(Mutex::new(watcher)), rx))
+    Ok((Watches(std::sync::Mutex::new(watcher)), rx))
 }
 
 pub(crate) async fn debounce_loop(

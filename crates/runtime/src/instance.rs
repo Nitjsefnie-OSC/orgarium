@@ -127,6 +127,10 @@ impl SingleInstance {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the socket listener's own thread, in docs/architecture.org"
+)]
 fn start_primary(dir: &Path, lock: File) -> InstanceRole {
     let Ok((sock_name, sock_path)) = socket_name(dir) else {
         return InstanceRole::Standalone;

@@ -58,7 +58,7 @@ pub(super) fn discard_new_folder(
 ) -> Task<Result<(), String>> {
     let p = path.clone();
     let removed = runtime::spawn_io(cx, move || {
-        std::fs::remove_dir(&p).map_err(|e| e.to_string())
+        runtime::remove_empty_folder(&p).map_err(|e| e.to_string())
     });
     cx.spawn(async move |cx| {
         removed.await?;
@@ -185,7 +185,9 @@ impl Failed {
                 at: at.to_path_buf(),
                 why: e.to_string(),
             },
-            (std::io::ErrorKind::NotFound, _) if !from.exists() => Failed::Gone(e.to_string()),
+            (std::io::ErrorKind::NotFound, _) if runtime::is_gone(from) => {
+                Failed::Gone(e.to_string())
+            }
             _ => Failed::Other(e.to_string()),
         }
     }

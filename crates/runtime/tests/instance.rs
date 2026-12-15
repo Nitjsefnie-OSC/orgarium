@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_types, clippy::disallowed_methods, reason = "tests")]
 use runtime::{CanonicalPath, InstanceRole, Request, SingleInstance};
 use std::fs;
 use std::time::{Duration, Instant};

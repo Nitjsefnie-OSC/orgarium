@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_types, clippy::disallowed_methods, reason = "tests")]
 use gpui::{AppContext, TestAppContext};
 use notebook::{Index, Scope, notes_in};
 use runtime::test_support::IoPause;

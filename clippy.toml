@@ -1,1 +1,12 @@
 too-many-lines-threshold = 80
+
+disallowed-types = [
+    { path = "std::sync::Mutex", reason = "a service is a GPUI task that owns its state" },
+    { path = "std::sync::RwLock", reason = "a service is a GPUI task that owns its state" },
+]
+disallowed-methods = [
+    { path = "std::thread::spawn", reason = "work runs as a GPUI task; blocking calls go through runtime's blocking pool" },
+    { path = "std::thread::Builder::spawn", reason = "work runs as a GPUI task; blocking calls go through runtime's blocking pool" },
+    { path = "std::thread::Builder::spawn_scoped", reason = "work runs as a GPUI task; blocking calls go through runtime's blocking pool" },
+    { path = "std::thread::scope", reason = "work runs as a GPUI task; blocking calls go through runtime's blocking pool" },
+]

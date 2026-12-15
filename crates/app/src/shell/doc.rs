@@ -53,13 +53,11 @@ pub(crate) fn load_note(
         let base = if require_existing {
             runtime::read_existing(&path)?
         } else {
-            create_empty(path.as_path());
+            let _ = runtime::create_empty_note(path.as_path());
             runtime::read_note(&path)?
         };
         let scope = Scope::for_note(path.as_path(), &roots);
-        let modified = std::fs::metadata(path.as_path())
-            .and_then(|m| m.modified())
-            .ok();
+        let modified = runtime::modified(path.as_path());
         Ok(LoadedNote {
             path,
             scope,
@@ -67,16 +65,6 @@ pub(crate) fn load_note(
             modified,
         })
     })
-}
-
-fn create_empty(path: &Path) {
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path);
 }
 
 impl Shell {

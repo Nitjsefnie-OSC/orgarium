@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_types, clippy::disallowed_methods, reason = "tests")]
 use gpui::{AppContext, TestAppContext};
 use runtime::test_support::{IoPause, buf_reader};
 use runtime::{AUTOSAVE_DELAY, CanonicalPath, DocumentStore, Input, Phase, read_note};

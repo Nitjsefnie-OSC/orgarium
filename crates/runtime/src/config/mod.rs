@@ -3,7 +3,7 @@ mod nest;
 mod parse;
 mod write;
 
-use crate::atomic_write;
+use crate::write_state;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Component, MAIN_SEPARATOR, Path, PathBuf};
@@ -30,20 +30,29 @@ impl ConfigFile {
         Ok(self.parse(&self.read()?)?.config)
     }
 
-    fn read(&self) -> io::Result<DocumentMut> {
-        let text = match fs::read_to_string(&self.path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
-            Err(e) => return Err(e),
+    pub fn load_existing(&self) -> io::Result<Option<Config>> {
+        let Some(text) = self.read_text()? else {
+            return Ok(None);
         };
+        let doc = text.parse().map_err(|e| self.invalid(e))?;
+        Ok(Some(self.parse(&doc)?.config))
+    }
+
+    fn read(&self) -> io::Result<DocumentMut> {
+        let text = self.read_text()?.unwrap_or_default();
         text.parse().map_err(|e| self.invalid(e))
     }
 
-    fn write(&self, doc: &DocumentMut) -> io::Result<()> {
-        if let Some(dir) = self.path.parent() {
-            fs::create_dir_all(dir)?;
+    fn read_text(&self) -> io::Result<Option<String>> {
+        match fs::read_to_string(&self.path) {
+            Ok(text) => Ok(Some(text)),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
         }
-        atomic_write(&self.path, doc.to_string().as_bytes())
+    }
+
+    fn write(&self, doc: &DocumentMut) -> io::Result<()> {
+        write_state(&self.path, doc.to_string().as_bytes())
     }
 
     fn expand(&self, path: &str) -> PathBuf {

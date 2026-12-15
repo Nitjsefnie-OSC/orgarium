@@ -36,7 +36,7 @@ impl Frame {
         let folder = runtime::spine::find(&tab, &spine)
             .reach(&spine)
             .map(|r| r.folder);
-        let there = runtime::spawn_io(cx, move || folder.filter(|f| f.is_dir()));
+        let there = runtime::spawn_io(cx, move || folder.filter(|f| runtime::is_dir(f)));
         cx.spawn_in(window, async move |this, cx| {
             let folder = there.await;
             let _ = this.update_in(cx, |f, window, cx| {

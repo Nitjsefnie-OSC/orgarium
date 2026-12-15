@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_types, clippy::disallowed_methods, reason = "tests")]
 mod common;
 use common::speed::{Case, FRAME, Typed, in_code, in_list, in_note, in_paragraph, in_turns};
 use std::sync::Mutex;

@@ -277,6 +277,30 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     commit_temp(&tmp, path)
 }
 
+pub fn write_state(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    atomic_write(file, bytes)
+}
+
+pub fn modified(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+pub fn is_gone(path: &Path) -> bool {
+    fs::metadata(path)
+        .is_err_and(|e| matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory))
+}
+
+pub fn is_file(path: &Path) -> bool {
+    path.is_file()
+}
+
+pub fn is_dir(path: &Path) -> bool {
+    path.is_dir()
+}
+
 #[cfg(test)]
 #[path = "io_tests.rs"]
 mod tests;

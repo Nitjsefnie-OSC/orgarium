@@ -319,7 +319,7 @@ impl Frame {
         let (path, tree) = (path.clone(), tree.downgrade());
         let there = runtime::spawn_io(cx, {
             let path = path.clone();
-            move || path.is_file()
+            move || runtime::is_file(&path)
         });
         cx.spawn_in(window, async move |this, cx| {
             let there = there.await;

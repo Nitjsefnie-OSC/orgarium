@@ -1,3 +1,8 @@
+#![allow(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    reason = "runs tests, not the app"
+)]
 pub mod emacs;
 pub mod random;
 mod rng;
