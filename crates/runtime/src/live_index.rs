@@ -58,7 +58,7 @@ impl LiveIndex {
     }
 
     fn holds_folder(&self, dir: &Path) -> bool {
-        self.scope.holds(dir) && dir != self.root()
+        matches!(self.scope, Scope::Folder(_)) && self.scope.holds(dir) && dir != self.root()
     }
 
     pub fn next_gen(&mut self) -> u64 {
