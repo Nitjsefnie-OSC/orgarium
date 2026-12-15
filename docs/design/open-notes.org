@@ -28,7 +28,7 @@ fn frames(cx: &App) -> Vec<WindowHandle<Frame>>;  // cx.windows() downcast to Fr
 fn open_notes(skip: Option<AnyWindowHandle>, cx: &App) -> Vec<(WindowHandle<Frame>, Entity<Shell>)>;  // each frame's shell()
 #+end_src
 
-A window on gpui's stack cannot be read, so ~open_notes~ skips the window it is told to and asserts in debug builds that every other frame reads. The callers that run inside a window are the ones that want other windows only, and pass their own: ~is_open_elsewhere~ (~doc.rs~), ~focus_open_note~ from ~history.rs~, and ~Frame::open_here~ and ~Frame::opened~ through ~focus_existing~. Quit runs deferred or from the signal task, with no window on the stack, as do the move and rename tasks. The tests that call ~quit_on_signal~, ~open_or_focus~, ~live_shell_at~ or ~all_live_shells~ through a window's context (~leave_tests~, ~notebook_tree_tests~, ~notebook_commands_tests~, ~dashboard_tests~, ~recent_tests~) call them on the app, as ~main.rs~ does.
+A window on gpui's stack cannot be read, so ~open_notes~ skips the window it is told to and asserts in debug builds that every other frame reads. The callers that run inside a window are the ones that want other windows only, and pass their own: ~is_open_elsewhere~ (~doc.rs~), ~focus_open_note~ from ~history.rs~, and ~Frame::open_here~ and ~Frame::opened~ through ~focus_elsewhere~, which ~focus_existing~'s callers outside a window do not need. Quit runs deferred or from the signal task, with no window on the stack, as do the move and rename tasks. The tests that call ~quit_on_signal~, ~open_or_focus~, ~live_shell_at~ or ~all_live_shells~ through a window's context (~leave_tests~, ~notebook_tree_tests~, ~notebook_commands_tests~, ~dashboard_tests~, ~recent_tests~) call them on the app, as ~main.rs~ does.
 
 ~Notebooks::shells~ and ~register_shell~ go. ~paths_changed~, ~refresh_dashboards~ and ~show_dashboard~ use ~frames~.
 
@@ -57,4 +57,4 @@ Unchanged otherwise. Everything runs on the UI thread; nothing reads the disk.
 
 * Test
 
-A window turns from a note to its page; during the sweep, ~focus_existing~ on that note returns false, opening it in a second window succeeds, a save there leaves the recent notes' caret as the second window set it, and a title rename from the page reaches the file.
+A window turns from a note to its page; during the sweep no note counts as open, ~focus_existing~ on that note returns false, the shell that left hears nothing, a title rename from the page reaches the file, and opening the note again opens a second window.

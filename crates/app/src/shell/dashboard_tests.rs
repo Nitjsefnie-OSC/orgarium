@@ -174,14 +174,14 @@ fn showing_the_dashboard_brings_forward_a_window_that_shows_it_or_opens_one() {
     let (_, cx) = super::tests::open(&mut app, a);
     let count = |cx: &mut VisualTestContext| cx.update(|_, cx| cx.windows().len());
     assert_eq!(count(cx), 1);
-    cx.update(|_, cx| super::show_dashboard(cx));
+    cx.cx.update(super::show_dashboard);
     cx.run_until_parked();
     assert_eq!(
         count(cx),
         2,
         "the note's window shows no dashboard, so one opens"
     );
-    cx.update(|_, cx| super::show_dashboard(cx));
+    cx.cx.update(super::show_dashboard);
     cx.run_until_parked();
     assert_eq!(count(cx), 2, "and then that one comes forward");
 }

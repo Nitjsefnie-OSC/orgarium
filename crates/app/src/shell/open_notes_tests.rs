@@ -26,13 +26,21 @@ fn a_note_left_for_its_page_is_not_open_while_the_page_sweeps_in() {
         assert!(!hears && s._events.is_none(), "the note left hears nothing");
     });
 
+    let file = path.as_path().to_path_buf();
+    let rename =
+        |cx: &mut gpui::App| super::files::rename_title(file.clone(), "Renamed".into(), cx);
+    let renamed = cx.cx.update(rename);
+    cx.run_until_parked();
+    assert!(renamed.is_ready());
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(
+        text.contains("#+title: Renamed"),
+        "the rename reaches the file: {text}"
+    );
+
     cx.cx.update(|cx| crate::open_or_focus(path.clone(), cx));
     cx.run_until_parked();
     assert_eq!(cx.cx.update(|cx| cx.windows().len()), 2, "a second window");
-    let shell = cx
-        .cx
-        .update(|cx| live_shell_at(path.as_path(), cx))
-        .unwrap();
+    let shell = cx.cx.update(|cx| live_shell_at(&file, cx)).unwrap();
     assert_ne!(shell, left, "the note open is the second window's");
-    assert!(fs::read_to_string(path.as_path()).is_ok());
 }
