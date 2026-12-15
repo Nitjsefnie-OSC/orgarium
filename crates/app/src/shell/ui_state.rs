@@ -185,8 +185,12 @@ pub(super) fn load_for_test(file: PathBuf, config: Option<&Config>, cx: &mut App
 pub(super) fn prune(config: &Config, cx: &mut App) {
     let notebooks = config.listed_notebooks.iter().cloned().map(Tab::Notebook);
     let views = config.listed_views.iter().cloned().map(Tab::View);
+    let active = config.tabs.iter().map(|t| match t {
+        runtime::Tab::Notebook { root, .. } => Tab::Notebook(root.clone()),
+        runtime::Tab::View { id, .. } => Tab::View(id.clone()),
+    });
     let built_in = [Tab::Home, Tab::Inbox].into_iter();
-    let tabs = built_in.chain(notebooks).chain(views);
+    let tabs = built_in.chain(notebooks).chain(views).chain(active);
     let ids: BTreeSet<String> = tabs.map(|t| id(&t)).collect();
     update(|s| s.tabs.retain(|tab, _| ids.contains(tab)), cx);
 }

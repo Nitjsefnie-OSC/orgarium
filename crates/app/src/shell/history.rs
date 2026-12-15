@@ -186,6 +186,11 @@ pub struct Failed(pub String);
 
 impl EventEmitter<Failed> for Shell {}
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rescoped;
+
+impl EventEmitter<Rescoped> for Shell {}
+
 impl Shell {
     pub(super) fn here(&self, cx: &App) -> Visit {
         Visit {

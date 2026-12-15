@@ -5,7 +5,7 @@ use gpui::{
     Window,
 };
 use note_page::style;
-use runtime::spine::Key;
+use runtime::spine::{Key, Reach};
 use std::path::PathBuf;
 use ui_kit::menu::{Commands, MenuEvent};
 
@@ -18,7 +18,7 @@ enum Command {
 
 pub(super) struct TabMenu {
     pub menu: Entity<Commands>,
-    tab: Key,
+    pub tab: Key,
     folder: PathBuf,
     commands: Vec<Command>,
     _events: Subscription,
@@ -33,14 +33,13 @@ impl Frame {
         cx: &mut Context<Self>,
     ) {
         let spine = spine_tabs::spine(cx);
-        let folder = runtime::spine::find(&tab, &spine)
-            .reach(&spine)
-            .map(|r| r.folder);
+        let reach = runtime::spine::find(&tab, &spine).reach(&spine);
+        let folder = reach.as_ref().map(|r| r.folder.clone());
         let there = runtime::spawn_io(cx, move || folder.filter(|f| runtime::is_dir(f)));
         cx.spawn_in(window, async move |this, cx| {
             let folder = there.await;
             let _ = this.update_in(cx, |f, window, cx| {
-                f.open_tab_menu(tab, folder, at, window, cx)
+                f.open_tab_menu(tab, reach, folder, at, window, cx)
             });
         })
         .detach();
@@ -49,11 +48,19 @@ impl Frame {
     fn open_tab_menu(
         &mut self,
         tab: Key,
+        reach: Option<Reach>,
         folder: Option<PathBuf>,
         at: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let spine = spine_tabs::spine(cx);
+        let Some(entry) = spine.iter().find(|t| t.key() == &tab) else {
+            return;
+        };
+        if entry.reach(&spine) != reach {
+            return;
+        }
         let mut commands = vec![Command::Open];
         commands.extend(folder.as_ref().map(|_| Command::Reveal));
         commands.extend(tab.root().map(|_| Command::Remove));
@@ -107,26 +114,20 @@ impl Frame {
         cx.notify();
     }
 
+    pub(super) fn dismiss_tab_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tab_menu.take().is_some() {
+            self.focus_page(window, cx);
+            self.unlock_drawer(window, cx);
+            cx.notify();
+        }
+    }
+
     fn unlist(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let task = super::notebooks::unlist(root.clone(), cx);
-        self.work = Some(cx.spawn_in(window, async move |this, cx| {
-            let done = task.await;
-            let _ = this.update_in(cx, |f, window, cx| match done {
-                Ok(()) => {
-                    let (spine, removed) = (spine_tabs::spine(cx), Key::Notebook(root));
-                    let off = |k: &Key| !spine.iter().any(|t| t.key() == k);
-                    let gone = |k: &Key| *k == removed || matches!(k, Key::View(_)) && off(k);
-                    if f.on_page() && gone(&f.lit(cx)) {
-                        f.go_home(window, cx);
-                    }
-                    let shown = [Some(f.drawer.chosen.clone()), f.drawer.preview.clone()];
-                    for tab in shown.into_iter().flatten().filter(gone) {
-                        f.drawer.forget(&tab);
-                    }
-                    cx.notify();
-                }
-                Err(e) => super::chrome::alert(&e, window, cx),
-            });
+        let task = super::notebooks::unlist(root, cx);
+        self.work = Some(cx.spawn_in(window, async move |_, cx| {
+            if let Err(e) = task.await {
+                let _ = cx.update(|window, cx| super::chrome::alert(&e, window, cx));
+            }
         }));
     }
 

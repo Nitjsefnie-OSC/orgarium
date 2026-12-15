@@ -102,12 +102,9 @@ fn main() {
     });
     let (watched, failed) = (status.clone(), status.clone());
     app.run(move |cx: &mut App| {
-        init(cx);
-        ui_kit::prompt::install(|_| note_page::style::palette(), cx);
         shell::ui_state::load(config.as_ref(), cx);
-        if let Some(config) = config {
-            shell::set_config(config, cx);
-        }
+        init_with_config(config, cx);
+        ui_kit::prompt::install(|_| note_page::style::palette(), cx);
         shell::set_recent(recent, cx);
         shell::watch_exit_status(watched, cx);
         if daemon {
@@ -227,8 +224,13 @@ fn open_dashboard(cx: &mut App) -> bool {
     }
 }
 
+#[cfg(test)]
 fn init(cx: &mut App) {
-    shell::init_store(cx);
+    init_with_config(None, cx);
+}
+
+fn init_with_config(config: Option<runtime::Config>, cx: &mut App) {
+    shell::init_store(config, cx);
     note_page::init(cx);
     let m = if cfg!(target_os = "macos") {
         "cmd"

@@ -45,7 +45,7 @@ pub(super) fn dashboard<'a>(
     };
     app.update(|cx| {
         crate::init(cx);
-        super::registry::set_config(
+        super::tests::set_config(
             runtime::Config {
                 tabs: vec![listed],
                 ..Default::default()

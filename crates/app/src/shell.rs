@@ -76,6 +76,9 @@ mod reload_tests;
 mod report_tests;
 #[cfg(test)]
 mod review_tests;
+mod settings;
+#[cfg(test)]
+mod settings_tests;
 mod shown;
 #[cfg(test)]
 mod shown_tests;
@@ -100,8 +103,8 @@ pub use notebooks::read_config;
 #[cfg(test)]
 pub(super) use registry::store;
 pub use registry::{
-    caret_of, focus_existing, init_store, quit_on_signal, read_recent, request_quit, set_config,
-    set_recent, watch_exit_status,
+    caret_of, focus_existing, init_store, quit_on_signal, read_recent, request_quit, set_recent,
+    watch_exit_status,
 };
 
 pub use frame::{open_dashboard_window, open_note_window, show_dashboard};
@@ -136,10 +139,12 @@ pub struct Shell {
     pub(super) keys_stay: bool,
     pub(super) chosen: bool,
     pub(super) pending_close: Option<Task<()>>,
+    pub(super) pending_rescope: Option<Task<()>>,
     pub(super) notebook: Entity<Notebook>,
     pub(super) _events: Option<Subscription>,
     pub(super) _store_events: Option<Subscription>,
     pub(super) _notebook_events: Option<Subscription>,
+    pub(super) _settings_events: Option<Subscription>,
 }
 
 #[derive(Debug, PartialEq, Eq)]

@@ -45,7 +45,7 @@ fn with_views(work: &Path, cx: &mut VisualTestContext) {
         tabs,
         ..Default::default()
     };
-    cx.update(|_, cx| super::registry::set_config(config, cx));
+    cx.update(|_, cx| super::tests::set_config(config, cx));
     cx.run_until_parked();
 }
 

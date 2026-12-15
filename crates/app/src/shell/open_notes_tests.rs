@@ -22,7 +22,9 @@ fn a_note_left_for_its_page_is_not_open_while_the_page_sweeps_in() {
     assert!(cx.cx.update(|cx| open_notes(None, cx)).is_empty());
     assert!(!cx.cx.update(|cx| focus_existing(&path, cx)));
     left.read_with(cx, |s, _| {
-        let hears = s._store_events.is_some() || s._notebook_events.is_some();
+        let hears = s._store_events.is_some()
+            || s._notebook_events.is_some()
+            || s._settings_events.is_some();
         assert!(!hears && s._events.is_none(), "the note left hears nothing");
     });
 

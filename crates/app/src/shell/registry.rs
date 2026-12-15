@@ -5,13 +5,15 @@ pub use super::quit::{quit_on_signal, request_quit, watch_exit_status};
 pub(super) use super::recent_notes::set_recent_file_for_test;
 pub use super::recent_notes::{caret_of, read_recent, set_recent};
 pub(super) use super::recent_notes::{changed, forget, left, opened, recent};
+#[cfg(test)]
+pub(super) use super::settings::set_config_file_for_test;
+pub(super) use super::settings::{config, names, roots};
 use super::{Arrival, Shell, doc::find, frame::Frame};
 use gpui::{AnyWindowHandle, App, AppContext, Entity, Global, Task, WeakEntity, WindowHandle};
 use notebook::Scope;
-use runtime::{CanonicalPath, ConfigFile, DocumentStore, Notebook, RecentNotes, RecentWriter};
-use std::collections::{BTreeMap, HashMap};
+use runtime::{CanonicalPath, DocumentStore, Notebook, RecentNotes, RecentWriter};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 struct Store(Entity<DocumentStore>);
 impl Global for Store {}
@@ -19,8 +21,6 @@ impl Global for Store {}
 #[derive(Default)]
 pub(super) struct Notebooks {
     by_scope: BTreeMap<Scope, WeakEntity<Notebook>>,
-    settings: Arc<runtime::Config>,
-    config: Option<ConfigFile>,
     bin: Option<PathBuf>,
     pub(super) recent: RecentNotes,
     /// None when the list did not read, so a broken file is never written over.
@@ -41,11 +41,11 @@ pub fn store(cx: &App) -> Entity<DocumentStore> {
     cx.global::<Store>().0.clone()
 }
 
-pub fn init_store(cx: &mut App) {
-    init_runtime(cx, true);
+pub fn init_store(config: Option<runtime::Config>, cx: &mut App) {
+    init_runtime(cx, true, config);
 }
 
-pub(super) fn init_runtime(cx: &mut App, use_os_watcher: bool) {
+pub(super) fn init_runtime(cx: &mut App, use_os_watcher: bool, config: Option<runtime::Config>) {
     if cx.try_global::<Store>().is_none() {
         let store = cx.new(|_| DocumentStore::new());
         cx.set_global(Store(store));
@@ -56,6 +56,22 @@ pub(super) fn init_runtime(cx: &mut App, use_os_watcher: bool) {
             ..Default::default()
         });
         cx.on_app_quit(save_on_exit).detach();
+    }
+    if let Some(settings) = super::settings::Settings::init(config, cx) {
+        cx.subscribe(
+            &settings,
+            |_, change: &super::settings::ConfigChanged, cx| {
+                super::ui_state::prune(&change.now, cx);
+            },
+        )
+        .detach();
+        cx.subscribe(
+            &settings,
+            |_, change: &super::settings::ConfigChanged, cx| {
+                super::paste::on_config_changed(change, cx);
+            },
+        )
+        .detach();
     }
 }
 
@@ -162,50 +178,6 @@ pub(super) fn acquire_notebook(scope: Scope, cx: &mut App) -> Entity<Notebook> {
         n.by_scope.insert(scope, notebook.downgrade());
     }
     notebook
-}
-
-pub fn set_config(config: runtime::Config, cx: &mut App) {
-    if let Some(n) = notebooks_mut(cx) {
-        n.settings = Arc::new(config);
-    }
-    super::paste::keep_if_tracked(&roots(cx), cx);
-    cx.defer(super::files::refresh_dashboards);
-}
-
-pub(super) fn config(cx: &App) -> Arc<runtime::Config> {
-    cx.try_global::<Notebooks>()
-        .map(|n| Arc::clone(&n.settings))
-        .unwrap_or_default()
-}
-
-pub(super) fn roots(cx: &App) -> Vec<PathBuf> {
-    config(cx)
-        .tabs
-        .iter()
-        .filter_map(|t| t.root())
-        .map(PathBuf::from)
-        .collect()
-}
-
-pub(super) fn config_file(cx: &App) -> Option<ConfigFile> {
-    let given = cx.try_global::<Notebooks>().and_then(|n| n.config.clone());
-    given.or_else(ConfigFile::user)
-}
-
-#[cfg(test)]
-pub(super) fn set_config_file_for_test(file: ConfigFile, cx: &mut App) {
-    if let Some(n) = notebooks_mut(cx) {
-        n.config = Some(file);
-    }
-}
-
-pub(super) fn names(cx: &App) -> HashMap<PathBuf, String> {
-    let config = config(cx);
-    let tabs = &config.tabs;
-    let named = tabs
-        .iter()
-        .filter_map(|t| Some((t.root()?.to_path_buf(), t.look().name.clone()?)));
-    named.collect()
 }
 
 pub fn focus_existing(path: &CanonicalPath, cx: &mut App) -> bool {

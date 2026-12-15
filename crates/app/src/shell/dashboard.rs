@@ -67,7 +67,7 @@ pub struct Dashboard {
     pub(super) sort: Option<(usize, bool)>,
     pub(super) menu: Option<super::dashboard_commands::Open>,
     banner: Banner,
-    _events: Subscription,
+    _events: [Subscription; 2],
     pub(super) _work: Option<Task<()>>,
 }
 
@@ -93,9 +93,15 @@ impl Dashboard {
     fn with_keys(keys: Vec<usize>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let columns = keys.iter().map(|k| column(*k)).collect();
         let list = cx.new(|cx| ListState::new(columns, cx));
-        let _events = cx.subscribe_in(&list, window, |d, _, e: &ListEvent, w, cx| {
-            d.on_recent(e, w, cx)
-        });
+        let settings = super::settings::settings(cx);
+        let _events = [
+            cx.subscribe_in(&list, window, |d, _, e: &ListEvent, w, cx| {
+                d.on_recent(e, w, cx)
+            }),
+            cx.subscribe(&settings, |d, _, _: &super::settings::ConfigChanged, cx| {
+                d.refresh(cx)
+            }),
+        ];
         let mut dashboard = Dashboard {
             recent: list,
             side: false,

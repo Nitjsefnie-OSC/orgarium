@@ -36,8 +36,12 @@ pub(super) fn app() -> TestAppContext {
     // On Windows the headless platform shapes no text (GPUI's no-op text system), so take the real one's.
     let text = gpui_platform::current_platform(cfg!(not(windows))).text_system();
     let app = TestAppContext::build_with_text_system(TestDispatcher::new(7), None, text);
-    app.update(|cx| super::registry::init_runtime(cx, false));
+    app.update(|cx| super::registry::init_runtime(cx, false, None));
     app
+}
+
+pub(super) fn set_config(config: runtime::Config, cx: &mut App) {
+    super::settings::settings(cx).update(cx, |s, cx| s.set(config, cx));
 }
 
 pub(super) fn open(
@@ -50,7 +54,7 @@ pub(super) fn open(
         let mut listed = super::registry::roots(cx);
         if let notebook::Scope::Loose(_) = notebook::Scope::for_note(canon.as_path(), &listed) {
             listed.push(canon.as_path().parent().unwrap().to_path_buf());
-            super::registry::set_config(
+            set_config(
                 runtime::Config {
                     tabs: listed.into_iter().map(folder).collect(),
                     ..Default::default()
@@ -62,6 +66,7 @@ pub(super) fn open(
     let listed = app.update(|cx| super::registry::roots(cx));
     let (frame, cx) = app.add_window_view(move |window, cx| {
         let scope = notebook::Scope::for_note(canon.as_path(), &listed);
+        let config = super::registry::config(cx);
         let base = runtime::read_note(&canon).unwrap();
         let modified = std::fs::metadata(canon.as_path())
             .and_then(|m| m.modified())
@@ -69,6 +74,7 @@ pub(super) fn open(
         let loaded = super::doc::LoadedNote {
             path: canon,
             scope,
+            config,
             base,
             modified,
         };

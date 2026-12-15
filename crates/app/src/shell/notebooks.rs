@@ -1,4 +1,4 @@
-use super::registry::{config_file, set_config};
+use super::settings::{config_file, settings};
 use gpui::{App, Task};
 use runtime::{Config, ConfigFile, Query, Sources, Tab};
 use std::path::PathBuf;
@@ -118,7 +118,6 @@ fn edit_config(
 
 fn reread(config: Option<Config>, cx: &mut App) {
     if let Some(config) = config {
-        super::ui_state::prune(&config, cx);
-        set_config(config, cx);
+        settings(cx).update(cx, |s, cx| s.set(config, cx));
     }
 }

@@ -20,7 +20,7 @@ fn dashboard(
 ) -> (Entity<Frame>, &mut VisualTestContext) {
     app.update(|cx| {
         crate::init(cx);
-        super::registry::set_config(
+        super::tests::set_config(
             runtime::Config {
                 tabs,
                 ..Default::default()

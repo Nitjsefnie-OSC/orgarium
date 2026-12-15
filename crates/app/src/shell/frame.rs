@@ -37,6 +37,7 @@ pub struct Frame {
     pub(super) controls: Vec<FocusHandle>,
     pending: Option<Task<()>>,
     _shown_events: Vec<Subscription>,
+    _settings: Subscription,
     pub(super) drawer: Drawer,
     pub(super) tab_menu: Option<super::spine_menu::TabMenu>,
     pub(super) work: Option<Task<()>>,
@@ -83,6 +84,7 @@ impl Frame {
         };
         let mut frame = Frame {
             _shown_events: Self::listen(&shown, window, cx),
+            _settings: cx.subscribe_in(&super::settings::settings(cx), window, Self::on_config),
             shown,
             home,
             history: Trail::new(here),
@@ -105,6 +107,7 @@ impl Frame {
         match shown {
             Shown::Note(shell) => vec![
                 cx.subscribe_in(shell, window, Self::on_moved),
+                cx.subscribe_in(shell, window, Self::on_rescoped),
                 cx.subscribe_in(shell, window, |_, _, e: &Failed, w, cx| {
                     chrome::alert(&e.0, w, cx)
                 }),
