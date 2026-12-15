@@ -33,34 +33,119 @@ fn found(scope: &Scope) -> Vec<String> {
         .collect()
 }
 
+type Row<'a> = (
+    &'a str,
+    &'a [&'a str],
+    Option<&'a str>,
+    Option<&'a str>,
+    (&'a str, bool),
+);
+
 #[test]
 fn a_note_belongs_to_its_listed_folder_else_to_a_repository_with_none_listed() {
-    let cases: [(&str, &[&str], Option<&str>); 9] = [
-        ("repo/docs/a.org", &[], Some("repo")),
-        ("repo/docs/a.org", &["repo/docs"], Some("repo/docs")),
-        ("repo/b.org", &["repo/docs"], None),
-        ("notes/inner/c.org", &["notes"], Some("notes")),
-        ("notes2/d.org", &["notes"], None),
-        ("big/notes2/d.org", &["big/notes"], None),
-        ("big/notes/d.org", &["big/notes"], Some("big/notes")),
-        ("repo/docs/a.org", &["repo/docs", "repo"], Some("repo")),
-        ("repo/docs/a.org", &["repo", "repo/docs"], Some("repo")),
+    // The note, the listed roots, the scope's folder (none: loose), `listed_root`, and
+    // whether the scope holds a path.
+    let cases: [Row; 10] = [
+        ("repo/docs/a.org", &[], Some("repo"), None, ("repo", true)),
+        (
+            "repo/docs/a.org",
+            &["repo/docs"],
+            Some("repo/docs"),
+            Some("repo/docs"),
+            ("repo/b.org", false),
+        ),
+        (
+            "repo/b.org",
+            &["repo/docs"],
+            None,
+            None,
+            ("repo/c.org", false),
+        ),
+        (
+            "notes/inner/c.org",
+            &["notes"],
+            Some("notes"),
+            Some("notes"),
+            ("notes/inner", true),
+        ),
+        (
+            "notes2/d.org",
+            &["notes"],
+            None,
+            None,
+            ("notes/d.org", false),
+        ),
+        (
+            "big/notes2/d.org",
+            &["big/notes"],
+            None,
+            None,
+            ("big/notes2", false),
+        ),
+        (
+            "big/notes/d.org",
+            &["big/notes"],
+            Some("big/notes"),
+            Some("big/notes"),
+            ("big/notes2/d.org", false),
+        ),
+        (
+            "repo/docs/a.org",
+            &["repo/docs", "repo"],
+            Some("repo"),
+            Some("repo"),
+            ("repo/docs", true),
+        ),
+        (
+            "repo/docs/a.org",
+            &["repo", "repo/docs"],
+            Some("repo"),
+            Some("repo"),
+            ("repo/x/y.org", true),
+        ),
+        (
+            "loose/.scratch.org",
+            &[],
+            None,
+            None,
+            ("loose/.scratch.org", true),
+        ),
     ];
     let (_dir, root) = tree();
     for repo in ["repo", "notes/inner", "big"] {
         fs::create_dir_all(root.join(repo).join(".git")).unwrap();
     }
-    for (note, listed, belongs) in cases {
+    for (note, listed, belongs, outermost, (probe, held)) in cases {
         let file = write(&root, note, "");
         let listed: Vec<_> = listed.iter().map(|l| root.join(l)).collect();
         let want = match belongs {
             Some(folder) => Scope::Folder(root.join(folder)),
             None => Scope::Loose(file.clone()),
         };
+        let scope = Scope::for_note(&file, &listed);
+        assert_eq!(scope, want, "{note} in {listed:?}");
+        let found = notebook::listed_root(&file, &listed);
         assert_eq!(
-            Scope::for_note(&file, &listed),
-            want,
+            found,
+            outermost.map(|r| root.join(r)).as_deref(),
             "{note} in {listed:?}"
+        );
+        if let Some(found) = found {
+            assert_eq!(
+                scope,
+                Scope::Folder(found.to_path_buf()),
+                "{note}: the listed root is the scope"
+            );
+        }
+        assert!(scope.holds(&file), "{note}'s scope holds it");
+        assert!(
+            scope.filter().holds(&file, false),
+            "{note}'s filter holds it"
+        );
+        assert_eq!(
+            scope.holds(&root.join(probe)),
+            held,
+            "{note}'s scope and {probe}"
         );
     }
 }
@@ -70,7 +155,7 @@ fn a_note_outside_any_notebook_is_loose_and_covers_only_itself() {
     let (_dir, root) = tree();
     let note = write(&root, "downloads/n.org", "");
     write(&root, "downloads/other.org", "");
-    let scope = Scope::for_note(&note, &[]);
+    let scope = Scope::for_note(&note, &[] as &[PathBuf]);
     assert_eq!(scope, Scope::Loose(note.clone()));
     assert_eq!(scope.root(), root.join("downloads"));
     let scan = scope.scan(|| false);
