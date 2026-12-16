@@ -5,6 +5,7 @@ use super::notebook_page_tests::drawn;
 use super::paste_tests::{COPY, CUT, Frame, keys_on, put, row_id};
 use super::tests::{app, folder, real};
 use gpui::{Entity, VisualTestContext};
+use notebook::Scope;
 use runtime::spine::Key;
 use runtime::{Look, Query, Sources};
 use std::fs;
@@ -185,6 +186,11 @@ fn a_view_whose_inbox_another_notebook_s_tab_shows_pastes_there_and_names_there(
         vec![folder(work.clone()), folder(personal.clone()), away],
         cx,
     );
+    let theirs = Scope::Folder(personal.clone());
+    let theirs = cx.update(|_, cx| super::registry::acquire_notebook(theirs, cx));
+    cx.run_until_parked();
+    let index = theirs.read_with(cx, |nb, _| nb.snapshot());
+    assert!(index.is_ready() && index.has(&personal.join("release.org")));
     let away = key("away");
     show(&frame, &away, cx);
     assert_eq!(put(&frame, None, None, None, cx), None, "nothing held");
@@ -209,12 +215,8 @@ fn a_view_whose_inbox_another_notebook_s_tab_shows_pastes_there_and_names_there(
     assert!(personal.join("release 2.org").exists(), "Keep both");
     let text = fs::read_to_string(personal.join("release.org")).unwrap();
     assert_eq!(text, fs::read_to_string(work.join("release.org")).unwrap());
-    let plan = work.join("meetings/plan.org");
-    with_page(&frame, cx, |p, cx| p.reveal_note(&plan, cx));
-    cx.run_until_parked();
-    assert_eq!(naming(&frame, cx), (away.clone(), None));
-    let editing = with_page(&frame, cx, |p, cx| p.list.read(cx).editing());
-    assert_eq!(editing, None, "nothing left to rename");
+    let left = with_page(&frame, cx, |p, _| (p.reveal.clone(), p.edit_revealed));
+    assert_eq!(left, (None, false), "nothing left to reveal or rename");
 
     new_note(&frame, cx);
     let there = Key::Notebook(personal.clone());
