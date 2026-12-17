@@ -67,6 +67,8 @@ mod open_notes_tests;
 mod paste;
 #[cfg(test)]
 mod paste_tests;
+#[cfg(test)]
+mod put_wait_tests;
 mod quit;
 mod recent_notes;
 #[cfg(test)]
@@ -101,6 +103,8 @@ pub mod ui_state;
 mod ui_state_tests;
 #[cfg(test)]
 mod views_tests;
+#[cfg(test)]
+mod wait_tests;
 
 pub(crate) use doc::load_note;
 pub use notebooks::read_config;

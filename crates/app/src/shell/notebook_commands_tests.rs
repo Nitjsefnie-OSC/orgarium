@@ -182,8 +182,22 @@ fn the_app_refuses_names_that_will_not_do_or_are_taken_and_the_disk_s_refusal_re
     let note: Start = |p, w, cx| p.new_note(p.folder.join("meetings"), w, cx);
     fs::write(work.join("notes.txt"), "").unwrap();
     rescan(&frame, cx);
+    with_page_in(&frame, cx, title);
+    cx.run_until_parked();
+    let editing = |cx: &mut VisualTestContext| {
+        with_page(&frame, cx, |p, cx| p.list.read(cx).editing().is_some())
+    };
+    assert!(editing(cx), "the title prompt opens");
+    cx.simulate_input("  ");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        (field_error(cx), alerted(cx), editing(cx)),
+        (None, None, false),
+        "an empty title cancels"
+    );
     let taken = |name: &str| Err(format!("{name} is there already"));
-    let cases: [Naming; 11] = [
+    let cases: [Naming; 10] = [
         (file, "a:b", None, Err("A name cannot hold ':'.".into())),
         (
             file,
@@ -194,7 +208,6 @@ fn the_app_refuses_names_that_will_not_do_or_are_taken_and_the_disk_s_refusal_re
         (file, "Standup", None, taken("Standup.org")),
         (folder, "notes.txt", None, taken("notes.txt")),
         (note, "plan", None, taken("plan.org")),
-        (title, "  ", None, Err("A title cannot be empty.".into())),
         (
             file,
             "later",
@@ -434,8 +447,7 @@ fn copy_link_links_by_id_when_a_note_has_one_and_else_by_its_file() {
         path: release.clone(),
         modified: None,
     };
-    let unread = notebook::Index::from_notes(work.clone(), Vec::new(), false)
-        .with_unread(true, vec![walked]);
+    let unread = unread_only(&work, walked);
     cx.write_to_clipboard(gpui::ClipboardItem::new_string(String::new()));
     notebook.update(cx, |_, cx| cx.emit(std::sync::Arc::new(unread)));
     assert_eq!(
@@ -449,8 +461,7 @@ fn copy_link_links_by_id_when_a_note_has_one_and_else_by_its_file() {
         path: gone.clone(),
         modified: None,
     };
-    let unread = notebook::Index::from_notes(work.clone(), Vec::new(), false)
-        .with_unread(true, vec![walked]);
+    let unread = unread_only(&work, walked);
     cx.write_to_clipboard(gpui::ClipboardItem::new_string(String::new()));
     notebook.update(cx, |_, cx| cx.emit(std::sync::Arc::new(unread)));
     let copied = copy(&gone, cx).unwrap_or_default();
@@ -460,29 +471,7 @@ fn copy_link_links_by_id_when_a_note_has_one_and_else_by_its_file() {
     );
 }
 
-#[test]
-fn a_rename_waiting_for_its_note_to_be_read_gives_way_to_a_name_typed_meanwhile() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut app = app();
-    let (frame, work, cx) = page_on_plan(&mut app, &real(&dir));
-    let plan = under(&work, "meetings/plan.org");
-    let walked = notebook::Listed {
-        path: plan.clone(),
-        modified: None,
-    };
-    let unread = notebook::Index::from_notes(work.clone(), Vec::new(), false)
-        .with_unread(true, vec![walked]);
-    let notebook = with_page(&frame, cx, |p, _| p.notebook().clone());
-    notebook.update(cx, |_, cx| cx.emit(std::sync::Arc::new(unread)));
-    let id = runtime::encode_path(&plan);
-    with_page_in(&frame, cx, |p, w, cx| {
-        p.start_rename_title(&id, w, cx);
-        p.new_note(p.folder.join("meetings"), w, cx);
-    });
-    cx.run_until_parked();
-    let editing = with_page(&frame, cx, |p, cx| p.list.read(cx).editing());
-    assert!(
-        editing.as_ref().is_some_and(|e| e.as_ref() != id),
-        "{editing:?}"
-    );
+pub(super) fn unread_only(root: &Path, walked: notebook::Listed) -> notebook::Index {
+    let progress = notebook::Progress::CatchingUp;
+    notebook::Index::partial(root.into(), progress, vec![], vec![walked], vec![], vec![])
 }

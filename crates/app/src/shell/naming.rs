@@ -1,7 +1,6 @@
 use super::notebook_tree::{NotebookEvent, NotebookTree};
 use gpui::{App, Context, SharedString, Task, Window};
-use notebook::Index;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use ui_kit::{Check, Hint};
 
@@ -25,7 +24,7 @@ impl NotebookTree {
         let notebook = self.notebook().clone();
         Rc::new(move |name, cx| {
             let index = notebook.read(cx).snapshot();
-            let free = notebook::free_path(&path, name, note, |to| held(&index, to));
+            let free = notebook::free_path(&path, name, note, |to| index.taken(to));
             free.map(|_| ()).map_err(Into::into)
         })
     }
@@ -70,16 +69,6 @@ impl NotebookTree {
             });
         }));
     }
-}
-
-fn held(index: &Index, to: &Path) -> bool {
-    let dirs = index
-        .folders()
-        .iter()
-        .chain(index.others())
-        .map(PathBuf::as_path);
-    let mut near = index.note_files().chain(dirs);
-    near.any(|p| notebook::same_name(p, to))
 }
 
 pub(super) fn title_check() -> Check {

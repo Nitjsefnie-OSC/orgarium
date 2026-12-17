@@ -10,7 +10,7 @@ use gpui::{
     Render, SharedString, Styled, Subscription, Task, Window, div,
 };
 use note_page::style;
-use notebook::{Index, Scope};
+use notebook::{Index, Progress, Scope};
 use runtime::Notebook;
 use runtime::spine::{Key as Tab, Reach};
 use std::path::{Path, PathBuf};
@@ -65,8 +65,7 @@ pub struct NotebookTree {
     pub(super) notes: Vec<Note>,
     folders: Vec<String>,
     sort: (Key, bool),
-    listed: bool,
-    read: bool,
+    progress: Progress,
     pick: Option<Option<SharedString>>,
     pub(super) menu: Option<super::notebook_commands::Open>,
     pub(super) reveal: Option<SharedString>,
@@ -77,6 +76,7 @@ pub struct NotebookTree {
     window: AnyWindowHandle,
     pub(super) _work: Option<Task<()>>,
     pub(super) _naming: Option<Task<()>>,
+    pub(super) pending_put: Option<Task<()>>,
     notebook: Entity<Notebook>,
     _events: [Subscription; 4],
 }
@@ -148,8 +148,7 @@ impl NotebookTree {
             notes: Vec::new(),
             folders: Vec::new(),
             sort: kept.sort,
-            listed: false,
-            read: false,
+            progress: Progress::Walking,
             pick: (!side).then_some(listing.selected),
             menu: None,
             reveal: None,
@@ -160,6 +159,7 @@ impl NotebookTree {
             window: window.window_handle(),
             _work: None,
             _naming: None,
+            pending_put: None,
             notebook: notebook.clone(),
             _events: events,
         };
@@ -336,9 +336,9 @@ impl NotebookTree {
     fn load(&mut self, index: &Index, cx: &mut Context<Self>) {
         let folder = self.folder.clone();
         self.notes = notes_under(index, &folder);
-        let under = index.folders().iter().filter(|f| f.starts_with(&folder));
+        let under = (index.folders_so_far().iter()).filter(|f| f.starts_with(&folder));
         self.folders = under.map(|f| relative(&folder, f)).collect();
-        (self.listed, self.read) = (index.is_listed(), index.is_read());
+        self.progress = index.progress();
         self.show(cx);
     }
 
@@ -454,8 +454,8 @@ impl NotebookTree {
 
     fn known(&self, filter: &str) -> bool {
         match needs_read(self.sort.0, self.tree(), filter) {
-            true => self.read,
-            false => self.listed,
+            true => self.progress >= Progress::CatchingUp,
+            false => self.progress >= Progress::Listed,
         }
     }
 
@@ -469,7 +469,7 @@ impl NotebookTree {
             self.notes.is_empty(),
             filter.is_empty(),
         ) {
-            (false, _, _) => "Reading the notebook…",
+            (false, _, _) => "",
             (true, true, _) => "No notes yet.",
             (_, false, false) => "No note matches the filter.",
             _ => "",

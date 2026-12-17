@@ -1,4 +1,4 @@
-use notebook::{Index, Link};
+use notebook::{Complete, Link};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -7,6 +7,7 @@ pub enum Move {
     Impossible,
     Clash {
         target: PathBuf,
+        existing: PathBuf,
         can_replace: bool,
     },
     CrossNotebook {
@@ -17,10 +18,13 @@ pub enum Move {
     Ok(PathBuf),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lands {
     Free,
-    Clash { can_replace: bool },
+    Clash {
+        existing: PathBuf,
+        can_replace: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,8 +38,8 @@ pub struct Moving<'a> {
     pub from: &'a Path,
     pub dir: &'a Path,
     pub kind: Kind,
-    pub from_index: &'a Index,
-    pub to_index: &'a Index,
+    pub from_index: &'a Complete,
+    pub to_index: &'a Complete,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,18 +76,31 @@ pub fn check_move(m: Moving) -> Move {
     }
     match lands {
         Lands::Free => Move::Ok(target),
-        Lands::Clash { can_replace } => Move::Clash {
+        Lands::Clash {
+            existing,
+            can_replace,
+        } => Move::Clash {
             target,
+            existing,
             can_replace,
         },
     }
 }
 
-fn lands(from: &Path, target: &Path, to_index: &Index) -> Lands {
-    match (from.starts_with(target), to_index.has(target)) {
-        (true, _) => Lands::Clash { can_replace: false },
-        (false, true) => Lands::Clash { can_replace: true },
-        (false, false) => Lands::Free,
+fn lands(from: &Path, target: &Path, to_index: &Complete) -> Lands {
+    let existing = to_index.clash(target).map(Path::to_path_buf);
+    let inside =
+        from.starts_with(target) || existing.as_deref().is_some_and(|e| from.starts_with(e));
+    match (inside, existing) {
+        (true, existing) => Lands::Clash {
+            existing: existing.unwrap_or_else(|| target.to_path_buf()),
+            can_replace: false,
+        },
+        (false, Some(existing)) => Lands::Clash {
+            existing,
+            can_replace: true,
+        },
+        (false, None) => Lands::Free,
     }
 }
 

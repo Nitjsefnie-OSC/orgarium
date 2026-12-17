@@ -7,6 +7,7 @@ use gpui::VisualTestContext;
 use gpui::{Modifiers, MouseButton, point, px};
 use runtime::CanonicalPath;
 use std::fs;
+use std::path::Path;
 use ui_kit::Controls;
 
 pub(super) fn tree(frame: &gpui::Entity<super::frame::Frame>, cx: &mut VisualTestContext) {
@@ -217,31 +218,17 @@ fn drags_light_only_where_they_would_move(
 #[test]
 fn a_list_draws_once_the_keys_it_sorts_and_filters_by_are_known() {
     use super::notebook_tree::Key::{Modified, Tags, Title};
-    use notebook::{Index, Listed};
     let dir = tempfile::tempdir().unwrap();
     let mut app = app();
     let (frame, work, cx) = page_on_plan(&mut app, &real(&dir));
     let notebook = with_page(&frame, cx, |p, _| p.notebook().clone());
     let read = notebook.read_with(cx, |n, _| n.snapshot());
-    let walked = |n: &std::sync::Arc<notebook::Note>| Listed {
-        path: n.path.clone(),
-        modified: n.modified,
-    };
-    let from_walk = read.notes().iter().filter(|n| !n.heading).map(walked);
-    let listed = Index::from_notes(work.clone(), Vec::new(), false)
-        .with_unread(true, from_walk.collect())
-        .with_folders(read.folders().to_vec());
-    let found = Listed {
-        path: under(&work, "meetings/found.org"),
-        modified: None,
-    };
-    let rescanned = Index::from_shared(work.clone(), read.notes().to_vec(), true)
-        .with_unread(true, vec![found])
-        .with_folders(read.folders().to_vec());
-    let (listed, rescanned) = (std::sync::Arc::new(listed), std::sync::Arc::new(rescanned));
+    let [walking, listed, rescanned] = partials(&work, &read.complete().unwrap());
     let id = |rel: &str| -> gpui::SharedString { runtime::encode_path(&under(&work, rel)).into() };
     let (plan, new) = (id("meetings/plan.org"), id("meetings/found.org"));
     let cases = [
+        (&walking, true, Title, "", false, false),
+        (&walking, false, Modified, "", false, false),
         (&listed, true, Title, "", true, false),
         (&listed, false, Title, "", false, false),
         (&listed, false, Modified, "", true, false),
@@ -273,13 +260,60 @@ fn a_list_draws_once_the_keys_it_sorts_and_filters_by_are_known() {
             })
         };
         let case = format!("{key:?} in the tree {in_tree}, filter {filter:?}");
-        assert_eq!(drawn(&plan, cx), shows, "{case}, read {}", snap.is_read());
+        assert_eq!(drawn(&plan, cx), shows, "{case}, {:?}", snap.progress());
         assert_eq!(
             drawn(&new, cx),
             shows_new,
             "{case}, a note found by a rescan"
         );
         let empty = with_page(&frame, cx, |p, cx| p.empty(cx));
-        assert_eq!(empty == "Reading the notebook…", !shows, "{case}");
+        if !shows {
+            assert_eq!(empty, "", "{case}");
+        }
+        if snap.progress() == notebook::Progress::Listed && !in_tree && key == Modified {
+            let (title, tags) = with_page(&frame, cx, |p, _| {
+                let n = p
+                    .notes
+                    .iter()
+                    .find(|n| n.path == under(&work, "meetings/plan.org"))
+                    .unwrap();
+                (n.title.clone(), n.tags.clone())
+            });
+            assert_eq!(title, "plan", "unread note shows its file name as title");
+            assert!(tags.is_empty(), "unread note shows no tags");
+        }
     }
+}
+
+fn partials(work: &Path, done: &notebook::Complete) -> [std::sync::Arc<notebook::Index>; 3] {
+    use notebook::{Index, Listed, Progress};
+    let walked = |n: &std::sync::Arc<notebook::Note>| Listed {
+        path: n.path.clone(),
+        modified: n.modified,
+    };
+    let from_walk = done.notes().iter().filter(|n| !n.heading).map(walked);
+    let found = Listed {
+        path: under(work, "meetings/found.org"),
+        modified: None,
+    };
+    let at = |progress, read: &[std::sync::Arc<notebook::Note>], unread| {
+        let (root, folders, others) = (
+            work.to_path_buf(),
+            done.folders().to_vec(),
+            done.others().to_vec(),
+        );
+        std::sync::Arc::new(Index::partial(
+            root,
+            progress,
+            read.to_vec(),
+            unread,
+            folders,
+            others,
+        ))
+    };
+    [
+        at(Progress::Walking, &[], Vec::new()),
+        at(Progress::Listed, &[], from_walk.collect()),
+        at(Progress::CatchingUp, done.notes(), vec![found]),
+    ]
 }

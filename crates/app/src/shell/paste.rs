@@ -5,9 +5,10 @@ use super::registry::acquire_notebook;
 use gpui::{
     App, AsyncWindowContext, Context, Entity, Global, PromptLevel, Task, WeakEntity, Window,
 };
-use notebook::{PathChange, Scope};
+use notebook::{Complete, PathChange, Scope};
 use runtime::{Kind, Lands, Links, Move, MovePath, Moving, Notebook};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// A note or folder held to be put somewhere, by a cut, a copy, or a drag.
 #[derive(Clone, Debug)]
@@ -15,9 +16,14 @@ pub(super) struct Clip {
     row: Row,
     notebook: Entity<Notebook>,
     how: How,
+    token: Rc<()>,
 }
 
 impl Clip {
+    pub(super) fn path(&self) -> &Path {
+        self.row.path()
+    }
+
     fn came_from(&self, tree: &NotebookTree, cx: &App) -> bool {
         self.notebook.read(cx).root() == tree.root
     }
@@ -29,7 +35,12 @@ impl Clip {
             to,
             dir,
             how: self.how,
+            token: self.token,
         }
+    }
+
+    fn is(&self, put: &Put) -> bool {
+        Rc::ptr_eq(&self.token, &put.token)
     }
 }
 
@@ -44,6 +55,25 @@ fn held(cx: &App) -> Option<Clip> {
 
 pub(super) fn let_go(cx: &mut App) {
     cx.set_global(Held(None));
+}
+
+fn let_go_of(put: &Put, cx: &mut App) {
+    if put.how == How::Cut && held(cx).is_some_and(|c| c.is(put)) {
+        let_go(cx);
+    }
+}
+
+fn still_held(put: Put, cx: &App) -> Option<Put> {
+    match put.how {
+        How::Drag => Some(put),
+        How::Cut | How::Copy => {
+            let clip = held(cx).filter(|c| c.is(&put))?;
+            Some(Put {
+                row: clip.row,
+                ..put
+            })
+        }
+    }
 }
 
 pub(super) fn on_config_changed(change: &super::settings::ConfigChanged, cx: &mut App) {
@@ -83,22 +113,7 @@ pub(super) struct Put {
     pub to: Entity<Notebook>,
     pub dir: PathBuf,
     pub how: How,
-}
-
-impl Put {
-    pub(super) fn answer(&self, cx: &App) -> Move {
-        let (from_index, to_index) = (
-            self.notebook.read(cx).snapshot(),
-            self.to.read(cx).snapshot(),
-        );
-        runtime::check_move(Moving {
-            from: self.row.path(),
-            dir: &self.dir,
-            kind: self.how.kind(),
-            from_index: &from_index,
-            to_index: &to_index,
-        })
-    }
+    token: Rc<()>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -111,7 +126,13 @@ enum Choice {
 impl NotebookTree {
     pub(super) fn clip(&self, id: &str, how: How) -> Option<Clip> {
         let notebook = self.notebook().clone();
-        self.row(id).map(|row| Clip { row, notebook, how })
+        let token = Rc::new(());
+        self.row(id).map(|row| Clip {
+            row,
+            notebook,
+            how,
+            token,
+        })
     }
 
     pub(super) fn hold(&mut self, id: &str, how: How, cx: &mut Context<Self>) {
@@ -151,42 +172,67 @@ impl NotebookTree {
     }
 
     pub(super) fn put(&mut self, put: Put, window: &mut Window, cx: &mut Context<Self>) {
-        if put.notebook != put.to && !put.notebook.read(cx).snapshot().is_ready() {
-            return self.put_when_read(put, window, cx);
-        }
-        match put.answer(cx) {
+        let both = Notebook::complete_both(&put.notebook, &put.to, cx);
+        self.pending_put = Some(cx.spawn_in(window, async move |this, cx| {
+            let both = both.await;
+            _ = this.update_in(cx, |p, window, cx| {
+                let Some(put) = still_held(put, cx) else {
+                    return;
+                };
+                match both {
+                    Some((from, to)) => p.put_into(put, &from, &to, window, cx),
+                    None => p.fail("The notebook could not be read.".into(), cx),
+                }
+            });
+        }));
+    }
+
+    fn put_into(
+        &mut self,
+        put: Put,
+        from_index: &Complete,
+        to_index: &Complete,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let moving = Moving {
+            from: put.row.path(),
+            dir: &put.dir,
+            kind: put.how.kind(),
+            from_index,
+            to_index,
+        };
+        match runtime::check_move(moving) {
             Move::Ok(target) => self.place(
                 put,
                 files::rewrite_links(),
                 Spot::Exact(target),
+                None,
                 None,
                 window,
                 cx,
             ),
             Move::Clash {
                 target,
+                existing,
                 can_replace,
-            } => self.clash(put, files::rewrite_links(), target, can_replace, window, cx),
+            } => self.clash(
+                put,
+                files::rewrite_links(),
+                target,
+                existing,
+                can_replace,
+                window,
+                cx,
+            ),
             Move::CrossNotebook {
                 target,
                 breaks,
                 lands,
             } => self.cross(put, target, lands, breaks, window, cx),
-            Move::NoOp if put.how == How::Cut => let_go(cx),
-            Move::NoOp | Move::Impossible => {}
+            Move::NoOp => let_go_of(&put, cx),
+            Move::Impossible => {}
         }
-    }
-
-    fn put_when_read(&mut self, put: Put, window: &mut Window, cx: &mut Context<Self>) {
-        let read = put.notebook.update(cx, |n, cx| n.when_ready(cx));
-        cx.spawn_in(window, async move |this, cx| {
-            let read = read.await;
-            _ = this.update_in(cx, |p, window, cx| match read {
-                true => p.put(put, window, cx),
-                false => p.fail("The notebook it came from could not be read.".into(), cx),
-            });
-        })
-        .detach();
     }
 
     fn cross(
@@ -203,22 +249,39 @@ impl NotebookTree {
                 return;
             }
             _ = this.update_in(cx, |p, window, cx| match lands {
-                Lands::Free => {
-                    p.place(put, Links::AsWritten, Spot::Exact(target), None, window, cx)
-                }
-                Lands::Clash { can_replace } => {
-                    p.clash(put, Links::AsWritten, target, can_replace, window, cx)
-                }
+                Lands::Free => p.place(
+                    put,
+                    Links::AsWritten,
+                    Spot::Exact(target),
+                    None,
+                    None,
+                    window,
+                    cx,
+                ),
+                Lands::Clash {
+                    existing,
+                    can_replace,
+                } => p.clash(
+                    put,
+                    Links::AsWritten,
+                    target,
+                    existing,
+                    can_replace,
+                    window,
+                    cx,
+                ),
             });
         })
         .detach();
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn clash(
         &mut self,
         put: Put,
         links: Links,
         target: PathBuf,
+        existing: PathBuf,
         can_replace: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -228,22 +291,24 @@ impl NotebookTree {
             let Some(choice) = ask(&name(put.row.path()), answers, &this, cx).await else {
                 return;
             };
-            let spot = match choice {
-                Choice::Replace => Spot::Exact(target),
-                Choice::KeepBoth | Choice::Rename => Spot::Free(put.dir.clone()),
+            let (spot, replace) = match choice {
+                Choice::Replace => (Spot::Exact(target), Some(existing)),
+                Choice::KeepBoth | Choice::Rename => (Spot::Free(put.dir.clone()), None),
             };
             _ = this.update_in(cx, |p, window, cx| {
-                p.place(put, links, spot, Some(choice), window, cx)
+                p.place(put, links, spot, replace, Some(choice), window, cx)
             });
         })
         .detach();
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn place(
         &mut self,
         put: Put,
         links: Links,
         spot: Spot,
+        replace: Option<PathBuf>,
         choice: Option<Choice>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -252,12 +317,7 @@ impl NotebookTree {
             put.to.read(cx).root().to_path_buf(),
             put.notebook.read(cx).root().to_path_buf(),
         );
-        let replace = match (&spot, choice) {
-            (Spot::Exact(to), Some(Choice::Replace)) => {
-                Some(files::trash_path(here.clone(), to.clone(), cx))
-            }
-            _ => None,
-        };
+        let replace = replace.map(|old| files::trash_path(here.clone(), old, cx));
         let (from, how, then) = (put.row.path().clone(), put.how, links.clone());
         let task: Task<Result<PathBuf, Failed>> = cx.spawn(async move |_, cx| {
             if let Some(replace) = replace {
@@ -294,20 +354,20 @@ impl NotebookTree {
     ) {
         match done {
             Ok(to) => {
-                if put.how == How::Cut {
-                    let_go(cx);
-                }
+                let_go_of(&put, cx);
                 if self.shows(&put) {
                     self.reveal = Some(self.id(&put.row.at(to)));
                     self.edit_revealed = choice == Some(Choice::Rename);
                     self.show(cx);
                 }
             }
-            Err(Failed::Taken { at, .. }) => self.clash(put, links, at, true, window, cx),
+            Err(Failed::Taken { at: existing, .. }) => {
+                let target = put.dir.join(name(put.row.path()));
+                let can_replace = !put.row.path().starts_with(&existing);
+                self.clash(put, links, target, existing, can_replace, window, cx)
+            }
             Err(Failed::Gone(_)) => {
-                if put.how == How::Cut {
-                    let_go(cx);
-                }
+                let_go_of(&put, cx);
                 self.fail(
                     format!("{} is no longer there to paste.", name(put.row.path())),
                     cx,

@@ -16,7 +16,11 @@ pub fn move_free(from: &Path, dir: &Path) -> io::Result<PathBuf> {
 }
 
 pub fn check_free(from: &Path, to: &Path) -> io::Result<()> {
-    if to.exists() && !notebook::same_name(from, to) {
+    require_free(Some(from), to)
+}
+
+pub(crate) fn require_free(from: Option<&Path>, to: &Path) -> io::Result<()> {
+    if clash_on_disk(from, to).is_some() {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
             notebook::taken(to),
@@ -25,9 +29,88 @@ pub fn check_free(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+pub fn clash_on_disk(from: Option<&Path>, to: &Path) -> Option<PathBuf> {
+    let matches = dir_matches(to);
+    let from = from.filter(|f| notebook::same_name(f, to));
+    let from_exists = from.is_some_and(|f| fs::symlink_metadata(f).is_ok());
+    let to_exists = fs::symlink_metadata(to).is_ok();
+    let same_entry = from.is_some_and(|f| matches.is_none() && to_exists && same_disk_entry(f, to));
+    resolve_clash(from, from_exists, to, to_exists, same_entry, matches)
+}
+
+fn dir_matches(to: &Path) -> Option<Vec<PathBuf>> {
+    let target = to.file_name()?;
+    let dir = match to.parent()? {
+        d if !d.as_os_str().is_empty() => d,
+        _ => Path::new("."),
+    };
+    let entries = fs::read_dir(dir).ok()?;
+    let wanted = dir.join(target);
+    Some(
+        entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| notebook::same_name(p, &wanted))
+            .collect(),
+    )
+}
+
+fn same_disk_entry(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let (Ok(ma), Ok(mb)) = (fs::symlink_metadata(a), fs::symlink_metadata(b)) else {
+            return false;
+        };
+        ma.dev() == mb.dev() && ma.ino() == mb.ino()
+    }
+    #[cfg(not(unix))]
+    {
+        matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(ca), Ok(cb)) if ca == cb)
+    }
+}
+
+fn resolve_clash(
+    self_from: Option<&Path>,
+    from_exists: bool,
+    to: &Path,
+    to_exists: bool,
+    same_entry: bool,
+    matches: Option<Vec<PathBuf>>,
+) -> Option<PathBuf> {
+    if let Some(from) = self_from {
+        let Some(matches) = matches else {
+            return (to_exists && !same_entry).then(|| to.to_path_buf());
+        };
+        if from_exists && matches.len() <= 1 {
+            return None;
+        }
+        return matches
+            .iter()
+            .find(|p| p.as_path() == to && p.file_name() != from.file_name())
+            .cloned()
+            .or_else(|| {
+                matches
+                    .into_iter()
+                    .find(|p| p.file_name() != from.file_name())
+            });
+    }
+    let matches = matches.unwrap_or_default();
+    matches
+        .iter()
+        .find(|p| p.as_path() == to)
+        .cloned()
+        .or_else(|| matches.into_iter().next())
+        .or_else(|| to_exists.then(|| to.to_path_buf()))
+}
+
 pub fn create_named_note(dir: &Path, raw: &str) -> Result<(PathBuf, String), String> {
     let path = notebook::renamed_path(&dir.join("_"), raw, true)?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    require_free(None, &path).map_err(|e| e.to_string())?;
     let title = notebook::stem(&path);
     let content = notebook::new_note_content(&title);
     let mut file = OpenOptions::new()
@@ -85,6 +168,9 @@ pub(crate) fn first_free<T>(
             n => format!("{stem} {n}"),
         };
         let path = dir.join(format!("{label}{ext}"));
+        if require_free(None, &path).is_err() {
+            continue;
+        }
         match create(&path, &label) {
             Ok(made) => return Ok((path, made)),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -145,4 +231,74 @@ fn name(path: &Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_clash;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn self_case_allows_one_matching_entry_even_with_stale_case_and_refuses_two() {
+        let dir = Path::new("/n");
+        let stale = dir.join("note.org");
+        let on_disk = dir.join("Note.org");
+        let target = dir.join("NOTE.org");
+        assert_eq!(
+            resolve_clash(
+                Some(&stale),
+                true,
+                &target,
+                false,
+                false,
+                Some(vec![on_disk.clone()]),
+            ),
+            None,
+        );
+        assert_eq!(
+            resolve_clash(
+                Some(&stale),
+                true,
+                &target,
+                false,
+                false,
+                Some(vec![stale.clone(), on_disk.clone()]),
+            ),
+            Some(on_disk.clone()),
+        );
+        assert_eq!(
+            resolve_clash(
+                Some(&stale),
+                false,
+                &target,
+                false,
+                false,
+                Some(vec![on_disk.clone()]),
+            ),
+            Some(on_disk),
+        );
+        assert_eq!(
+            resolve_clash(Some(&stale), true, &target, true, false, None),
+            Some(target.clone()),
+        );
+        assert_eq!(
+            resolve_clash(Some(&stale), true, &target, true, true, None),
+            None,
+        );
+        assert_eq!(
+            resolve_clash(Some(&stale), true, &target, false, false, None),
+            None,
+        );
+        assert_eq!(
+            resolve_clash(
+                None,
+                false,
+                &dir.join("Foo.org"),
+                false,
+                false,
+                Some(vec![PathBuf::from("/n/foo.org")]),
+            ),
+            Some(PathBuf::from("/n/foo.org")),
+        );
+    }
 }
