@@ -2,7 +2,7 @@
 
 Draft: waiting for review and sign-off.
 
-Covers [[https://github.com/andyp1xe1/orgarium/issues/221][#221]]. Item 4 of the index plan; builds on item 2 ([[file:./config-owner.org][config-owner.org]]) and item 3 ([[file:./partial-and-complete.org][partial-and-complete.org]]), and uses the findings of [[file:./live-list-spike.org][live-list-spike.org]].
+Covers [[https://github.com/andyp1xe1/orgarium/issues/221][#221]]. Item 4 of the index plan; builds on item 2 ([[file:./config-owner.org][config-owner.org]]) and item 3 ([[file:./partial-and-complete.org][partial-and-complete.org]]), uses [[file:./live-list-spike.org][live-list-spike.org]], and follows item 5's direction (every owner publishing state uses one snapshot-and-change shape over public types; ~index-plan.org~ check line).
 
 * Problem
 
@@ -16,16 +16,19 @@ Covers [[https://github.com/andyp1xe1/orgarium/issues/221][#221]]. Item 4 of the
 
 Four pieces, one new primitive in ~ui-kit~ and three existing owners updated:
 
-1. *~IndexChanged~ (~runtime/src/notebook.rs~, ~live_index.rs~, ~notes/src/index.rs~).* Owned by ~Notebook::snapshot~.
+1. *~Changed<K, S>~ and ~IndexChanged~ (~runtime/src/notebook.rs~, ~live_index.rs~, ~notes/src/index.rs~).* One public change shape in ~runtime~, shared by ~Notebook::snapshot~ and ~Recent~.
 
 #+begin_src rust
-#[derive(Clone, Debug)]
-pub struct IndexChanged {
-    pub added: Vec<PathBuf>,
-    pub removed: Vec<PathBuf>,
-    pub updated: Vec<PathBuf>,
-    pub snapshot: Arc<Index>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Changed<K, S> {
+    pub added: Vec<K>,
+    pub removed: Vec<K>,
+    pub updated: Vec<K>,
+    pub snapshot: S,
 }
+impl<K, S> Changed<K, S> { pub fn is_empty(&self) -> bool; }
+pub type IndexChanged = Changed<PathBuf, Arc<Index>>;
+pub type RecentChanged = Changed<PathBuf, Arc<RecentSnapshot>>;
 // In notes/src/index.rs (binary search over sorted Core::notes and PartialData::unread):
 impl Index { pub fn entry(&self, path: &Path) -> Option<Entry<'_>>; }
 #+end_src
@@ -48,13 +51,14 @@ impl<K: Eq + Hash + Clone, V> LiveOrder<K, V> {
     pub fn update(&mut self, key: &K, value: V) -> bool; // O(1) in place
     pub fn rekey(&mut self, old: &K, new: K) -> bool;    // O(1) rename in place
     pub fn remove(&mut self, key: &K) -> Option<V>;
-    pub fn insert_among(&mut self, key: K, value: V, same_group: impl Fn(&V) -> bool, cmp: impl FnMut(&V, &V) -> Ordering);
+    pub fn insert_among(&mut self, key: K, value: V, same_group: impl Fn(&V, &V) -> bool, cmp: impl FnMut(&V, &V) -> Ordering);
+    pub fn apply(&mut self, removed: impl IntoIterator<Item = K>, updated: impl IntoIterator<Item = (K, V)>, added: impl IntoIterator<Item = (K, V)>, same_group: impl Fn(&V, &V) -> bool, cmp: impl FnMut(&V, &V) -> Ordering);
     pub fn get(&self, key: &K) -> Option<&V>;
     pub fn values(&self) -> impl Iterator<Item = &V>;
 }
 #+end_src
 
-~insert_among~ updates in place if ~key~ is already present; otherwise it scans linearly for the first existing item matching ~same_group~ that sorts after ~value~ (linear, not binary search, because earlier in-place updates leave ~items~ unsorted; ~Vec::insert~ is already O(n)). Flat lists and Home pass ~|_| true~; tree mode passes ~|v| v.folder == note.folder~, so an in-place update in another folder never shifts where a new note lands in its own folder. Batch delta updates rebuild ~positions~ at most once if any add/remove occurred; pure update batches (edits, saves, scan read chunks) are O(k).
+~insert_among~ updates in place if ~key~ is already present; otherwise it scans linearly for the first existing item matching ~same_group~ that sorts after ~value~ (linear, not binary search, because earlier in-place updates leave ~items~ unsorted; ~Vec::insert~ is already O(n)). Flat lists and Home pass ~|_, _| true~; tree mode passes ~|a, b| a.folder == b.folder~, so an in-place update in another folder never shifts where a new note lands in its own folder. ~apply~ takes plain iterators (keeping ~ui-kit~ free of ~runtime~ and ~Changed~) and rebuilds ~positions~ at most once if any add/remove occurred; pure update batches (edits, saves, scan read chunks) are O(k).
 
 ~ListState~ replaces ~set_rows~ with two intent-named methods sharing ~rebuild(anchor: bool, cx)~, plus ~remap_id(&mut self, old: &str, new: &str, cx)~ (remaps ~selected~ so a moved row keeps selection; leaves ~editing~ untouched because ~naming.rs:57~ answers with the pre-rename id):
 - ~update_rows(&mut self, rows: &[Row], cx)~ (live updates, column width changes, ~open_under_drag~): before ~tree.set_items~, captures any pending ~deferred_scroll_to_item~ target id and strategy, or else when ~offset.y < px(0.)~ captures visible ~(id, rel_y)~ pairs using ~px(ROW)~; after ~set_items~ and restoring selection by id, remaps the pending scroll by ~tree.index_of(&id)~ (or clears it if gone), or restores ~offset.y = (rel_y - ROW * new_ix).min(0)~ from the first surviving anchor. Never jumps to ~selected_index~; skips anchoring at ~offset.y >= 0~ so new top rows show.
@@ -63,7 +67,20 @@ impl<K: Eq + Hash + Clone, V> LiveOrder<K, V> {
 
 3. *Pages kept per tab (~app/src/shell/frame.rs~, ~notebook_page.rs~, ~drawer_config.rs~).* ~Frame~ owns ~pages: HashMap<Key, Entity<NotebookPage>>~ beside ~home: Option<Entity<Dashboard>>~. ~page_of~ reuses an existing page (closing any open context menu, as ~Frame::home~ does) and builds one only when absent. ~Frame::on_config~ drops entries where ~change.changed(k)~ (which already compares ~reach()~, so views drop when their reach changes too); ~light_tab~ drops off-spine pages no longer shown (matching ~Drawer::trees~ at ~drawer_config.rs:44-45~); ~Frame::follow_move~ (~files.rs:446-459~) notifies every kept page's tree, not only ~self.shown~ (Today, #218: deleted when item 6 replaces ~follow_move~ with ~PathChanged~).
 
-4. *~Recent~ owner (~app/src/shell/recent_notes.rs~) and ~NotebookOpened~ (~registry.rs~).* The existing *Recent notes* owner moves out of ~Notebooks~ into its own entity ~Recent~ in a global (like ~Settings~ in item 2), owning ~RecentNotes~, ~RecentWriter~, weak notebook subscriptions (~HashMap<Scope, (WeakEntity<Notebook>, Subscription)>~), cached scopes for the top ~SHOWN~ (12) notes, and fallback summaries only for top-~SHOWN~ notes with no live notebook. It subscribes to ~Settings~ (~ConfigChanged~) and ~NotebookRegistry~ (~NotebookOpened~) in ~init_runtime~ and emits ~RecentChanged~. ~Notebooks~ (~registry.rs~) holds ~NotebookRegistry~, which emits ~NotebookOpened(Entity<Notebook>)~ whenever ~acquire_notebook~ opens a new notebook (and is the entity #225 extends in item 8 to own notebook life).
+4. *~Recent~ owner (~app/src/shell/recent_notes.rs~), ~RecentSnapshot~ (~runtime/src/recent.rs~), and ~NotebookOpened~ (~registry.rs~).* The existing *Recent notes* owner moves out of ~Notebooks~ into its own entity ~Recent~ in a global (like ~Settings~ in item 2), owning ~RecentNotes~, ~RecentWriter~, weak notebook subscriptions (~HashMap<Scope, (WeakEntity<Notebook>, Subscription)>~), cached scopes for the top ~SHOWN~ (12) notes, fallback summaries only for top-~SHOWN~ notes with no live notebook, and its latest ~Arc<RecentSnapshot>~. It subscribes to ~Settings~ (~ConfigChanged~) and ~NotebookRegistry~ (~NotebookOpened~) in ~init_runtime~ and emits ~RecentChanged~. ~Notebooks~ (~registry.rs~) holds ~NotebookRegistry~, which emits ~NotebookOpened(Entity<Notebook>)~ whenever ~acquire_notebook~ opens a new notebook (and is the entity #225 extends in item 8 to own notebook life).
+
+#+begin_src rust
+// Public plain data in runtime/src/recent.rs (no internal live-vs-cached flag):
+pub struct RecentEntry {
+    pub path: PathBuf,
+    pub scope: Option<Scope>,
+    pub title: Option<String>,
+    pub tags: Vec<String>,
+    pub modified: Option<SystemTime>,
+    pub read: bool,
+}
+pub struct RecentSnapshot { entries: Vec<RecentEntry> } // entries() -> &[RecentEntry], entry(&Path)
+#+end_src
 
 * Data flow
 
@@ -73,13 +90,14 @@ impl<K: Eq + Hash + Clone, V> LiveOrder<K, V> {
   - *Moves (~on_path_moved~):* for a move whose destination stays under ~self.folder~, ~NotebookTree~ rekeys the moved path in ~order~ (updating ~note.path~ and ~note.folder~) and calls ~list.remap_id(old, new)~ so row order and selection survive in every view; when the notebook's ~IndexChanged~ follows with ~removed: [old], added: [new]~, ~old~ is absent and ~insert_among~ updates ~new~ in place. Assumption: ~on_path_moved~ / ~PathChanged~ arrives before ~IndexChanged~ for app moves (items 4 and 6); item 8's design note settles external-move ordering since the indexer receives ~TreeEvent::Moved~ directly.
   - *User actions:* sort, filter, or tree/list toggle rebuilds ~order~ from ~notebook.read(cx).snapshot()~ via ~reset~ (clearing ~seeded~ if ~!known~) and calls ~list.reset_rows~. Width ~fit~ and ~draft_row~ changes redraw from ~order~ with ~update_rows~. ~reveal_note~ selects the row without touching ~order~.
   - *Edges:* (a) *Filter mismatch on update:* if an updated note no longer matches ~filter~, it leaves ~order~; if a previously excluded note now matches, it inserts at its sorted position (keeps the list truthful to the filter and matches item 5's query views). (b) *Selected row removed:* selection becomes ~None~ (preserving ~kit/tests/list.rs:84~ and preventing accidental removal of a neighbour; ~Down~/~Up~ still recover via ~select_end~, and renames set ~self.reveal~). (c) *New note in tree mode:* lands in its folder (folders sort alphabetically in ~notebook_rows::folders~), after subfolders and any draft row, placed among that folder's notes via ~insert_among~; a collapsed parent stays collapsed.
-- *~Recent~* is the one owner of Home's shown note details.
-  - It subscribes weakly to each live notebook holding a top-~SHOWN~ path (reconciled on list edits and on ~NotebookOpened~). For any path held by a live notebook, ~Recent~ reads ~(title, tags, modified)~ on demand from ~nb.snapshot().entry(path)~ (never duplicating live index data) and emits ~RecentChanged~ when that notebook's ~IndexChanged~ touches a top-~SHOWN~ path or finishes reading (~Progress::Read~).
-  - For top-~SHOWN~ paths with no live notebook (or missing a resolved ~Scope~ outside listed roots, and on ~ConfigChanged~ when ~roots_changed()~), ~Recent~ resolves ~Scope~ and fallback summary (~title~, ~tags~, ~modified~) via ~runtime::read_recent_meta~ (one ~notebook::read_text~ + ~notes_read~) on ~blocking~ and emits ~RecentChanged~ when done. Caret-only ~left~ emits nothing.
+- *~Recent~* is the one owner of Home's shown note details, publishing ~RecentChanged~.
+  - It subscribes weakly to each live notebook holding a top-~SHOWN~ path (reconciled on list edits and on ~NotebookOpened~). For any path held by a live notebook, ~Recent~ builds its ~RecentEntry~ on demand from ~nb.snapshot().entry(path)~ (never duplicating live index data) and publishes when that notebook's ~IndexChanged~ touches a top-~SHOWN~ path or reaches ~Progress::Read~.
+  - For top-~SHOWN~ paths with no live notebook (or missing a resolved ~Scope~ outside listed roots, and on ~ConfigChanged~ when ~roots_changed()~), ~Recent~ resolves ~Scope~ and fallback summary (~title~, ~tags~, ~modified~) via ~runtime::read_recent_meta~ (one ~notebook::read_text~ + ~notes_read~) on ~blocking~ and publishes when done.
+  - ~Recent::publish~ builds the next ~Arc<RecentSnapshot>~ (at most ~SHOWN~ entries) and diffs it against the previous one to compute disjoint ~added~, ~removed~, ~updated~ with the same oracle property as ~IndexChanged~; nothing is emitted when the snapshot is unchanged (e.g. caret-only ~left~).
 - *~Dashboard~* (~Frame::home~ and ~Drawer::home~) holds ~order: LiveOrder<PathBuf, Entry>~ and ~pending_sort: Option<(usize, bool)>~, and subscribes only to ~RecentChanged~ and ~ConfigChanged~.
-  - On ~RecentChanged~: removes dropped paths from ~order~, updates surviving paths' cells in place from ~Recent~, and inserts newly entering paths at their comparator position (rank in ~RecentNotes~ when ~sort == None~, column comparator with path tie-breaker when ~sort == Some~). Opening a note already listed on default-order Home (~sort == None~) leaves it in place.
+  - On ~RecentChanged~: reads purely from ~&event.snapshot~ and applies ~event.removed~, ~event.updated~, and ~event.added~ through ~order.apply~ (rank in ~event.snapshot.entries()~ when ~sort == None~, column comparator with path tie-breaker when ~sort == Some~). Opening a note already listed on default-order Home (~sort == None~) leaves it in place.
   - On ~ConfigChanged~: updates notebook labels in place from ~Places~ and redraws via ~update_rows~.
-- *~Shell::on_index~* (~doc.rs:268-271~) takes ~&IndexChanged~ and skips ~offer~ when ~added~, ~removed~ and ~updated~ are all empty.
+- *~Shell::on_index~* (~doc.rs:268-271~) takes ~&IndexChanged~ and skips ~offer~ when ~event.is_empty()~.
 - *~Frame::contract_button~* (~header.rs:318~) reads the title from the shown ~NotebookPage~'s notebook via ~snapshot().entry(&note)~, removing the last caller of ~registry::indexed_note~.
 
 * Threads
@@ -89,7 +107,7 @@ impl<K: Eq + Hash + Clone, V> LiveOrder<K, V> {
 * States
 
 - *~NotebookTree~*: ~seeded == false~ while ~!known(&filter)~ (blank, no progress text, as in item 3); ~seeded == true~ once first drawn. Switching to a sort/filter that needs unread content while ~Progress::Listed~ clears ~order~ and sets ~seeded = false~ until ~CatchingUp~ / ~Read~. An unread note arriving during ~CatchingUp~ while ~needs_read~ is true waits until its ~updated~ event carries ~Entry::Read~ and then inserts at its sorted position.
-- *~Recent~ and ~Dashboard~*: ~Recent~ exposes per-path readiness (~placed~ and ~read~). When a live notebook holds a shown path and is still ~Walking~ or ~Listed~, ~Recent~ waits on its ~IndexChanged~ rather than racing it with a duplicate ~blocking~ read, and marks a missing path settled once the notebook reaches ~Progress::Read~ (so ~pending_sort~ never hangs on a deleted file, ~dashboard_tests.rs:157~). When ~sort == None~, recent order is known immediately and draws at once, with cells filling in place as ~RecentChanged~ arrives. When the user picks a column sort while any shown note's key for that column is not ready, ~pending_sort~ holds the choice without re-sorting by stem or marking the column until every shown note has that key, then resets ~order~ and draws (~dashboard_tests.rs:329~).
+- *~Recent~ and ~Dashboard~*: each ~RecentEntry~ exposes readiness (~scope.is_some()~ and ~read~). When a live notebook holds a shown path and is still ~Walking~ or ~Listed~, ~Recent~ waits on its ~IndexChanged~ rather than racing it with a duplicate ~blocking~ read, and marks a missing path ~read = true~ once the notebook reaches ~Progress::Read~ (so ~pending_sort~ never hangs on a deleted file, ~dashboard_tests.rs:157~). When ~sort == None~, recent order is known immediately and draws at once, with cells filling in place as ~RecentChanged~ arrives. When the user picks a column sort while any shown note's key for that column is not ready, ~pending_sort~ holds the choice without re-sorting by stem or marking the column until every shown note has that key, then resets ~order~ and draws (~dashboard_tests.rs:329~).
 - *Stale, not partial:* a closed loose note edited by another program keeps its cached fallback summary until opened (no watcher runs on closed loose notes).
 
 * Alternatives
@@ -101,16 +119,17 @@ impl<K: Eq + Hash + Clone, V> LiveOrder<K, V> {
 - *Keep ~refresh_dashboards~ for recent notes only.* Leaves a hand-placed fan-out across frames; ~RecentChanged~ mirrors ~Settings~ (item 2) and lets item 6's ~PathChanged~ reader simply call ~Recent::changed~ (~docs/design/path-changes.org:5,81~ updated on this branch).
 - *Updated row failing the filter stays until the filter is edited.* Leaves visible rows contradicting the filter box and diverges from item 5's query views.
 - *Put ~LiveOrder~ inside ~ListState~.* ~ListState~ holds display ~Row~s, not domain values or comparators ([[file:./live-list-spike.org][live-list-spike.org]]).
+- *A ~Source~ trait or trait objects in item 4.* Only two concrete subscribers exist today (~NotebookTree~ on ~IndexChanged~, ~Dashboard~ on ~RecentChanged~); a generic ~Source~ trait is dead generality until item 5's multi-source views and queries land.
 
 * Map
 
 Entries in ~docs/architecture.org~ to add or update before code:
-- *Index snapshot*: emits ~IndexChanged { added, removed, updated, snapshot }~ instead of bare ~Arc<Index>~; readers look up changed paths via ~Index::entry~.
+- *Index snapshot*: emits ~IndexChanged~ (~Changed<PathBuf, Arc<Index>>~) instead of bare ~Arc<Index>~; readers look up changed paths via ~Index::entry~.
 - *Live list* (new entry): ~LiveOrder<K, V>~ and anchored ~ListState~ in ~ui-kit~, UI thread; held by each ~NotebookTree~, each ~Dashboard~, and (item 5) views.
 - *Notebook*: ~NotebookRegistry~ (~shell/registry.rs~) emits ~NotebookOpened~ when ~acquire_notebook~ makes a notebook (the entity #225 extends in item 8 to own notebook life); add kept tab pages (~Frame::pages~) to the Today strong-holder list.
 - *Page and shell*: drops the item 4 "Today" sentence; ~Frame~ keeps each tab's ~NotebookPage~ in ~pages~ for the window's life (pruned on ~ConfigChanged~ and when off-spine and not shown), and ~Frame::home~ does not refresh on visit. Today ~Frame::follow_move~ fans out to kept pages (#218).
 - *Home*: drops the #221 "Today" sentence; both ~Dashboard~s subscribe only to ~RecentChanged~ and ~ConfigChanged~, hold ~LiveOrder~, and never read the disk. Follow-up "One Home, two views" (~index-plan.org~) moves per-~Dashboard~ ~LiveOrder~/~sort~/~pending_sort~ into one model per window.
-- *Recent notes*: owner becomes the ~Recent~ entity (~shell/recent_notes.rs~), emitting ~RecentChanged~, subscribing weakly to live notebooks (~NotebookOpened~, ~IndexChanged~) to read live details on demand, and caching ~Scope~ plus fallback summary on ~blocking~ only for notes with no live notebook (Today, #225: includes unopened configured notebooks until item 8; keeps the #220 ~RecentWriter~ "Today" note).
+- *Recent notes*: owner becomes the ~Recent~ entity (~shell/recent_notes.rs~), publishing ~Arc<RecentSnapshot>~ and ~RecentChanged~ (~Changed<PathBuf, Arc<RecentSnapshot>>~), subscribing weakly to live notebooks (~NotebookOpened~, ~IndexChanged~) to read live details on demand, and caching ~Scope~ plus fallback summary on ~blocking~ only for notes with no live notebook (Today, #225: includes unopened configured notebooks until item 8; keeps the #220 ~RecentWriter~ "Today" note).
 
 * Deleted
 
@@ -121,16 +140,22 @@ Entries in ~docs/architecture.org~ to add or update before code:
 - ~NotebookTree::notes~, ~NotebookTree::load~, and ~NotebookTree::after_read~'s manual ~t.load(...)~ (~notebook_tree.rs:65,336-343,420~).
 - ~Notebooks::recent~ and ~Notebooks::recent_writer~ (~registry.rs:22-24~).
 
+* Not covered
+
+- Query engine, query language, ~Source~ trait objects, and ~Sources::Recent~ in ~Config~ (item 5+).
+- Reading more than ~SHOWN~ (12) recent notes on ~blocking~ (item 5 decides how filtered recent views handle ~RECENT_LIMIT~).
+- ~Changed~ events for owners item 4 does not touch (open notes, tabs, windows, history).
+
 * PR split and tests
 
-1. *~IndexChanged~ and ~Index::entry~* (~notes~, ~runtime~, ~app~ subscriber signatures; map: /Index snapshot/).
+1. *~Changed<K, S>~, ~IndexChanged~ and ~Index::entry~* (~notes~, ~runtime~, ~app~ subscriber signatures; map: /Index snapshot/).
    - ~runtime/tests/notebook_oracle.rs~: oracle property against the last emitted snapshot across seeded random mutations, draining after random multi-mutation bursts as well as single steps.
    - ~runtime/tests/indexer.rs~: walk chunks, catch-up, rescan of read notebook (unchanged files absent from ~updated~), moves (~removed~ + ~added~), folder-only changes.
 2. *~LiveOrder~, anchored ~ListState~, rename fixes* (~kit~; map: /Live list/).
-   - ~kit~ unit tests: ~LiveOrder~ table (updates stay put, ~rekey~ keeps position, inserts place by comparator, cross-folder edit does not skew sibling placement in tree mode, re-sort restores order).
+   - ~kit~ unit tests: ~LiveOrder~ table (updates stay put, ~rekey~ keeps position, ~apply~ batches, inserts place by comparator, cross-folder edit does not skew sibling placement in tree mode, re-sort restores order).
    - ~kit/tests/list.rs~: 0 px drift on inserts/removals/updates above viewport (flat and tree), top-of-list insert at ~offset.y == 0~ stays at top, pending ~deferred_scroll_to_item~ remaps by id, ~reset_rows~ resets to top, ~remap_id~ keeps selection without touching ~editing~, off-screen inline rename still takes keys/Enter/Escape, removing non-waiting edited row emits ~EditCancelled~ while removing waiting row leaves it for ~answer~.
 3. *~NotebookTree~ on ~LiveOrder~ and ~Frame::pages~* (~app~; map: /Page and shell/).
    - ~shell/notebook_tree_tests.rs~: plan's table case — updates changing title/tags/modified keep every row in place until sort is picked again; new note lands where it sorts without shifting visible rows (flat and tree, including collapsed parent and cross-folder edit); same-notebook move keeps row order and selection across views; updated row failing filter leaves; row arriving while blank draws sorted on first frame; ~after_read~ works without manual reload.
    - ~shell/notebook_page_tests.rs~: leaving a tab page for another tab or note and returning keeps order, scroll, selection and expansion even after edits meanwhile; removed or off-spine tab pages drop and release their notebook.
-4. *~Recent~ owner, event-driven Home, deletions* (~notes~, ~runtime~, ~app~; map: /Home/, /Recent notes/, /Notebook/).
-   - ~shell/dashboard_tests.rs~, ~dashboard_commands_tests.rs~: Home updates title/tags/modified live on save, rename, or edit without revisiting (including for a notebook opened *after* Home is built); Home left for another tab and back keeps order, scroll and selection even after edits meanwhile; opening an already-listed note on default-order Home leaves it in place; column sort picked while ~Recent~ reads or a live notebook scans waits then sorts (and settles on a deleted note); unlisting a notebook updates Home's notebook column without Home reading disk (updating ~dashboard_commands_tests.rs:103~ which called ~refresh_home~).
+4. *~Recent~ owner, ~RecentSnapshot~, event-driven Home, deletions* (~notes~, ~runtime~, ~app~; map: /Home/, /Recent notes/, /Notebook/).
+   - ~shell/dashboard_tests.rs~, ~dashboard_commands_tests.rs~: oracle check on ~RecentChanged~ (disjoint delta applied to previous ~RecentSnapshot~ equals next; caret-only ~left~ emits nothing); Home updates title/tags/modified live on save, rename, or edit without revisiting (including for a notebook opened *after* Home is built); Home left for another tab and back keeps order, scroll and selection even after edits meanwhile; opening an already-listed note on default-order Home leaves it in place; column sort picked while ~Recent~ reads or a live notebook scans waits then sorts (and settles on a deleted note); unlisting a notebook updates Home's notebook column without Home reading disk (updating ~dashboard_commands_tests.rs:103~ which called ~refresh_home~).
