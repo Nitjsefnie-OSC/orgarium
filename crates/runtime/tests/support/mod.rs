@@ -1,3 +1,5 @@
+pub mod delta;
+
 use gpui::BackgroundExecutor;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicUsize, Ordering};

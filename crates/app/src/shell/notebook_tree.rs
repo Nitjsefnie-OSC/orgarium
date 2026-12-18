@@ -11,8 +11,8 @@ use gpui::{
 };
 use note_page::style;
 use notebook::{Index, Progress, Scope};
-use runtime::Notebook;
 use runtime::spine::{Key as Tab, Reach};
+use runtime::{IndexChanged, Notebook};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -131,7 +131,9 @@ impl NotebookTree {
             cx.subscribe_in(&list, window, |p, _, e: &ListEvent, w, cx| {
                 p.on_list(e, w, cx)
             }),
-            cx.subscribe(&notebook, |p, _, index: &Arc<Index>, cx| p.load(index, cx)),
+            cx.subscribe(&notebook, |p, _, e: &IndexChanged, cx| {
+                p.load(&e.snapshot, cx)
+            }),
             cx.observe_global::<super::paste::Held>(|p, cx| p.mark_cut(cx)),
         ];
         let mut page = NotebookTree {

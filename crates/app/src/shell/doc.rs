@@ -10,8 +10,8 @@ use gpui::{App, AppContext, Context, Entity, Task, Window};
 use note_page::{NoteRef, PageEvent, TextPage};
 use notebook::{Index, Place, Scope};
 use runtime::{
-    CanonicalPath, DiskState, DocumentStore, Input, NoteReader, Notebook, Phase, SaveError,
-    StoreEvent,
+    CanonicalPath, DiskState, DocumentStore, IndexChanged, Input, NoteReader, Notebook, Phase,
+    SaveError, StoreEvent,
 };
 use std::path::Path;
 use std::sync::Arc;
@@ -265,8 +265,12 @@ impl Shell {
         }
     }
 
-    fn on_index(&mut self, _: Entity<Notebook>, snap: &Arc<Index>, cx: &mut Context<Self>) {
+    fn on_index(&mut self, _: Entity<Notebook>, event: &IndexChanged, cx: &mut Context<Self>) {
+        if event.is_empty() {
+            return;
+        }
         let path = self.path.as_path();
+        let snap = &event.snapshot;
         self.page.update(cx, |page, cx| offer(page, snap, path, cx));
     }
 

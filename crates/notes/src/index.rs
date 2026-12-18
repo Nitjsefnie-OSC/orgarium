@@ -218,6 +218,23 @@ impl Index {
         read.chain(unread.iter().map(Entry::Unread))
     }
 
+    pub fn entry(&self, path: &Path) -> Option<Entry<'_>> {
+        let notes = &self.core().notes;
+        let start = notes.partition_point(|n| n.path.as_path() < path);
+        let mut at = notes[start..].iter().take_while(|n| n.path == path);
+        if let Some(note) = at.find(|n| !n.heading) {
+            return Some(Entry::Read(note));
+        }
+        let Inner::Partial(p) = &self.0 else {
+            return None;
+        };
+        let i = p.unread.partition_point(|l| l.path.as_path() < path);
+        p.unread
+            .get(i)
+            .filter(|l| l.path == path)
+            .map(Entry::Unread)
+    }
+
     pub fn folders_so_far(&self) -> &[PathBuf] {
         &self.core().folders
     }

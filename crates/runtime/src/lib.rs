@@ -1,3 +1,4 @@
+mod changed;
 mod config;
 mod copy;
 mod files;
@@ -20,6 +21,7 @@ mod store;
 pub mod test_support;
 mod watch;
 
+pub use changed::{Changed, IndexChanged, NotebooksChanged};
 pub use config::{
     Config, ConfigFile, Look, Nested, Problem, Query, Removal, Sources, Tab, nested, resolve_folder,
 };

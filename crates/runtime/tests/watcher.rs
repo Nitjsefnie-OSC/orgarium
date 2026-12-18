@@ -1,11 +1,11 @@
 #![allow(clippy::disallowed_types, clippy::disallowed_methods, reason = "tests")]
 use gpui::{AppContext, TestAppContext};
-use notebook::{Index, Scope};
+use notebook::Scope;
 use notify::event::{CreateKind, Event, EventKind, ModifyKind, RemoveKind, RenameMode};
 use runtime::test_support::IoPause;
 use runtime::{
-    DocumentStore, Notebook, WATCH_DEBOUNCE, WatchEvent, WatchSource, start_os_watcher,
-    walk_watched,
+    DocumentStore, IndexChanged, Notebook, WATCH_DEBOUNCE, WatchEvent, WatchSource,
+    start_os_watcher, walk_watched,
 };
 use std::fs;
 use std::sync::{Arc, Mutex};
@@ -76,8 +76,11 @@ async fn watcher_coalesces_events_filters_hidden_and_rescans_on_errors(cx: &mut 
     let published = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&published);
     let _sub = cx.update(|cx| {
-        cx.subscribe(&nb, move |_, snap: &Arc<Index>, _| {
-            let paths: Vec<_> = snap.read_so_far().iter().map(|n| n.path.clone()).collect();
+        cx.subscribe(&nb, move |_, e: &IndexChanged, _| {
+            let paths: Vec<_> = (e.snapshot.read_so_far())
+                .iter()
+                .map(|n| n.path.clone())
+                .collect();
             log.lock().unwrap().push(paths);
         })
     });
