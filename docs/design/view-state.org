@@ -2,14 +2,14 @@
 
 Draft: waiting for review and sign-off.
 
-Target design note (not an implementation item). Defines where each kind of view state lives and how window navigation is shaped, so items 4b, 5, 6, 8 and later panes (#58) build their slices against one model. Grounded in ~docs/architecture.org~, ~docs/notebooks.org~, and the navigation spike (~docs/design/navstack-spike.org~ on ~spike/navstack~).
+Target design note (not an implementation item). Defines where each kind of view state lives and how window navigation is shaped, so items 4c (#245), 4b, 5, 6, 8 and later panes (#58) build their slices against one model. Grounded in ~docs/architecture.org~, ~docs/notebooks.org~, and the navigation spike (~docs/design/navstack-spike.org~ on ~spike/navstack~).
 
 * Problem
 
 ~docs/architecture.org~ governs data and runtime owners, not view state. Four drifts show up in today's shell code:
 
 - *Views copy model and config data.* ~NotebookTree~ copies notes, folders, progress, and ~Reach~ (~notebook_tree.rs:54-68,336-343~); ~Dashboard~ copies ~entries~ (~dashboard.rs:26-32,66~); ~NotebookPage~ copies tab ~name~ and ~folder~ (~notebook_page.rs:17-18,32-33~). Two trees per tab (drawer and page) each copy the data again.
-- *Per-tab state splits across parallel maps.* ~Drawer::trees~ and ~Drawer::left_on_note~ (~drawer.rs:28,35~) each repeat the same prune rule in ~drop_changed~ and ~light_tab~ (~drawer_config.rs:11,15,44-46~); Home lives in two separate fields (~Frame::home~, ~frame.rs:35~; ~Drawer::home~, ~drawer.rs:29~); ~Frame::page_of~ rebuilds tab pages on every visit (~notebook_page.rs:154-167~).
+- *Per-tab state splits across parallel maps.* ~Drawer::trees~ and ~Drawer::left_on_note~ (~drawer.rs:28,35~) repeat the same prune rule in ~drop_changed~ and ~light_tab~ (~drawer_config.rs:11,15,44-46~); Home sits in two fields (~Frame::home~, ~frame.rs:35~; ~Drawer::home~, ~drawer.rs:29~); ~Frame::page_of~ rebuilds tab pages on every visit (~notebook_page.rs:154-167~).
 - *Navigation state and intent leak across owners.* What is shown and its history sit on ~Frame~ (~frame.rs:34-36~), while tab tracking and one-shot intent sit on ~Drawer~ (~last_lit~, ~chosen~, ~preview~, ~from~, ~left_on_note~; ~drawer.rs:30-35~) and ~Shell~ (~keys_stay~, ~chosen~; ~shell.rs:146-148~; ~history.rs:258,287-289~; ~doc.rs:142,153~). ~Trail~ never hears ~ConfigChanged~ (~drawer_config.rs:61-88~), so Back can reopen a removed notebook, and ~Trail::changed~ remaps ~Listing.tab~ but not ~Listing.selected~ (~history.rs:145-151~). ~Frame::show_page~ passes a blank ~Listing::of(tab)~ (~drawer.rs:474~), which would wipe a kept page's filter and selection if applied unconditionally in ~arrive~ (~frame.rs:283~).
 - *Preferences and single-pane assumptions.* ~Drawer::new~ copies ~pinned~, ~width~, and ~float_width~ once from ~ui_state~ (~drawer.rs:64,77-79~), and ~Frame::let_edge~ writes *both* widths back from those stale copies (~drawer_drag.rs:79-82~), clobbering the other width if a second window changed it. ~registry::open_notes~ and ~Frame::shown~ assume one shown shell per window (~frame.rs:34,121-126~; ~registry.rs:108-130~).
 
@@ -23,61 +23,76 @@ Every piece of state belongs to one of eight buckets:
 | View over a model | Each list or note page | View's life | No (holds ~Arc~ snapshot + keys/order or caret) |
 | Derived display cache | UI control (~ListState~ / ~TreeState~) | View's life | No (rebuilt from snapshot + keys) |
 | Persisted UI preferences | ~ui_state~ (~Kept~ global, ~ui_state.rs:66~) | Across launches | Default only; never synced live |
-| Per-tab held view state | ~Book~ per tab per window | Window's life (until pruned) | No |
+| Per-tab held view state | ~TabViews~ per tab per window | Window's life (until pruned) | No |
 | URL-like history | ~Trail~ (~History<Screen>~, ~history.rs:60~) | Window (later pane) | No (pure value data) |
 | Navigation intent | Call arguments (~Move~, ~NavKind~) | Single navigation | No (never stored on views) |
 | In-flight work & interaction | Item 6's ~Files~ (disk jobs); view (ephemeral UI) | Job / gesture | Jobs: app-wide; interaction: view-local |
 
 Rules for the tricky boundaries:
 
-- *Shared models vs views:* app owners publish immutable snapshots and ~Changed<K, S>~. Views hold the owner's ~Arc~ snapshot plus their own keys and frozen order (~LiveOrder<K>~) or cursor/scroll — never copies of model fields or config labels.
-- *Persisted preferences (~ui_state~):* stores drawer ~pinned~, docked/floating widths, and each tab's page and drawer ~sort~ and ~tree~ (~ui_state.rs:10-27~; ~docs/notebooks.org:162,238~). A new window or tab view reads ~ui_state~ as its starting default. Changing a sort, mode, pin, or width updates only the local view and writes *that one field* to ~ui_state~ (~notebook_tree.rs:294,321~; ~drawer.rs:455~); it never pushes live into other windows, so another window's list never re-sorts or shifts under the user.
+- *Shared models vs views:* app owners publish immutable snapshots and ~Changed<K, S>~. Views hold the owner's ~Arc~ snapshot plus their own keys and frozen order (~LiveOrder<K>~) or cursor/scroll — never copies of model fields or config labels. A kept ~NotebookPage~ stores only its tab's ~Key~, reads its tab's name and folder live from ~Settings~' in-memory ~Arc<Config>~ (~settings.rs:12,103~), and redraws on ~ConfigChanged { before, now }~ (~settings.rs:17-19~) — no disk reads, no polling (4b's own note settles details).
+- *Config vs app persistence:* ~config.toml~ is a user-edited interface, followed live in plan item *4c* (#245, before 4b): outside edits reach ~Settings~, and a file that does not parse keeps the last good config. By contrast, ~ui_state~ and the recent notes are the app's own persistence, not an interface: never edited by hand, never watched, and never synced between instances.
+- *Persisted preferences (~ui_state~):* stores drawer ~pinned~, docked/floating widths, and each tab's page and drawer ~sort~ and ~tree~ (~ui_state.rs:10-27~; ~docs/notebooks.org:162,238~). A new window or tab view reads ~ui_state~ as its starting default. Changing a sort, mode, pin, or width updates only the local view and writes *that one field* to ~ui_state~ (~notebook_tree.rs:294,321~; ~drawer.rs:455~); it never syncs live between windows, so another window's list never re-sorts or shifts under the user.
 - *In-flight work vs ephemeral interaction:* file commands (~NotebookTree::_work~, ~_naming~, ~pending_put~; ~notebook_tree.rs:77-79~; ~Dashboard::_work~, ~dashboard.rs:72~) move to item 6's ~Files~ owner so leaving a view never cuts off a disk job. Hover, open menus, drag preview (including in-drag drawer width in ~drawer_drag.rs:50-53~), tab preview, focus, and animations stay ephemeral in the view.
 
 * Navigation and the pane seam
 
-- *Window chrome vs content pane.* A window has chrome (spine, drawer, lit-tab theme) and a content pane (what is shown plus its ~Trail~). Today a window has one pane (~Frame::shown~ and ~Frame::history~, ~frame.rs:34,36~), giving one trail per window across notes, Home, and tabs. Keeping ~shown~ and ~Trail~ behind a pane seam lets later splits (#58) give each pane its own ~shown~ and ~Trail~ (as in Zed) without rewriting books, lists, or the spine, and lets ~open_notes~ (~registry.rs:108-123~) iterate panes instead of assuming one shell per window.
-- *Books are kept state, not histories.* "Every tab stands for a book with a drawer and a page" (~docs/notebooks.org:199~). Each window keeps one ~Book~ per tab key (and one for Home): its drawer view, its kept page, and the note left on it (~left_on~, ~docs/notebooks.org:222,230~). All three share one prune rule: drop on ~ConfigChanged~ when the tab changes or leaves, and drop off-spine books once no longer lit (~drawer_config.rs:44~). A kept page keeps its own event subscription on its book slot rather than on ~Frame::_shown_events~ (~frame.rs:39,106-119~): ~Failed~ alerts are always handled, while navigation events (~Open~, ~Show~, ~NewNote~, ~Unnamed~) act only when that page is shown.
+- *Window chrome vs content pane.* A window has chrome (spine, drawer, lit-tab theme) and a content pane (what is shown plus its ~Trail~). Today a window has one pane (~Frame::shown~ and ~Frame::history~, ~frame.rs:34,36~), giving one trail per window across notes, Home, and tabs. Keeping ~shown~ and ~Trail~ behind a pane seam lets later splits (#58) give each pane its own ~shown~ and ~Trail~ (as in Zed) without rewriting ~TabViews~, lists, or the spine, and lets ~open_notes~ (~registry.rs:108-123~) iterate panes instead of assuming one shell per window.
+- *~TabViews~ is kept state, not history.* "Every tab stands for a book with a drawer and a page" (~docs/notebooks.org:199~). The per-tab, per-window struct is named ~TabViews~ (~ui_state~ already has ~TabState~ at ~ui_state.rs:24~ for persisted sort and tree-or-list, and ~dashboard.rs:317~ has ~Places~). Each window keeps one ~TabViews~ per tab key (and one for Home): its drawer view, its kept page, and the note left on it (~left_on~, ~docs/notebooks.org:222,230~). All three share one prune rule: drop on ~ConfigChanged~ when the tab changes or leaves, and drop off-spine entries once no longer lit (~drawer_config.rs:44~). A kept page holds its own event subscription on its ~TabViews~ slot rather than on ~Frame::_shown_events~ (~frame.rs:39,106-119~): ~Failed~ alerts are always handled, while navigation events (~Open~, ~Show~, ~NewNote~, ~Unnamed~) act only when that page is shown.
 - *URL-like history.* ~Trail~ stays ~gpui_base::History<Screen>~ of pure value data, never live views (~docs/design/navstack-spike.org~).
   - Notes store ~Visit { path, caret }~ (~history.rs:12-15~); Back reopens by path (finding any live buffer once item 8 lands).
   - Tab pages store ~Listing { tab, filter, selected }~ (~history.rs:31-35~), written when leaving the page (~frame.rs:374~).
   - *Only Back and Forward (~Move::Step~)* apply a ~Listing~'s ~filter~ and ~selected~ to the kept page. If the restored filter differs from the page's current filter, the list sorts again (as typing that filter does); if the filter matches, frozen order stays put and only ~selected~ is restored.
-  - *A spine tab click (~Move::New~)* shows the book's kept page as-is and records its current ~Listing~ into history (replacing ~Listing::of(tab)~ at ~drawer.rs:474~).
+  - *A spine tab click (~Move::New~)* shows the ~TabViews~' kept page as-is and records its current ~Listing~ into history (replacing ~Listing::of(tab)~ at ~drawer.rs:474~).
   - *Sort and tree-or-list never enter history:* "Back and Forward change neither" (~docs/notebooks.org:162~).
 - *History hears config and path changes.* On ~ConfigChanged~, ~Trail~ retains only entries whose tab still exists on the spine (fixing Back reopening a removed notebook). On ~PathChanged~, ~Trail::changed~ remaps ~Visit.path~, ~Listing.tab~, and ~Listing.selected~ (currently missed at ~history.rs:145-151~).
-- *Windows are separate, like panes.* More windows spread the same work across screens (~docs/notebooks.org:267~). Windows share only notebooks, buffers, the config, and the recent notes; each window keeps its own books, trail, active sorts, filters, and drawer layout.
+- *Windows are separate, like panes.* More windows spread the same work across screens (~docs/notebooks.org:267~). Windows share only notebooks, buffers, the config, and the recent notes; each window keeps its own ~TabViews~, trail, active sorts, filters, and drawer layout.
 
-* Proposed rules
+* Proposed rules (by destination)
 
-Proposed text to add when the corresponding slices land (not edited into those files yet).
+All rules land now, marked "Today" where the code still differs, so design reviews and architecture reviews check them immediately (proposed text; not edited into those files yet).
 
-** For ~docs/architecture.org~
+** ~docs/architecture.org~ (ownership map and Principles)
 
-- *Page and shell:* ~Frame~ owns the window's chrome (spine, drawer), its ~books~ (one ~Book~ per tab key, plus Home: drawer view, kept page, ~left_on~ note; one prune rule on ~ConfigChanged~ and when off-spine and unlit), and its content pane (~shown~ and ~Trail~; one pane per window today, extensible to splits). ~Trail~ holds pure value entries (~Visit~, ~Listing { tab, filter, selected }~, ~Dashboard~), hears ~ConfigChanged~ and ~PathChanged~, and applies ~Listing~ only on Back/Forward. Kept pages keep persistent subscriptions (~Failed~ always heard; navigation events only when shown).
-- *Drawer:* owns open/peeking/stay/preview/drag interaction and its window-local ~pinned~ and widths (initialized from ~ui_state~). Its trees, Home view, and ~left_on_note~ live in ~Frame::books~.
-- *UI state:* default preferences read when a new window, drawer, or tab view is built; never pushed live across windows. Every write updates only the single changed field.
 - *View state* (new principle): views hold the owner's snapshot plus their own keys, order, or cursor — never copies of model or config fields. Navigation intent travels as call arguments, never sticky fields.
+- *Page and shell:* ~Frame~ owns the window's chrome (spine, drawer), its ~TabViews~ map (one entry per tab key, plus Home: drawer view, kept page, ~left_on~ note; one prune rule on ~ConfigChanged~ and when off-spine and unlit), and its content pane (~shown~ and ~Trail~; one pane per window today, extensible to splits). ~Trail~ holds pure value entries (~Visit~, ~Listing { tab, filter, selected }~, ~Dashboard~), hears ~ConfigChanged~ and ~PathChanged~, and applies ~Listing~ only on Back/Forward. Kept pages store only their tab's ~Key~, read name/folder live from ~Settings~, and keep persistent subscriptions (~Failed~ always heard; navigation events only when shown). Today ~Drawer::trees~, ~Drawer::left_on_note~, ~Frame::home~ and ~Drawer::home~ are separate, ~page_of~ rebuilds pages on visit, ~Trail~ misses ~ConfigChanged~ and ~Listing.selected~ (item 4b), and ~Shell~ / ~Drawer~ hold sticky navigation intent (follow-up).
+- *Drawer:* owns open/peeking/stay/preview/drag interaction and window-local ~pinned~ and widths (initialized from ~ui_state~). Its trees, Home view, and ~left_on_note~ live in ~Frame~'s ~TabViews~ (Today: on ~Drawer~, item 4b).
+- *UI state:* app-owned persistence (never edited by hand, never synced between instances or windows); default preferences read when a new window, drawer, or tab view is built, written one field at a time. Today ~drawer_drag.rs:81~ writes both widths from stale copies (item 4b) and writes are unordered (#220).
+- *Config:* ~config.toml~ is watched live; a file that does not parse keeps the last good config. Today the file is not watched (item 4c, #245).
+- *Recent notes:* add that its file is app-owned persistence, never edited by hand and never synced between instances.
 
-** For ~AGENTS.md~
+** ~index-plan.org~ (check line after /Order of work/)
 
-Add to /Hard rules/:
-- Views hold the owner's snapshot plus their own keys, order, or cursor; never copy model or config fields into a view.
-- Per-tab window state lives in the tab's ~Book~ under one prune rule; never add a parallel map keyed by tab.
-- History holds pure value data (never live views) and updates on ~ConfigChanged~ and ~PathChanged~.
-- Navigation intent passes as call arguments, never sticky fields on ~Frame~, ~Drawer~, or ~Shell~.
-- ~ui_state~ is a new view's starting default, written one field at a time; never sync ~ui_state~ live between windows.
-- Do not assume one shown shell or view per window.
+Add to the per-note check line: does any view copy model or config fields instead of reading its owner's snapshot? Does per-tab window state live in ~TabViews~? Does history hold pure values and follow ~ConfigChanged~ and ~PathChanged~? Does ~ui_state~ write one field at a time without syncing live across windows? Does new code avoid assuming one shown note or view per window?
+
+** ~.agents/skills/design-note/SKILL.md~ (/The note/)
+
+Add a bullet:
+- *View state*: views hold snapshots plus keys/order/cursor (no copied model or config fields); per-tab state sits in ~TabViews~; navigation intent passes as arguments; nothing assumes one shown view per window.
+
+** ~.agents/skills/arch-review/SKILL.md~ (/Brief/)
+
+Add bullets:
+- flag views copying model or config fields instead of holding the owner's snapshot or reading ~Settings~ live;
+- flag parallel maps keyed by tab outside ~TabViews~, live views stored in history, or history missing ~ConfigChanged~ / ~PathChanged~;
+- flag sticky navigation-intent fields, multi-field ~ui_state~ writes or live cross-window ~ui_state~ sync, and code assuming one shown shell or view per window.
+
+** ~AGENTS.md~ (/Hard rules/)
+
+One general steering line (no code-state details):
+- Views hold only view state (never copies of model or config data), and new code does not assume one shown note or view per window.
 
 * Slice map
 
 | Item | What it builds against this note |
 |---+---+
-| *4a* (~live-list.org~) | ~Changed<K, S>~, keys-only ~LiveOrder<K>~ + ~Arc~ snapshots in ~NotebookTree~ and ~Dashboard~, ~Recent~ owner, event-driven Home. |
-| *4b* (own design note) | ~Book~ per tab (and Home) replacing ~Drawer::trees~/~left_on_note~/~Frame::home~/~Drawer::home~; kept pages + persistent subscriptions; URL-like ~Listing~ applied on ~Move::Step~ only; ~Trail~ on ~ConfigChanged~ + ~Listing.selected~ on moves; single-field ~ui_state~ write in ~drawer_drag.rs:81~; pane-ready ~shown~/~Trail~ seam. |
-| *5* | Multi-notebook views and queries reading snapshots + ~Changed~ through the same ~LiveOrder~ / ~Book~ seam. |
-| *6* (~path-changes.org~) | ~Files~ owns in-flight disk jobs (dropping view task slots) and emits ~PathChanged~ to ~Trail~, ~Book~s, ~Recent~, ~Shell~, and trees. |
+| *4a* (~live-list.org~) | ~Changed<K, S>~, keys-only ~LiveOrder<K>~ + ~Arc~ snapshots in ~NotebookTree~ and ~Dashboard~, ~NotebookRegistry~, ~Recent~ owner, event-driven Home. |
+| *4c* (#245, before 4b) | Watch ~config.toml~ live into ~Settings~; keep the last good config when a file does not parse. |
+| *4b* (own design note) | ~TabViews~ per tab (and Home) replacing ~Drawer::trees~/~left_on_note~/~Frame::home~/~Drawer::home~; kept pages reading name/folder live from ~Settings~ + persistent subscriptions; URL-like ~Listing~ applied on ~Move::Step~ only; ~Trail~ on ~ConfigChanged~ + ~Listing.selected~ on moves; single-field ~ui_state~ write in ~drawer_drag.rs:81~; pane-ready ~shown~/~Trail~ seam. |
+| *5* | Multi-notebook views and queries reading snapshots + ~Changed~ through the same ~LiveOrder~ / ~TabViews~ seam. |
+| *6* (~path-changes.org~) | ~Files~ owns in-flight disk jobs (dropping view task slots) and emits ~PathChanged~ to ~Trail~, ~TabViews~, ~Recent~, ~Shell~, and trees. |
 | *8* | Buffers own open-note text, parse, and undo by path; note pages become views over buffers; ~NotebookRegistry~ owns notebook life. |
-| *Follow-ups & later panes* | Pass ~keys_stay~, ~chosen~, and ~Drawer::from~ as navigation arguments; "One Home, two views" inside Home's ~Book~; splits (#58) giving each pane its own ~shown~ and ~Trail~ and updating ~open_notes~. |
+| *Follow-ups & later panes* | Pass ~keys_stay~, ~chosen~, and ~Drawer::from~ as navigation arguments; "One Home, two views" inside Home's ~TabViews~; splits (#58) giving each pane its own ~shown~ and ~Trail~ and updating ~open_notes~. |
 
 * Not decided here
 
@@ -85,6 +100,6 @@ Add to /Hard rules/:
 - Buffer lifecycle and whether undo survives Back to a note (item 8's buffers note, #148).
 - Query engine, query language, and ~Sources~ (item 5).
 - Merging a tab's drawer and page sorts (~docs/notebooks.org:162~ keeps them apart).
-- Persisting ~Trail~ or ~Book~ scroll and filter across launches.
+- Persisting ~Trail~ or ~TabViews~ scroll and filter across launches.
 - Ordered ~ui_state~ disk writes (item 9, #220).
 - Leaf cleanups from the navigation spike: moving ~sweep.rs~ onto gpui-base ~presence~ and wrapping the spine in gpui-base ~Tabs~.
