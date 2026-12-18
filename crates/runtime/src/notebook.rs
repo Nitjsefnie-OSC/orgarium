@@ -7,7 +7,7 @@ use crate::watch::{
     WatchEvent, WatchSource, Watches, debounce_loop, start_os_watcher, walk_watched,
 };
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Priority, Subscription, Task};
-use notebook::{Complete, Filter, Index, Note, Scope, notes_in, notes_read};
+use notebook::{Complete, Filter, Index, Note, Progress, Scope, notes_in, notes_read};
 use org_model::Document;
 use std::collections::{BTreeSet, HashSet};
 use std::io::ErrorKind;
@@ -127,8 +127,9 @@ impl Notebook {
         &self.scope
     }
 
-    pub fn covers(&self, path: &Path) -> bool {
-        self.filter.covers(path, false)
+    pub fn covers(&self, path: &Path) -> Option<bool> {
+        let walked = self.index.progress() != Progress::Walking;
+        walked.then(|| self.filter.covers(path, false))
     }
 
     pub(crate) fn filter(&self) -> Arc<Filter> {

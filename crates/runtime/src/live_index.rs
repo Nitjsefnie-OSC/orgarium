@@ -95,6 +95,12 @@ impl LiveIndex {
         self.files.insert(path, (op_gen, next));
     }
 
+    fn unlist(&mut self, path: &Path) -> bool {
+        self.mark_dirty(path);
+        let gone = self.files.remove(path);
+        gone.is_some_and(|(_, s)| s.shown().is_some())
+    }
+
     fn set(&mut self, path: PathBuf, op_gen: u64, next: State) -> bool {
         if let Some((at, state)) = self.files.get_mut(&path)
             && *state == next
@@ -329,11 +335,7 @@ impl LiveIndex {
             .collect();
         let mut changed = false;
         for path in pruned {
-            self.mark_dirty(&path);
-            changed |= self
-                .files
-                .remove(&path)
-                .is_some_and(|(_, s)| s.shown().is_some());
+            changed |= self.unlist(&path);
         }
         if let FirstScan::Reading(g) = self.first
             && g <= scan_gen

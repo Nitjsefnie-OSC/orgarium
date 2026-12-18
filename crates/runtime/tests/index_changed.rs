@@ -1,6 +1,6 @@
 #![allow(clippy::disallowed_types, clippy::disallowed_methods, reason = "tests")]
 use gpui::{AppContext, Entity, TestAppContext};
-use notebook::{Index, Listed, Note, Scope, notes_in};
+use notebook::{Index, Listed, Note, Progress, Scope, notes_in};
 use runtime::test_support::delta::check_delta;
 use runtime::{
     Arrivals, DocumentStore, IndexChanged, LiveIndex, Notebook, WatchEvent, WatchSource,
@@ -222,6 +222,34 @@ async fn a_rescan_of_a_read_notebook_names_only_what_changed(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+async fn a_note_arriving_in_a_read_notebook_is_added_then_updated_once_read(
+    cx: &mut TestAppContext,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = runtime::canonicalize(dir.path()).unwrap();
+    let (nb, log, _sub) = open(&root, cx);
+    cx.run_until_parked();
+    log.lock().unwrap().clear();
+
+    let (new, bad) = (root.join("new.org"), root.join("bad.org"));
+    fs::write(&new, "#+title: New\n").unwrap();
+    fs::write(&bad, [0xff, 0xfe]).unwrap();
+    let arrivals = Arrivals {
+        files: vec![bad.clone(), new.clone()],
+        ..Default::default()
+    };
+    nb.update(cx, |n, cx| n.record_arrived(&arrivals, cx));
+    cx.run_until_parked();
+
+    let events = log.lock().unwrap().clone();
+    assert_eq!(events[0].added, vec![bad.clone(), new.clone()]);
+    assert_eq!(events[0].snapshot.progress(), Progress::CatchingUp);
+    assert_eq!(keys(&log, |e| &e.updated), set([&new]));
+    assert_eq!(keys(&log, |e| &e.removed), set([&bad]));
+    assert_eq!(events.last().unwrap().snapshot.progress(), Progress::Read);
+}
+
+#[gpui::test]
 async fn a_move_removes_the_old_paths_and_adds_the_new(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let root = runtime::canonicalize(dir.path()).unwrap();
@@ -298,6 +326,12 @@ async fn a_notebook_covers_its_tracked_notes_only(cx: &mut TestAppContext) {
     fs::create_dir(root.join(".git")).unwrap();
     fs::write(root.join(".gitignore"), "build/\n").unwrap();
     let (nb, _log, _sub) = open(&root, cx);
+    let ignored = root.join("build/c.org");
+    assert_eq!(
+        nb.read_with(cx, |n, _| n.covers(&ignored)),
+        None,
+        "no rules read yet"
+    );
     cx.run_until_parked();
 
     let cases = [
@@ -309,8 +343,9 @@ async fn a_notebook_covers_its_tracked_notes_only(cx: &mut TestAppContext) {
     ];
     for (rel, covered) in cases {
         let path = root.join(rel);
-        assert_eq!(nb.read_with(cx, |n, _| n.covers(&path)), covered, "{rel}");
+        let found = nb.read_with(cx, |n, _| n.covers(&path));
+        assert_eq!(found, Some(covered), "{rel}");
     }
     let outside = root.parent().unwrap().join("elsewhere.org");
-    assert!(!nb.read_with(cx, |n, _| n.covers(&outside)));
+    assert_eq!(nb.read_with(cx, |n, _| n.covers(&outside)), Some(false));
 }

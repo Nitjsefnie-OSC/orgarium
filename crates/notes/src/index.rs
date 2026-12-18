@@ -103,22 +103,19 @@ impl Core {
             .find(|p| crate::same_name(p, path))
     }
 
+    fn file(&self, path: &Path) -> Option<&Note> {
+        let start = self.notes.partition_point(|n| n.path.as_path() < path);
+        let mut at = self.notes[start..].iter().take_while(|n| n.path == path);
+        at.find(|n| !n.heading).map(|n| n.as_ref())
+    }
+
     fn title_of(&self, target: &str, from: &Path) -> Option<String> {
         match parse_link(target, from)? {
             LinkTarget::Id(id) => {
                 let &i = self.maps().by_id.get(&id.to_ascii_lowercase())?;
                 Some(self.notes[i].title.clone())
             }
-            LinkTarget::File { path, .. } => {
-                let start = self
-                    .notes
-                    .partition_point(|n| n.path.as_path() < path.as_path());
-                self.notes[start..]
-                    .iter()
-                    .take_while(|n| n.path == path)
-                    .find(|n| !n.heading)
-                    .map(|n| n.title.clone())
-            }
+            LinkTarget::File { path, .. } => self.file(&path).map(|n| n.title.clone()),
             LinkTarget::External(_) => None,
         }
     }
@@ -219,10 +216,7 @@ impl Index {
     }
 
     pub fn entry(&self, path: &Path) -> Option<Entry<'_>> {
-        let notes = &self.core().notes;
-        let start = notes.partition_point(|n| n.path.as_path() < path);
-        let mut at = notes[start..].iter().take_while(|n| n.path == path);
-        if let Some(note) = at.find(|n| !n.heading) {
+        if let Some(note) = self.core().file(path) {
             return Some(Entry::Read(note));
         }
         let Inner::Partial(p) = &self.0 else {
