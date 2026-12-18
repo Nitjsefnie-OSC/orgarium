@@ -1,6 +1,6 @@
 #+title: The live list (4a)
 
-Draft: waiting for review and sign-off.
+Signed off 2026-12-18.
 
 Covers part 4a of [[https://github.com/andyp1xe1/orgarium/issues/221][#221]] (4b closes #221). Item 4a of the index plan; builds on item 2 ([[file:./config-owner.org][config-owner.org]]) and item 3 ([[file:./partial-and-complete.org][partial-and-complete.org]]), uses [[file:./live-list-spike.org][live-list-spike.org]], and follows item 5's direction (every owner publishing state uses one snapshot-and-change shape over public types; ~index-plan.org~ check line).
 

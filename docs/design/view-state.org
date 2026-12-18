@@ -1,6 +1,6 @@
 #+title: View state and navigation
 
-Draft: waiting for review and sign-off.
+Signed off 2026-12-18.
 
 Target design note (not an implementation item). Defines where each kind of view state lives and how window navigation is shaped, so items 4c (#245), 4b, 5, 6, 8 and later panes (#58) build their slices against one model. Grounded in ~docs/architecture.org~, ~docs/notebooks.org~, and the navigation spike (~docs/design/navstack-spike.org~ on ~spike/navstack~).
 
