@@ -32,7 +32,7 @@ pub type NotebooksChanged = Changed<Scope, Arc<BTreeSet<Scope>>>;
 pub type RecentChanged = Changed<PathBuf, Arc<RecentSnapshot>>;
 // In notes/src/index.rs (binary search over sorted Core::notes and PartialData::unread):
 impl Index { pub fn entry(&self, path: &Path) -> Option<Entry<'_>>; }
-// In runtime/src/notebook.rs (from self.filter.covers(path, false); None while Walking, before the walk has read the ignore rules):
+// In runtime/src/notebook.rs (from self.filter.covers(path, false); None while Walking for a path only the ignore rules, not yet read, could exclude):
 impl Notebook { pub fn covers(&self, path: &Path) -> Option<bool>; }
 #+end_src
 

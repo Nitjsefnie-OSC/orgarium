@@ -128,8 +128,12 @@ impl Notebook {
     }
 
     pub fn covers(&self, path: &Path) -> Option<bool> {
-        let walked = self.index.progress() != Progress::Walking;
-        walked.then(|| self.filter.covers(path, false))
+        let rules_read =
+            matches!(self.scope, Scope::Loose(_)) || self.index.progress() != Progress::Walking;
+        match self.filter.covers(path, false) {
+            false => Some(false),
+            true => rules_read.then_some(true),
+        }
     }
 
     pub(crate) fn filter(&self) -> Arc<Filter> {

@@ -332,6 +332,9 @@ async fn a_notebook_covers_its_tracked_notes_only(cx: &mut TestAppContext) {
         None,
         "no rules read yet"
     );
+    let hidden = root.join(".hidden/d.org");
+    let early = nb.read_with(cx, |n, _| n.covers(&hidden));
+    assert_eq!(early, Some(false), "no rule admits it");
     cx.run_until_parked();
 
     let cases = [
