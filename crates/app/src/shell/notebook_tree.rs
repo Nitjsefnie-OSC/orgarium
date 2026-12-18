@@ -14,7 +14,6 @@ use notebook::{Index, Progress, Scope};
 use runtime::spine::{Key as Tab, Reach};
 use runtime::{IndexChanged, Notebook};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::SystemTime;
 use ui_kit::{InputEvent, InputState, ListEvent, ListState, list};
 

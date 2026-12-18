@@ -1,7 +1,8 @@
 use crate::IndexChanged;
 use notebook::{Entry, Index, Listed, Note};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum FileEntry {
@@ -25,6 +26,26 @@ pub fn entries(index: &Index) -> BTreeMap<PathBuf, FileEntry> {
     out
 }
 
+pub fn change_to(before: &Index, snapshot: Arc<Index>) -> IndexChanged {
+    let (old, new) = (entries(before), entries(&snapshot));
+    let mut change = IndexChanged {
+        added: Vec::new(),
+        removed: Vec::new(),
+        updated: Vec::new(),
+        snapshot,
+    };
+    for (path, entry) in &new {
+        match old.get(path) {
+            None => change.added.push(path.clone()),
+            Some(was) if was != entry => change.updated.push(path.clone()),
+            Some(_) => {}
+        }
+    }
+    let gone = old.keys().filter(|p| !new.contains_key(*p));
+    change.removed.extend(gone.cloned());
+    change
+}
+
 fn sorted(name: &str, keys: &[PathBuf]) -> Result<(), String> {
     match keys.windows(2).find(|w| w[0] >= w[1]) {
         Some(w) => Err(format!("{name} not strictly sorted at {w:?}")),
@@ -32,7 +53,7 @@ fn sorted(name: &str, keys: &[PathBuf]) -> Result<(), String> {
     }
 }
 
-fn found(snapshot: &Index, path: &PathBuf, entry: &FileEntry) -> bool {
+fn found(snapshot: &Index, path: &Path, entry: &FileEntry) -> bool {
     match (snapshot.entry(path), entry) {
         (Some(Entry::Read(n)), FileEntry::Read(notes)) => notes.first() == Some(n),
         (Some(Entry::Unread(l)), FileEntry::Unread(want)) => l == want,

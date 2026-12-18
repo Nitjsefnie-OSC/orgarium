@@ -266,12 +266,10 @@ impl Shell {
     }
 
     fn on_index(&mut self, _: Entity<Notebook>, event: &IndexChanged, cx: &mut Context<Self>) {
-        if event.is_empty() {
-            return;
+        let (snap, path) = (&event.snapshot, self.path.as_path());
+        if !event.is_empty() {
+            self.page.update(cx, |page, cx| offer(page, snap, path, cx));
         }
-        let path = self.path.as_path();
-        let snap = &event.snapshot;
-        self.page.update(cx, |page, cx| offer(page, snap, path, cx));
     }
 
     fn apply_reload(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {

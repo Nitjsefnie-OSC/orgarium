@@ -6,6 +6,7 @@ use super::tests::{app, real, under};
 use gpui::VisualTestContext;
 use gpui::{Modifiers, MouseButton, point, px};
 use runtime::CanonicalPath;
+use runtime::test_support::delta::change_to;
 use std::fs;
 use std::path::Path;
 use ui_kit::Controls;
@@ -239,8 +240,11 @@ fn a_list_draws_once_the_keys_it_sorts_and_filters_by_are_known() {
         (&rescanned, false, Title, "", true, false),
         (&rescanned, false, Modified, "", true, true),
     ];
+    let mut last = read.clone();
     for (snap, in_tree, key, filter, shows, shows_new) in cases {
-        notebook.update(cx, |_, cx| cx.emit(snap.clone()));
+        let change = change_to(&last, snap.clone());
+        last = snap.clone();
+        notebook.update(cx, |_, cx| cx.emit(change));
         with_page_in(&frame, cx, |p, window, cx| {
             p.set_tree(in_tree, cx);
             let at = p.view.keys().iter().position(|k| *k == key).unwrap();
