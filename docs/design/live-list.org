@@ -145,9 +145,9 @@ pub struct RecentSnapshot { entries: Vec<RecentEntry> } // entries() -> &[Recent
 * Left to 4b
 
 4b builds on a short target design note for view state and navigation (written before 4b's own design note) and closes #221:
-- One book per tab per window (drawer tree, page, note left on it; Home's book), replacing separate per-tab maps (~Drawer::trees~, ~Drawer::left_on_note~, ~Frame::home~ / ~Drawer::home~).
-- Kept tab pages (~Frame::page_of~ reusing the book's page so tab pages keep order, scroll, selection, filter and expansion across visits), persistent subscriptions on kept pages (always hearing ~Failed~, gating navigation events on the shown pane/frame), and ~follow_move~ reaching kept pages (Today #218).
-- URL-like history entries (~Screen::Notebook(Listing { tab, filter, selected })~) applied only on Back and Forward (tab clicks keep the page as-is; Back to a different filter sorts again), ~Trail~ subscribing to ~ConfigChanged~ (dropping removed tabs so Back cannot reopen an unlisted notebook) and remapping ~Listing.selected~ on moves, with book pruning before ~refresh_shown_for_config~ (~drawer_config.rs:61,80-81~).
+- One ~TabViews~ entry per tab per window (drawer tree, page, note left on it; one for Home too), replacing separate per-tab maps (~Drawer::trees~, ~Drawer::left_on_note~, ~Frame::home~ / ~Drawer::home~).
+- Kept tab pages (~Frame::page_of~ reusing the ~TabViews~ page so tab pages keep order, scroll, selection, filter and expansion across visits), persistent subscriptions on kept pages (always hearing ~Failed~, gating navigation events on the shown pane/frame), and ~follow_move~ reaching kept pages (Today #218).
+- URL-like history entries (~Screen::Notebook(Listing { tab, filter, selected })~) applied only on Back and Forward (tab clicks keep the page as-is; Back to a different filter sorts again), ~Trail~ subscribing to ~ConfigChanged~ (dropping removed tabs so Back cannot reopen an unlisted notebook) and remapping ~Listing.selected~ on moves, with ~TabViews~ pruning before ~refresh_shown_for_config~ (~drawer_config.rs:61,80-81~).
 - Field-scoped ~ui_state~ writes (fixing ~drawer_drag.rs:81~ writing both widths from stale copies), keeping ~ui_state~ as per-view initial defaults with no live cross-window sharing.
 
 * Map
