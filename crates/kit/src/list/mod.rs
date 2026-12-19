@@ -1,7 +1,9 @@
 mod asks;
 mod cut;
 mod drag;
+mod order;
 mod row;
+mod rows;
 mod view;
 use crate::{Check, Hint, Icon, PromptEvent, PromptField};
 pub(crate) use drag::Dragged;
@@ -12,6 +14,7 @@ use gpui::{
 };
 use gpui_base::actions::Confirm;
 use gpui_base::{TreeEvent, TreeItem, TreeState};
+pub use order::LiveOrder;
 use std::cell::{Cell as Slot, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -146,6 +149,7 @@ pub struct ListState {
     pub(crate) anchor: Rc<Slot<Option<Point<Pixels>>>>,
     pub(crate) within: FocusHandle,
     pub(crate) held: bool,
+    pub(crate) lost_focus: Option<FocusHandle>,
     pub(crate) current: Option<SharedString>,
     dropping: drag::Dropping,
     moves: Option<drag::Moves>,
@@ -175,6 +179,7 @@ impl ListState {
             anchor: Rc::default(),
             within: cx.focus_handle(),
             held: false,
+            lost_focus: None,
             current: None,
             dropping: drag::Dropping::default(),
             moves: None,
@@ -183,67 +188,8 @@ impl ListState {
         }
     }
 
-    pub fn set_rows(&mut self, rows: &[Row], cx: &mut Context<Self>) {
-        self.rows = rows.into();
-        self.rebuild(cx);
-        self.tree.update(cx, |tree, _| {
-            if let Some(ix) = tree.selected_index() {
-                tree.scroll_to_item(ix, ScrollStrategy::Nearest);
-            }
-        });
-    }
-
-    fn rebuild(&mut self, cx: &mut Context<Self>) {
-        let selected = self.selected(cx);
-        let mut drawn = HashMap::new();
-        self.parents.clear();
-        self.folders.clear();
-        let rows = self.rows.clone();
-        let items: Vec<TreeItem> = rows
-            .iter()
-            .map(|r| self.item(r, None, &mut drawn))
-            .collect();
-        *self.drawn.borrow_mut() = drawn;
-        self.tree.update(cx, |tree, cx| {
-            tree.set_items(items, cx);
-            if let Some(id) = selected {
-                tree.set_selected_item(Some(&TreeItem::new(id, "")), cx);
-            }
-        });
-        cx.notify();
-    }
-
-    fn item(
-        &mut self,
-        row: &Row,
-        parent: Option<&SharedString>,
-        drawn: &mut HashMap<SharedString, Drawn>,
-    ) -> TreeItem {
-        let shown = Drawn {
-            cells: row.cells.clone(),
-            icon: row.icon,
-            folder: row.folder,
-        };
-        drawn.insert(row.id.clone(), shown);
-        if let Some(parent) = parent {
-            self.parents.insert(row.id.clone(), parent.clone());
-        }
-        if row.folder || !row.children.is_empty() {
-            self.folders.insert(row.id.clone());
-        }
-        let label = row.cells.first().map(Cell::text).unwrap_or_default();
-        let children: Vec<TreeItem> = row
-            .children
-            .iter()
-            .map(|c| self.item(c, Some(&row.id), drawn))
-            .collect();
-        TreeItem::new(row.id.clone(), label)
-            .expanded(self.expanded.borrow().contains(&row.id))
-            .children(children)
-    }
-
     pub fn selected(&self, cx: &App) -> Option<SharedString> {
-        self.tree.read(cx).selected_item().map(|i| i.id.clone())
+        Some(self.tree.read(cx).selected_item()?.id.clone())
     }
 
     pub fn select(&mut self, id: &SharedString, cx: &mut Context<Self>) {
@@ -330,15 +276,15 @@ impl ListState {
         cx: &mut Context<Self>,
     ) {
         let field = cx.new(|cx| PromptField::new(text, hint, check, window, cx));
-        let named = id.clone();
         let _events = cx.subscribe_in(
             &field,
             window,
             move |l, _, e: &PromptEvent, w, cx| match e {
-                PromptEvent::Commit(to) => cx.emit(ListEvent::Renamed {
-                    id: named.clone(),
-                    to: to.clone(),
-                }),
+                PromptEvent::Commit(to) => {
+                    if let Some(id) = l.editing() {
+                        cx.emit(ListEvent::Renamed { id, to: to.clone() });
+                    }
+                }
                 PromptEvent::Cancel => l.cancel_editing(w, cx),
             },
         );
@@ -369,6 +315,16 @@ impl ListState {
             Ok(()) => {
                 self.editing.borrow_mut().take();
                 cx.notify();
+            }
+            Err(_) if !self.drawn.borrow().contains_key(id) => {
+                match field.focus_handle(cx).contains_focused(window, cx) {
+                    true => self.cancel_editing(window, cx),
+                    false => {
+                        self.editing.borrow_mut().take();
+                        cx.emit(ListEvent::EditCancelled);
+                        cx.notify();
+                    }
+                }
             }
             Err(why) => field.update(cx, |f, cx| f.refuse(why, window, cx)),
         }
@@ -438,24 +394,6 @@ impl ListState {
             cx.stop_propagation();
             cx.notify();
         }
-    }
-
-    pub fn remap_expanded(&mut self, from: &str, to: &str) {
-        let prefix = format!("{from}/");
-        let mut expanded = self.expanded.borrow_mut();
-        let next: HashSet<SharedString> = expanded
-            .drain()
-            .map(|id| {
-                if id.as_ref() == from {
-                    SharedString::from(to.to_owned())
-                } else if let Some(rest) = id.as_ref().strip_prefix(&prefix) {
-                    SharedString::from(format!("{to}/{rest}"))
-                } else {
-                    id
-                }
-            })
-            .collect();
-        *expanded = next;
     }
 
     pub(crate) fn parents(&self) -> &HashMap<SharedString, SharedString> {

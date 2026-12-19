@@ -77,12 +77,12 @@ fn new_rows_keep_the_selection_and_the_open_folders_or_select_none(cx: &mut Test
     let (h, cx) = open(cx, rows());
     cx.simulate_keystrokes("down down right down down");
     assert_eq!(selected(&h, cx).as_deref(), Some("f/y"));
-    set_rows(&h, rows().into_iter().skip(1).collect(), cx);
+    update_rows(&h, rows().into_iter().skip(1).collect(), cx);
     assert_eq!(selected(&h, cx).as_deref(), Some("f/y"), "kept by its id");
     assert!(drawn(cx, "row-f/x"), "and the folder stays open");
-    set_rows(&h, vec![leaf("c"), leaf("d")], cx);
+    update_rows(&h, vec![leaf("c"), leaf("d")], cx);
     assert_eq!(selected(&h, cx), None, "none, once it is gone");
-    set_rows(&h, Vec::new(), cx);
+    update_rows(&h, Vec::new(), cx);
     assert_eq!(selected(&h, cx), None);
     assert!(!drawn(cx, "row-c"));
 }
@@ -142,7 +142,7 @@ fn new_columns_replace_the_titles_and_the_cells_drawn(cx: &mut TestAppContext) {
         h.list.update(cx, |l, cx| {
             let columns = vec![Column::fill("Title"), Column::fixed("Modified", 90.)];
             l.set_columns(columns, cx);
-            l.set_rows(&[row], cx);
+            l.update_rows(&[row], cx);
         })
     });
     assert!(drawn(cx, "column-1"));
@@ -159,7 +159,7 @@ fn an_empty_list_keeps_the_keys_and_passes_on_those_it_does_not_take(cx: &mut Te
         1,
         "a key bound around the list reaches it"
     );
-    set_rows(&h, vec![leaf("a"), leaf("b")], cx);
+    update_rows(&h, vec![leaf("a"), leaf("b")], cx);
     cx.simulate_keystrokes("down down");
     assert_eq!(selected(&h, cx).as_deref(), Some("b"));
 }
@@ -465,7 +465,7 @@ fn an_empty_folder_expands_on_click_enter_and_arrows_without_emitting_open(
     assert_eq!(events(&h, cx), []);
     h.update(cx, |h, cx| {
         h.list.update(cx, |l, cx| {
-            l.set_rows(
+            l.update_rows(
                 &[Row {
                     id: "folder:empty".into(),
                     cells: vec!["empty".into()],
@@ -479,10 +479,14 @@ fn an_empty_folder_expands_on_click_enter_and_arrows_without_emitting_open(
     cx.simulate_keystrokes("right");
     assert!(expanded(cx));
     h.update(cx, |h, cx| {
-        h.list.update(cx, |l, _| {
-            l.remap_expanded("folder:empty", "folder:renamed")
+        h.list.update(cx, |l, cx| {
+            l.remap(
+                |id| (id == "folder:empty").then(|| "folder:renamed".into()),
+                cx,
+            )
         });
     });
     assert!(h.read_with(cx, |h, cx| h.list.read(cx).is_expanded("folder:renamed")));
     assert!(!expanded(cx));
+    assert_eq!(selected(&h, cx).as_deref(), Some("folder:renamed"));
 }

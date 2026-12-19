@@ -48,14 +48,13 @@ Write [[id:item-4c][4c]]'s design note from its brief, beside 4a, since it build
 
 Write [[id:item-4b][4b]]'s design note from ~view-state.org~ after 4a lands. It states the rule "whatever holds a key hears when it goes" and adds it to the architecture (T3).
 
-** REVIEW [#A] Tidy the docs                                           :queue:
+** DONE [#A] Tidy the docs                                             :queue:
 :PROPERTIES:
 :ID: queue-docs-tidy
-:BRANCH: docs-tidy
-:PR: [[https://github.com/andyp1xe1/orgarium/pull/270][#270]]
+:PRS: [[https://github.com/andyp1xe1/orgarium/pull/270][#270]]
 :END:
 
-It puts the docs in four folders, makes this plan a tracker, splits the ownership map into one doc per concept, and archives built notes. Next, the owner merges the PR.
+It put the docs in four folders, made this plan a tracker, split the ownership map into one doc per concept, and archived built notes. Merged.
 
 * Order of work
 :PROPERTIES:
@@ -118,13 +117,14 @@ Lists and Home driven by changes, ~LiveOrder~, anchored ~ListState~, ~Recent~ as
 :PRS: [[https://github.com/andyp1xe1/orgarium/pull/248][#248]]
 :END:
 
-**** NEXT [#A] PR 2: LiveOrder, anchored ListState, the rename fixes   :pr:
+**** REVIEW [#A] PR 2: LiveOrder, anchored ListState, the rename fixes  :pr:
 :PROPERTIES:
 :ID: pr-4a-2
-:BRANCH: spike/rename-offscreen (a734256, the starting point)
+:BRANCH: live-order
+:PRS: [[https://github.com/andyp1xe1/orgarium/pull/274][#274]]
 :END:
 
-Starts from the proven off-screen rename code on the local branch ~spike/rename-offscreen~.
+Built on ~live-order~, from the off-screen rename spike (~a734256~). Next, review.
 
 **** TODO [#A] PR 3: NotebookTree on the snapshot and LiveOrder        :pr:
 :PROPERTIES:

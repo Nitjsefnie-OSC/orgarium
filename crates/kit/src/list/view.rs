@@ -5,9 +5,9 @@ use super::{
 };
 use crate::{Button, Icon, Palette, Probed};
 use gpui::{
-    App, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce,
-    SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    App, AvailableSpace, Bounds, ContentMask, Entity, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, StyleRefinement, Styled,
+    Window, canvas, div, prelude::FluentBuilder, px,
 };
 use gpui_base::{Scrollbar, Tree};
 use std::cell::RefCell;
@@ -93,6 +93,7 @@ pub(super) struct Look {
     pub(super) anchor: Rc<std::cell::Cell<Option<gpui::Point<gpui::Pixels>>>>,
     pub(super) band: HashSet<SharedString>,
     pub(super) cut: Option<SharedString>,
+    pub(super) editing_drawn: Rc<std::cell::Cell<bool>>,
 }
 
 impl Look {
@@ -104,6 +105,11 @@ impl Look {
 impl RenderOnce for List {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = self.p;
+        if let Some(field) = self.state.update(cx, |s, _| s.lost_focus.take())
+            && (field.is_focused(window) || window.focused(cx).is_none())
+        {
+            self.state.update(cx, |s, cx| s.focus(window, cx));
+        }
         let s = self.state.read(cx);
         let (tree, drawn, sort) = (s.tree.clone(), s.drawn.clone(), s.sort);
         let icons = drawn.borrow().values().any(|d| d.icon.is_some());
@@ -122,7 +128,9 @@ impl RenderOnce for List {
             anchor: s.anchor.clone(),
             band: s.band(&landing),
             cut: s.cut.clone(),
+            editing_drawn: Rc::default(),
         };
+        let offscreen = offscreen_prompt(&look);
         let (to_top, movable) = (landing == Some(None), look.movable);
         let has_rows = tree.read(cx).entry(0).is_some();
         let scroll = tree.read(cx).scroll_handle().clone();
@@ -169,6 +177,7 @@ impl RenderOnce for List {
                 })
             })
             .child(rows)
+            .child(offscreen)
             .children(has_rows.then(|| Scrollbar::vertical(&scroll)))
             .children(empty)
             .when(to_top, |d| drag::lit(d, "top", &p))
@@ -235,6 +244,34 @@ impl RenderOnce for List {
             .when(!self.headless, |d| d.child(header))
             .child(body)
     }
+}
+
+fn offscreen_prompt(look: &Look) -> impl IntoElement + use<> {
+    let (drawn, editing, p) = (look.editing_drawn.clone(), look.editing.clone(), look.p);
+    canvas(
+        move |bounds, window, cx| {
+            if drawn.get() {
+                return None;
+            }
+            let field = editing.borrow().as_ref().map(|e| e.field.clone())?;
+            let mut field = crate::prompt_field(&field, &p).into_any_element();
+            let space = bounds.size.map(AvailableSpace::Definite);
+            field.prepaint_as_root(bounds.origin, space, window, cx);
+            Some(field)
+        },
+        |_, field, window, cx| {
+            if let Some(mut field) = field {
+                let mask = ContentMask {
+                    bounds: Bounds::default(),
+                };
+                window.with_content_mask(Some(mask), |window| field.paint(window, cx));
+            }
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 fn header(
