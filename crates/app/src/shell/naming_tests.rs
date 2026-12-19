@@ -5,6 +5,7 @@ use super::report_tests::alerted;
 use super::tests::{app, folder, real, under};
 use super::views_tests::{set_tabs, show};
 use runtime::spine::Key;
+use runtime::test_support::delta::change_to;
 use std::fs;
 
 #[test]
@@ -114,7 +115,9 @@ fn a_rename_waiting_for_its_note_to_be_read_gives_way_to_a_name_typed_meanwhile(
     };
     let unread = unread_only(&work, walked);
     let notebook = with_page(&frame, cx, |p, _| p.notebook().clone());
-    notebook.update(cx, |_, cx| cx.emit(std::sync::Arc::new(unread)));
+    let read = notebook.read_with(cx, |n, _| n.snapshot());
+    let change = change_to(&read, std::sync::Arc::new(unread));
+    notebook.update(cx, |_, cx| cx.emit(change));
     let id = runtime::encode_path(&plan);
     with_page_in(&frame, cx, |p, w, cx| {
         p.start_rename_title(&id, w, cx);

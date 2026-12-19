@@ -1,3 +1,4 @@
+use crate::changed::IndexChanged;
 use crate::marks::Marks;
 use notebook::{Complete, Index, Listed, Note, Progress, Scope};
 use std::collections::{BTreeMap, HashSet};
@@ -43,6 +44,7 @@ pub struct LiveIndex {
     gen_seq: u64,
     scan_floor: u64,
     first: FirstScan,
+    dirty: BTreeMap<PathBuf, Option<State>>,
 }
 
 impl LiveIndex {
@@ -55,6 +57,7 @@ impl LiveIndex {
             gen_seq: 0,
             scan_floor: 0,
             first: FirstScan::Walking(None),
+            dirty: BTreeMap::new(),
         }
     }
 
@@ -76,6 +79,28 @@ impl LiveIndex {
         at.max(self.scan_floor)
     }
 
+    fn shown_at(&self, path: &Path) -> Option<&State> {
+        self.files.get(path).and_then(|(_, s)| s.shown())
+    }
+
+    fn mark_dirty(&mut self, path: &Path) {
+        if !self.dirty.contains_key(path) {
+            let before = self.shown_at(path).cloned();
+            self.dirty.insert(path.to_path_buf(), before);
+        }
+    }
+
+    fn write(&mut self, path: PathBuf, op_gen: u64, next: State) {
+        self.mark_dirty(&path);
+        self.files.insert(path, (op_gen, next));
+    }
+
+    fn unlist(&mut self, path: &Path) -> bool {
+        self.mark_dirty(path);
+        let gone = self.files.remove(path);
+        gone.is_some_and(|(_, s)| s.shown().is_some())
+    }
+
     fn set(&mut self, path: PathBuf, op_gen: u64, next: State) -> bool {
         if let Some((at, state)) = self.files.get_mut(&path)
             && *state == next
@@ -83,9 +108,8 @@ impl LiveIndex {
             *at = op_gen;
             return false;
         }
-        let before = self.files.get(&path).and_then(|(_, s)| s.shown());
-        let changed = before != next.shown();
-        self.files.insert(path, (op_gen, next));
+        let changed = self.shown_at(&path) != next.shown();
+        self.write(path, op_gen, next);
         changed
     }
 
@@ -143,6 +167,10 @@ impl LiveIndex {
 
     pub fn awaits_scan(&self, scan_gen: u64) -> bool {
         self.first == FirstScan::Walking(Some(scan_gen))
+    }
+
+    pub fn walked(&self) -> bool {
+        !matches!(self.first, FirstScan::Walking(_))
     }
 
     pub fn progress(&self) -> Progress {
@@ -264,14 +292,14 @@ impl LiveIndex {
             .collect();
         let mut reread = Vec::new();
         for (old, next, state) in moved.iter().cloned() {
-            self.files.insert(old, (g, State::Gone));
+            self.write(old, g, State::Gone);
             match (self.scope.holds(&next), keep_file(&next)) {
                 (true, false) => {}
                 (true, true) => {
                     if matches!(state, State::Listed(_)) {
                         reread.push(next.clone());
                     }
-                    self.files.insert(next, (g, state));
+                    self.write(next, g, state);
                 }
                 (false, _) => out.files.push(next),
             }
@@ -287,7 +315,7 @@ impl LiveIndex {
             .collect();
         let mut changed = !there.is_empty();
         for p in there {
-            self.files.insert(p, (g, State::Gone));
+            self.write(p, g, State::Gone);
         }
         changed |= self.folders.remove_under(path, g);
         changed | self.others.remove_under(path, g)
@@ -302,13 +330,17 @@ impl LiveIndex {
     }
 
     pub fn finish_scan(&mut self, scan_gen: u64, seen: &HashSet<PathBuf>) -> bool {
-        let mut changed = false;
         self.scan_floor = self.scan_floor.max(scan_gen);
-        self.files.retain(|p, (g, state)| {
-            let keep = *g > scan_gen || matches!(state, State::Read(_)) && seen.contains(p);
-            changed |= !keep && state.shown().is_some();
-            keep
-        });
+        let pruned: Vec<PathBuf> = (self.files.iter())
+            .filter(|(p, (g, state))| {
+                *g <= scan_gen && !(matches!(state, State::Read(_)) && seen.contains(*p))
+            })
+            .map(|(p, _)| p.clone())
+            .collect();
+        let mut changed = false;
+        for path in pruned {
+            changed |= self.unlist(&path);
+        }
         if let FirstScan::Reading(g) = self.first
             && g <= scan_gen
         {
@@ -316,6 +348,24 @@ impl LiveIndex {
             changed = true;
         }
         changed
+    }
+
+    pub fn take_delta(&mut self) -> IndexChanged {
+        let mut delta = IndexChanged {
+            added: Vec::new(),
+            removed: Vec::new(),
+            updated: Vec::new(),
+            snapshot: self.snapshot(),
+        };
+        for (path, before) in std::mem::take(&mut self.dirty) {
+            match (before, self.shown_at(&path)) {
+                (None, Some(_)) => delta.added.push(path),
+                (Some(_), None) => delta.removed.push(path),
+                (Some(b), Some(a)) if b != *a => delta.updated.push(path),
+                _ => {}
+            }
+        }
+        delta
     }
 
     pub fn snapshot(&self) -> Arc<Index> {
