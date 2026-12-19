@@ -33,9 +33,9 @@ fn a_taken_name_gets_the_first_free_number_before_a_file_s_extension() {
 #[test]
 fn a_copied_note_gets_new_ids_and_keeps_every_other_line() {
     let text = concat!(
-        ":PROPERTIES:\r\n:ID: a\r\n:END:\r\n#+title: T\n",
-        "* H\n  :properties:\n  :id:   b\n  :END:\n",
-        "The :ID: here stays.\n:ID: c stays too.\n",
+        "\n:PROPERTIES:\r\n:ID: a\r\n:END:\r\n#+title: T\n\n",
+        "* H\n  :properties:\n  :CUSTOM_ID: k\n  :id:   b\n  :END:\n",
+        "The :ID: here stays.\n:ID: c stays too.\n:LOGBOOK:\n:ID: f\n:END:\n",
         "#+begin_src org\n:PROPERTIES:\n:ID: d\n:END:\n#+end_src\n",
         "#+begin_example\n  :ID: e\n#+end_example\n",
     );
@@ -46,7 +46,7 @@ fn a_copied_note_gets_new_ids_and_keeps_every_other_line() {
         .partition(|(a, b)| a == b);
     let changed: Vec<_> = new.iter().map(|(a, _)| a.trim()).collect();
     assert_eq!(changed, [":ID: a", ":id:   b"]);
-    assert_eq!(old.len(), 16);
+    assert_eq!(old.len(), 22);
     assert_eq!(copy.lines().count(), text.lines().count());
     for (_, line) in new {
         let (key, id) = line.trim().split_once(' ').unwrap();
