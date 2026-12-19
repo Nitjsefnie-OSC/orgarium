@@ -142,6 +142,34 @@ fn an_empty_note_is_made_with_its_folders_and_never_over_a_note() {
     fs::write(&path, "kept").unwrap();
     create_empty_note(&path).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "kept");
+    let up = dir.path().join("gone/../c/new.org");
+    create_empty_note(&up).unwrap();
+    assert!(dir.path().join("c/new.org").is_file());
+}
+
+#[test]
+#[allow(clippy::disallowed_methods, reason = "a race needs real threads")]
+fn creators_racing_for_the_same_new_folders_all_succeed() {
+    let dir = tempfile::tempdir().unwrap();
+    for round in 0..40 {
+        let base = dir.path().join(format!("r{round}/deep/er"));
+        let start = Arc::new(std::sync::Barrier::new(6));
+        let racers: Vec<_> = (0..6)
+            .map(|n| {
+                let (start, base) = (start.clone(), base.clone());
+                std::thread::spawn(move || {
+                    start.wait();
+                    match n % 2 {
+                        0 => create_empty_note(&base.join("same.org")).map_err(|e| e.to_string()),
+                        _ => create_named_note(&base, &format!("n{n}")).map(drop),
+                    }
+                })
+            })
+            .collect();
+        for racer in racers {
+            assert_eq!(racer.join().unwrap(), Ok(()), "round {round}");
+        }
+    }
 }
 
 #[test]

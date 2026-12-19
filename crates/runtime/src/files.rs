@@ -153,10 +153,27 @@ pub fn create_empty_note(path: &Path) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         create_folders_free(dir)?;
     }
-    require_free(None, path)?;
+    require_no_twin(path)?;
     match OpenOptions::new().write(true).create_new(true).open(path) {
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(()),
         other => other.map(drop),
+    }
+}
+
+/// Refuses only an entry whose name differs from `path`'s in case: one with
+/// the very name may be another creator's, made since we looked.
+fn require_no_twin(path: &Path) -> io::Result<()> {
+    let name = path.file_name();
+    match dir_matches(path)
+        .unwrap_or_default()
+        .iter()
+        .any(|p| p.file_name() != name)
+    {
+        true => Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            notebook::taken(path),
+        )),
+        false => Ok(()),
     }
 }
 
@@ -166,7 +183,7 @@ fn create_folders_free(dir: &Path) -> io::Result<()> {
         .take_while(|d| !d.as_os_str().is_empty() && fs::symlink_metadata(d).is_err())
         .collect();
     for level in missing.into_iter().rev() {
-        require_free(None, level)?;
+        require_no_twin(level)?;
         match fs::create_dir(level) {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
             made => made?,
