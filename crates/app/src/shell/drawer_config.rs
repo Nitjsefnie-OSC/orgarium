@@ -44,17 +44,23 @@ impl Frame {
         let kept = |k: &Key| *k == tab || spine.iter().any(|t| t.key() == k);
         self.drawer.trees.retain(|k, _| kept(k));
         self.drawer.left_on_note.retain(|k, _| kept(k));
-        match &self.shown {
-            Shown::Note(shell) if tab != Key::Home => {
-                let note = shell.read(cx).path.as_path().to_path_buf();
-                self.drawer.left_on_note.insert(tab.clone(), note);
-            }
-            _ => _ = self.drawer.left_on_note.remove(&tab),
-        }
         self.choose(&tab, window, cx);
-        if let (Some(tree), Shown::Note(shell)) = (self.drawer.tree(), &self.shown) {
-            let path = shell.read(cx).path.as_path().to_path_buf();
-            tree.update(cx, |t, cx| t.reveal_note(&path, cx));
+        self.leave_shown_on(&tab, cx);
+    }
+
+    fn leave_shown_on(&mut self, tab: &Key, cx: &mut Context<Self>) {
+        let Shown::Note(shell) = &self.shown else {
+            self.drawer.left_on_note.remove(tab);
+            return;
+        };
+        let note = shell.read(cx).path.as_path().to_path_buf();
+        if *tab == Key::Home {
+            self.drawer.left_on_note.remove(tab);
+        } else {
+            self.drawer.left_on_note.insert(tab.clone(), note.clone());
+        }
+        if let Some((tree, _)) = self.drawer.trees.get(tab) {
+            tree.clone().update(cx, |t, cx| t.reveal_note(&note, cx));
         }
     }
 
@@ -125,6 +131,10 @@ impl Frame {
         cx: &mut Context<Self>,
     ) {
         self.drawer.awaiting_rescope = false;
+        let tab = self.lit(cx);
+        if tab == self.drawer.last_lit {
+            self.leave_shown_on(&tab, cx);
+        }
         self.relight(window, cx);
     }
 

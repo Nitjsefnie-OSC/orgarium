@@ -166,12 +166,15 @@ impl Frame {
     }
 
     pub(super) fn sync_drawer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.drawer.awaiting_rescope = false;
+        self.drawer.awaiting_rescope =
+            matches!(&self.shown, Shown::Note(shell) if shell.read(cx).rescoping());
         if !self.drawer.peeking || self.on_page() {
             (self.drawer.open, self.drawer.peeking) = (false, false);
         }
-        let tab = self.lit(cx);
-        self.light_tab(tab, window, cx);
+        if !self.drawer.awaiting_rescope {
+            let tab = self.lit(cx);
+            self.light_tab(tab, window, cx);
+        }
     }
 
     pub(super) fn view_of(&mut self, tab: &Key, window: &mut Window, cx: &mut Context<Self>) {
