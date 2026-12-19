@@ -333,6 +333,8 @@ Noted 2026-12-19: the findings of the 18 Dec review session and of #248's review
 ** T1: "Is this still true?" has no shape                              :tension:
 :PROPERTIES:
 :ID: tension-t1
+:STATUS: direction
+:OPEN: the shape of a value and its state, and whether a library or GPUI pattern covers it: [[id:step-value-state][a value and its state]] ([[https://github.com/andyp1xe1/orgarium/issues/257][#257]])
 :LANDS: [[id:step-value-state][a value and its state]] [[id:pr-4a-4][4a PR 4]] [[id:queue-small-pr][the small PR]]
 :DRAFTS: [[id:issue-draft-f][#254]] [[id:issue-draft-h][#256]] [[id:issue-draft-i][#257]]
 :END:
@@ -342,6 +344,8 @@ Values worked out asynchronously (a note's scope, the lit tab, the rules, the in
 ** T2: Two ways to describe a change                                   :tension:
 :PROPERTIES:
 :ID: tension-t2
+:STATUS: direction
+:OPEN: splitting ~Rescan~ by reason and an explicit "events were lost" ([[https://github.com/andyp1xe1/orgarium/issues/250][#250]] [[https://github.com/andyp1xe1/orgarium/issues/258][#258]]); recognising the app's own echoes: [[id:item-6][item 6]], [[id:item-8][item 8]]
 :LANDS: [[id:item-6][item 6]] [[id:item-8][item 8]]
 :DRAFTS: [[id:issue-draft-a][#250]] [[id:issue-draft-b][#251]] [[id:issue-draft-j][#258]]
 :END:
@@ -351,6 +355,8 @@ The app tells its own changes precisely (~record_*~); outside changes arrive as 
 ** T3: Work and references outlive what holds them                     :tension:
 :PROPERTIES:
 :ID: tension-t3
+:STATUS: partly designed
+:OPEN: the rule "whatever holds a key hears when it goes" is not stated in the map; [[id:question-node-identity][a node's identity]] is open ([[https://github.com/andyp1xe1/orgarium/issues/259][#259]])
 :LANDS: [[id:item-6][item 6]] [[id:item-4b][4b]]
 :DRAFTS: [[id:issue-draft-k][#259]]
 :END:
@@ -360,6 +366,8 @@ A pending paste held by a tree that navigation drops, a drag dropped on a tab dy
 ** T4: A rule without a single door                                    :tension:
 :PROPERTIES:
 :ID: tension-t4
+:STATUS: direction
+:OPEN: the door itself, ~Fs~ and the job owner as the only writers: [[id:item-7][item 7]], [[id:item-6][item 6]]; "is this a note" ([[https://github.com/andyp1xe1/orgarium/issues/253][#253]]); [[https://github.com/andyp1xe1/orgarium/issues/255][#255]] is a stopgap
 :LANDS: [[id:queue-small-pr][the small PR]] [[id:pr-4a-4][4a PR 4]] [[id:item-6][item 6]] [[id:item-7][item 7]]
 :DRAFTS: [[id:issue-draft-e][#253]] [[id:issue-draft-g][#255]]
 :END:
@@ -369,6 +377,8 @@ Names unique ignoring case took three passes, each finding creators that skipped
 ** T5: No atomic step across a source and memory                           :tension:
 :PROPERTIES:
 :ID: tension-t5
+:STATUS: accepted
+:OPEN: none; item 6's note states where the source and memory disagree during a command
 :LANDS: [[id:item-6][item 6]]
 :END:
 
@@ -377,11 +387,25 @@ A move cannot wait after its rename, since disk and memory disagree until it com
 ** TB: The outside-world boundary                                      :tension:
 :PROPERTIES:
 :ID: tension-tb
+:STATUS: awaiting sign-off
+:OPEN: the map principle's wording (branch ~mirror-map-draft~, local); ~covers~ in [[id:pr-4a-4][4a PR 4]] ([[https://github.com/andyp1xe1/orgarium/issues/254][#254]]); whether a rescan after lost events makes the index partial ([[https://github.com/andyp1xe1/orgarium/issues/250][#250]])
 :LANDS: [[id:stance-mirror][the mirror stance]] [[id:pr-4a-4][4a PR 4]] [[id:item-4c][4c]] [[id:item-7][item 7]] [[id:item-8][item 8]]
 :DRAFTS: [[id:issue-draft-a][#250]] [[id:issue-draft-b][#251]] [[id:issue-draft-c][#252]] [[id:issue-draft-d][D]] [[id:issue-draft-f][#254]] [[id:issue-draft-j][#258]]
 :END:
 
 An outside source (today a folder on disk, through ~Fs~) reports its changes badly: events merge, arrive late or are lost; a watch can fail silently; some mounts send nothing; the app's writes come back as echoes; what a report means depends on other outside state; git and sync tools break the app's rules. Asks for [[id:stance-mirror][the mirror stance]].
+
+** WAIT [#B] Three architectural moves                                   :proposed:
+:PROPERTIES:
+:ID: three-moves
+:TENSIONS: [[id:tension-t1][T1]] [[id:tension-t2][T2]] [[id:tension-t3][T3]] [[id:tension-t4][T4]] [[id:tension-t5][T5]] [[id:tension-tb][TB]]
+:END:
+
+Proposed 2026-12-19, waiting for the owner: the six tensions collapse into three moves, each designed by a step already in the order of work.
+1. *One shape for state* (T1, TB): a mirror of an outside source is a derived value that can be pending or have lost track, so one design note covers both. Designed by [[id:step-value-state][a value and its state]], widened to mirrors, before [[id:item-8][item 8]].
+2. *One change vocabulary over stable identities* (T2, T3): typed changes from every source (created, written, removed, moved, events lost), keyed by a node's identity rather than its path. Designed by [[id:item-6][item 6]]'s note, with [[id:question-node-identity][a node's identity]].
+3. *One door for writes* (T4, T5): ~Fs~ and the job owner as the only writers, each enforcing the app's rules, with the window between a source and memory stated. Designed by [[id:item-7][item 7]] and item 6's queue.
+If the owner takes this framing: retitle [[id:step-value-state][a value and its state]] to cover mirrors, and have item 6's note name T2 and T3 as its goals.
 
 * Issues from the 19 Dec reviews
 :PROPERTIES:
