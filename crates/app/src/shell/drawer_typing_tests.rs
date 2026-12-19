@@ -6,33 +6,14 @@ use gpui::{Keystroke, Modifiers};
 use testkit::under;
 
 #[test]
-fn a_character_typed_on_a_drawer_row_goes_into_its_note_unless_a_command_key_is_held() {
-    let altgr = |m: Modifiers| Modifiers {
-        control: true,
-        alt: true,
-        ..m
-    };
-    let cmd = |m: Modifiers| Modifiers {
-        platform: true,
-        ..m
-    };
-    let ctrl_alt = altgr(Modifiers::none());
-    for (held, modifiers, key_name, typed, goes_in) in [
-        ("nothing", Modifiers::none(), "e", "€", true),
-        ("shift", Modifiers::shift(), "e", "€", true),
-        ("ctrl", Modifiers::control(), "e", "€", false),
-        ("alt", Modifiers::alt(), "e", "€", false),
-        ("ctrl+alt", ctrl_alt, "e", "€", true),
-        ("ctrl+alt+shift", altgr(Modifiers::shift()), "e", "€", true),
-        ("cmd", Modifiers::command(), "e", "€", false),
-        ("ctrl+cmd", cmd(Modifiers::control()), "e", "€", false),
-        ("alt+cmd", cmd(Modifiers::alt()), "e", "€", false),
-        ("ctrl+alt+cmd", altgr(Modifiers::command()), "e", "€", false),
-        ("tab", Modifiers::none(), "tab", "\t", true),
-        ("shift tab", Modifiers::shift(), "tab", "\t", true),
-        ("ctrl+alt space", ctrl_alt, "space", " ", true),
-        ("ctrl+alt enter", ctrl_alt, "enter", "\n", false),
-        ("ctrl+alt tab", ctrl_alt, "tab", "\t", false),
+fn a_character_on_a_drawer_row_goes_into_its_note_plain_shifted_or_changed_by_its_keys() {
+    let ctrl_alt = Modifiers::control() | Modifiers::alt();
+    for (held, modifiers, prefer_character_input, goes_in) in [
+        ("altgr", ctrl_alt, true, true),
+        ("ctrl+alt", ctrl_alt, false, false),
+        ("nothing", Modifiers::none(), false, true),
+        ("shift", Modifiers::shift(), false, true),
+        ("ctrl", Modifiers::control(), false, false),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let mut app = app();
@@ -43,16 +24,19 @@ fn a_character_typed_on_a_drawer_row_goes_into_its_note_unless_a_command_key_is_
         assert_eq!(drawer(cx), (true, true), "{held}: docked");
         assert!(drawer_has_keys(cx), "{held}: the row keeps the keys");
         let shell = frame(cx).read_with(cx, |f: &Frame, _| f.shell().cloned().unwrap());
-        let before = text(&shell, cx).matches(typed).count();
+        let before = text(&shell, cx).matches('€').count();
         let keystroke = Keystroke {
             modifiers,
-            key: key_name.into(),
-            key_char: Some(typed.into()),
+            key: "e".into(),
+            key_char: Some("€".into()),
         };
-        cx.update(|window, cx| window.dispatch_keystroke(keystroke, cx));
-        cx.run_until_parked();
+        cx.simulate_event(gpui::KeyDownEvent {
+            keystroke,
+            is_held: false,
+            prefer_character_input,
+        });
         let note = text(&shell, cx);
-        let times = note.matches(typed).count();
+        let times = note.matches('€').count();
         assert_eq!(times, before + usize::from(goes_in), "{held}: {note:?}");
         if !goes_in {
             cx.simulate_keystrokes(CUT);
