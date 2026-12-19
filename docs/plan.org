@@ -67,14 +67,14 @@ In order. Each entry links the heading it works on.
 
 (Proposed 2026-12-19.) *A small PR beside 4a*: the app's own case twins #255 and ~sync_drawer~ ending the rescope wait #256, with Neon's refined fix (the one-line version breaks ~settings_tests.rs:380-408~), plus the note fixes ~path-changes.org:123~ and ~config-owner.org:47~.
 
-** WAIT [#A] Sign-off of the mirror stance and the issues              :queue:proposed:
+** DONE [#A] Sign-off of the mirror stance and the issues              :queue:proposed:
 :PROPERTIES:
 :ID: queue-signoff
 :LINKS: [[id:stance-mirror][the mirror stance]] [[id:issue-drafts][issue drafts]]
-:BRANCH: index-changed (map draft: two local commits)
+:BRANCH: index-changed
 :END:
 
-(Proposed 2026-12-19.) *Sign-off of the mirror stance and the issues*: the map draft (two local commits on ~index-changed~, after its pushed ones) and issue drafts #250–#259 under [[id:issue-drafts][Issue drafts]]. Post the approved issues, replace the letters here and in the map with their numbers, then push. 2026-12-19: posted as #250–#259 ([D] held); the principle reframed by the owner (outside sources, not "the disk"); the map draft waits for the owner's read of the new wording.
+(Proposed 2026-12-19.) *Sign-off of the mirror stance and the issues*: the map draft (two local commits on ~index-changed~, after its pushed ones) and issue drafts #250–#259 under [[id:issue-drafts][Issue drafts]]. Post the approved issues, replace the letters here and in the map with their numbers, then push. 2026-12-19: posted as #250–#259 ([D] held); the principle reframed by the owner (outside sources, not "the disk"); the owner signed off the reworded principle the same day, and the map changes ride in #248.
 
 * Goal
 :PROPERTIES:
@@ -290,10 +290,10 @@ Noted 2026-12-19, before item 8's notes: *a value and its state* (T1, #257). A s
 :ID: stance-mirror
 :TENSIONS: [[id:tension-tb][TB]]
 :DRAFTS: [[id:issue-draft-a][#250]] [[id:issue-draft-b][#251]] [[id:issue-draft-c][#252]] [[id:issue-draft-d][D]] [[id:issue-draft-j][#258]]
-:MAP: docs/architecture.org principle "Outside sources are mirrored; where they live does not matter" (branch mirror-map-draft, local)
+:MAP: docs/architecture.org principle "Outside sources are mirrored; where they live does not matter" (with #248)
 :END:
 
-Noted 2026-12-19, *the mirror stance* (TB), which item 8's notes are designed against: the outside source is the truth and the index a mirror reconciled with it; a report of a change is a hint to look again, not a fact to apply. The app works on notes, notebooks, rules and settings; that they live in files on a disk is a happenstance of today's source, read and watched through ~runtime~ (item 7 puts it behind an ~Fs~ capability), so nothing above the code that reads and watches the source should care where they live (as Kubernetes controllers, git's index and Watchman work). (1) The mirror tracks what is dirty, by path or folder, and a notebook is complete only when nothing in it is dirty: an outside creation dirties its path #251, a folder event its folder, an overflow or a failed watch the notebook #250, #252. (2) Losing events is a signal of its own, like Watchman's "fresh instance" #250, #258. (3) The app's own echoes are harmless by design: the job owner (item 6) already applied them, and a check by file identity finds nothing new. (4) The app's rules are enforced on what it writes and tolerated on what it reads (~consistency.org~). (5) A source the app cannot watch says so in the window #252, [D]. With walks per folder (line "A new folder: walks just that folder"), a dirty folder is partial for milliseconds, which answers the objection that a partial rescan stalls moves. Spike first: what ~notify-debouncer-full~ and Watchman each give for lost events and file identity.
+Noted 2026-12-19, *the mirror stance* (TB), which item 8's notes are designed against: the outside source is the truth and the index a mirror reconciled with it; a report of a change is a hint to look again, not a fact to apply. The app works on notes, notebooks, rules and settings; that they live in files on a disk is a happenstance of today's source, read and watched through ~runtime~ (item 7 puts it behind an ~Fs~ capability), so nothing above the code that reads and watches the source should care where they live. (1) The mirror tracks what is dirty, by path or folder, and a notebook is complete only when nothing in it is dirty: an outside creation dirties its path #251, a folder event its folder, an overflow or a failed watch the notebook #250, #252. (2) Losing events is a signal of its own, like Watchman's "fresh instance" #250, #258. (3) The app's own echoes are harmless by design: the job owner (item 6) already applied them, and a check by file identity finds nothing new. (4) The app's rules are enforced on what it writes and tolerated on what it reads (~consistency.org~). (5) A source the app cannot watch says so in the window #252, [D]. With walks per folder (line "A new folder: walks just that folder"), a dirty folder is partial for milliseconds, which answers the objection that a partial rescan stalls moves. Spike first: what ~notify-debouncer-full~ and Watchman each give for lost events and file identity.
 
 *** TODO [#C] Git-aware bursts, an optional speed-up                    :followup:boundary:
 :PROPERTIES:
@@ -387,8 +387,8 @@ A move cannot wait after its rename, since disk and memory disagree until it com
 ** TB: The outside-world boundary                                      :tension:
 :PROPERTIES:
 :ID: tension-tb
-:STATUS: awaiting sign-off
-:OPEN: the map principle's wording (branch ~mirror-map-draft~, local); ~covers~ in [[id:pr-4a-4][4a PR 4]] ([[https://github.com/andyp1xe1/orgarium/issues/254][#254]]); whether a rescan after lost events makes the index partial ([[https://github.com/andyp1xe1/orgarium/issues/250][#250]])
+:STATUS: principle signed off; its decisions open
+:OPEN: ~covers~ in [[id:pr-4a-4][4a PR 4]] ([[https://github.com/andyp1xe1/orgarium/issues/254][#254]]); whether a rescan after lost events makes the index partial ([[https://github.com/andyp1xe1/orgarium/issues/250][#250]])
 :LANDS: [[id:stance-mirror][the mirror stance]] [[id:pr-4a-4][4a PR 4]] [[id:item-4c][4c]] [[id:item-7][item 7]] [[id:item-8][item 8]]
 :DRAFTS: [[id:issue-draft-a][#250]] [[id:issue-draft-b][#251]] [[id:issue-draft-c][#252]] [[id:issue-draft-d][D]] [[id:issue-draft-f][#254]] [[id:issue-draft-j][#258]]
 :END:
