@@ -5,6 +5,7 @@ use super::registry::{recent, set_bin_for_test, set_recent_file_for_test};
 use super::report_tests::alerted;
 use super::tests::{app, real, under};
 use gpui::{Entity, TestAppContext, VisualTestContext};
+use runtime::test_support::delta::change_to;
 use runtime::{CanonicalPath, WatchEvent};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -447,9 +448,13 @@ fn copy_link_links_by_id_when_a_note_has_one_and_else_by_its_file() {
         path: release.clone(),
         modified: None,
     };
-    let unread = unread_only(&work, walked);
+    let (read, unread) = (
+        notebook.read_with(cx, |n, _| n.snapshot()),
+        unread_only(&work, walked),
+    );
+    let unread = std::sync::Arc::new(unread);
     cx.write_to_clipboard(gpui::ClipboardItem::new_string(String::new()));
-    notebook.update(cx, |_, cx| cx.emit(std::sync::Arc::new(unread)));
+    notebook.update(cx, |_, cx| cx.emit(change_to(&read, unread.clone())));
     assert_eq!(
         copy(&release, cx).as_deref(),
         Some("[[id:rel-1][Release checklist]]"),
@@ -461,9 +466,9 @@ fn copy_link_links_by_id_when_a_note_has_one_and_else_by_its_file() {
         path: gone.clone(),
         modified: None,
     };
-    let unread = unread_only(&work, walked);
+    let gone_unread = std::sync::Arc::new(unread_only(&work, walked));
     cx.write_to_clipboard(gpui::ClipboardItem::new_string(String::new()));
-    notebook.update(cx, |_, cx| cx.emit(std::sync::Arc::new(unread)));
+    notebook.update(cx, |_, cx| cx.emit(change_to(&unread, gone_unread)));
     let copied = copy(&gone, cx).unwrap_or_default();
     assert!(
         copied.is_empty(),

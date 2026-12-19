@@ -1,3 +1,4 @@
+use crate::changed::IndexChanged;
 use crate::io::unblock;
 pub use crate::live_index::{Arrivals, LiveIndex};
 use crate::path::CanonicalPath;
@@ -41,7 +42,7 @@ pub struct Notebook {
     complete_waiters: Vec<async_channel::Sender<Complete>>,
 }
 
-impl EventEmitter<Arc<Index>> for Notebook {}
+impl EventEmitter<IndexChanged> for Notebook {}
 
 impl Notebook {
     pub fn open(
@@ -124,6 +125,14 @@ impl Notebook {
 
     pub fn scope(&self) -> &Scope {
         &self.scope
+    }
+
+    pub fn covers(&self, path: &Path) -> Option<bool> {
+        let rules_read = matches!(self.scope, Scope::Loose(_)) || self.index.walked();
+        match self.filter.covers(path, false) {
+            false => Some(false),
+            true => rules_read.then_some(true),
+        }
     }
 
     pub(crate) fn filter(&self) -> Arc<Filter> {
@@ -408,14 +417,14 @@ impl Notebook {
     }
 
     fn publish(&mut self, cx: &mut Context<Self>) {
-        let snap = self.index.snapshot();
-        self.snapshot = Arc::clone(&snap);
-        if let Some(complete) = snap.complete() {
+        let changed = self.index.take_delta();
+        self.snapshot = Arc::clone(&changed.snapshot);
+        if let Some(complete) = self.snapshot.complete() {
             for tx in self.complete_waiters.drain(..) {
                 _ = tx.try_send(complete.clone());
             }
         }
-        cx.emit(snap);
+        cx.emit(changed);
     }
 }
 

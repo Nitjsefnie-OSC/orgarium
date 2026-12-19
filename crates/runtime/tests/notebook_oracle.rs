@@ -3,8 +3,9 @@ use gpui::{AppContext, TestAppContext};
 use notebook::{Complete, Index, Note, Progress, Scope};
 use notify::event::{CreateKind, DataChange, Event, EventKind, ModifyKind, RemoveKind, RenameMode};
 use runtime::test_support::IoPause;
+use runtime::test_support::delta::check_delta;
 use runtime::{
-    CanonicalPath, DiskState, DocumentStore, Input, NoteReader, Notebook, StoreEvent,
+    CanonicalPath, DiskState, DocumentStore, IndexChanged, Input, NoteReader, Notebook, StoreEvent,
     WATCH_DEBOUNCE, WatchEvent, WatchSource, hash_bytes,
 };
 use std::fs;
@@ -80,6 +81,17 @@ async fn seeded_random_fs_mutations_match_fresh_index_scan(cx: &mut TestAppConte
                 WatchSource::Channel(rx),
                 cx,
             )
+        });
+        let last = Arc::new(Mutex::new((nb.read_with(cx, |n, _| n.snapshot()), None)));
+        let seen = Arc::clone(&last);
+        let _deltas = cx.update(|cx| {
+            cx.subscribe(&nb, move |_, e: &IndexChanged, _| {
+                let mut seen = seen.lock().unwrap();
+                if let Err(err) = check_delta(&seen.0, e) {
+                    seen.1.get_or_insert(err);
+                }
+                seen.0 = Arc::clone(&e.snapshot);
+            })
         });
         cx.run_until_parked();
 
@@ -247,7 +259,14 @@ async fn seeded_random_fs_mutations_match_fresh_index_scan(cx: &mut TestAppConte
             cx.executor().advance_clock(WATCH_DEBOUNCE);
             cx.run_until_parked();
             let snap = nb.read_with(cx, |n, _| n.snapshot());
-            assert_matches_scan(&root, &snap, &format!("seed={seed} step={step}"));
+            let ctx = format!("seed={seed} step={step}");
+            let (emitted, err) = last.lock().unwrap().clone();
+            assert_eq!(err, None, "{ctx}: a change disagrees with its snapshots");
+            assert!(
+                Arc::ptr_eq(&emitted, &snap),
+                "{ctx}: every snapshot emitted"
+            );
+            assert_matches_scan(&root, &snap, &ctx);
         }
     }
 }
@@ -424,10 +443,10 @@ async fn stale_save_event_cannot_overwrite_newer_watcher_refresh(cx: &mut TestAp
         let log = Arc::clone(&seen);
         let probe = file.clone();
         let _sub = cx.update(|cx| {
-            cx.subscribe(&nb, move |_, snap: &Arc<Index>, _| {
+            cx.subscribe(&nb, move |_, e: &IndexChanged, _| {
                 log.lock()
                     .unwrap()
-                    .push(snap.title_of("file:a.org", &probe));
+                    .push(e.snapshot.title_of("file:a.org", &probe));
             })
         });
 

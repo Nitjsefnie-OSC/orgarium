@@ -103,22 +103,19 @@ impl Core {
             .find(|p| crate::same_name(p, path))
     }
 
+    fn file(&self, path: &Path) -> Option<&Note> {
+        let start = self.notes.partition_point(|n| n.path.as_path() < path);
+        let mut at = self.notes[start..].iter().take_while(|n| n.path == path);
+        at.find(|n| !n.heading).map(|n| n.as_ref())
+    }
+
     fn title_of(&self, target: &str, from: &Path) -> Option<String> {
         match parse_link(target, from)? {
             LinkTarget::Id(id) => {
                 let &i = self.maps().by_id.get(&id.to_ascii_lowercase())?;
                 Some(self.notes[i].title.clone())
             }
-            LinkTarget::File { path, .. } => {
-                let start = self
-                    .notes
-                    .partition_point(|n| n.path.as_path() < path.as_path());
-                self.notes[start..]
-                    .iter()
-                    .take_while(|n| n.path == path)
-                    .find(|n| !n.heading)
-                    .map(|n| n.title.clone())
-            }
+            LinkTarget::File { path, .. } => self.file(&path).map(|n| n.title.clone()),
             LinkTarget::External(_) => None,
         }
     }
@@ -216,6 +213,20 @@ impl Index {
         };
         let read = self.core().files().map(Entry::Read);
         read.chain(unread.iter().map(Entry::Unread))
+    }
+
+    pub fn entry(&self, path: &Path) -> Option<Entry<'_>> {
+        if let Some(note) = self.core().file(path) {
+            return Some(Entry::Read(note));
+        }
+        let Inner::Partial(p) = &self.0 else {
+            return None;
+        };
+        let i = p.unread.partition_point(|l| l.path.as_path() < path);
+        p.unread
+            .get(i)
+            .filter(|l| l.path == path)
+            .map(Entry::Unread)
     }
 
     pub fn folders_so_far(&self) -> &[PathBuf] {

@@ -1,10 +1,10 @@
 #![allow(clippy::disallowed_types, clippy::disallowed_methods, reason = "tests")]
 use gpui::{AppContext, TestAppContext};
-use notebook::{Complete, Entry, Index, Progress, Scope, notes_in};
+use notebook::{Complete, Entry, Progress, Scope, notes_in};
 use runtime::test_support::IoPause;
 use runtime::{
-    CanonicalPath, DiskState, DocumentStore, Input, LiveIndex, NoteReader, Notebook, WatchEvent,
-    WatchSource, hash_bytes,
+    CanonicalPath, DiskState, DocumentStore, IndexChanged, Input, LiveIndex, NoteReader, Notebook,
+    WatchEvent, WatchSource, hash_bytes,
 };
 use std::collections::HashSet;
 use std::fs;
@@ -109,7 +109,8 @@ async fn background_scan_lists_every_note_from_the_walk_then_reads_them_in_batch
     let updates = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&updates);
     let _sub = cx.update(|cx| {
-        cx.subscribe(&nb, move |_, snap: &Arc<Index>, _| {
+        cx.subscribe(&nb, move |_, e: &IndexChanged, _| {
+            let snap = &e.snapshot;
             log.lock()
                 .unwrap()
                 .push((snap.read_so_far().len(), snap.progress()));
@@ -178,7 +179,7 @@ async fn update_from_doc_skips_republish_on_body_only_edit(cx: &mut TestAppConte
     let publishes = Arc::new(Mutex::new(0usize));
     let count = Arc::clone(&publishes);
     let _sub = cx.update(|cx| {
-        cx.subscribe(&nb, move |_, _: &Arc<Index>, _| {
+        cx.subscribe(&nb, move |_, _: &IndexChanged, _| {
             *count.lock().unwrap() += 1;
         })
     });
