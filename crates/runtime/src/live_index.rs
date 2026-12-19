@@ -169,6 +169,10 @@ impl LiveIndex {
         self.first == FirstScan::Walking(Some(scan_gen))
     }
 
+    pub fn walked(&self) -> bool {
+        !matches!(self.first, FirstScan::Walking(_))
+    }
+
     pub fn progress(&self) -> Progress {
         let unread = || (self.files.values()).any(|(_, s)| matches!(s, State::Listed(_)));
         match self.first {

@@ -12,6 +12,7 @@ pub struct Changed<K, S> {
 }
 
 impl<K, S> Changed<K, S> {
+    /// No key changed; the snapshot may still differ (an index's progress, folders or other files).
     pub fn is_empty(&self) -> bool {
         self.added.is_empty() && self.removed.is_empty() && self.updated.is_empty()
     }

@@ -37,7 +37,7 @@ fn pick_file(rng: &mut Rng, root: &Path) -> PathBuf {
     root.join(rng.pick(&DIRS)).join(rng.pick(&NAMES))
 }
 
-fn scan_step(idx: &mut LiveIndex, scan: &mut Option<Scan>, rng: &mut Rng, root: &Path) {
+fn scan_step(idx: &mut LiveIndex, scan: &mut Option<Scan>, rng: &mut Rng, root: &Path) -> bool {
     let Some(s) = scan else {
         let at = idx.next_gen();
         idx.begin_scan(at);
@@ -49,10 +49,10 @@ fn scan_step(idx: &mut LiveIndex, scan: &mut Option<Scan>, rng: &mut Rng, root: 
                 modified: Some(modified),
             })
             .collect();
-        idx.list(at, &entries);
+        let changed = idx.list(at, &entries);
         let (listed, gone) = (listed.into_iter().collect(), Vec::new());
         *scan = Some(Scan { at, listed, gone });
-        return;
+        return changed;
     };
     if s.listed.is_empty() || rng.one_in(4) {
         let seen: HashSet<PathBuf> = s
@@ -61,32 +61,32 @@ fn scan_step(idx: &mut LiveIndex, scan: &mut Option<Scan>, rng: &mut Rng, root: 
             .filter(|p| !s.gone.contains(p))
             .cloned()
             .collect();
-        idx.finish_scan(s.at, &seen);
+        let changed = idx.finish_scan(s.at, &seen);
         *scan = None;
-        return;
+        return changed;
     }
     let path = s.listed[rng.below(s.listed.len())].clone();
     match rng.one_in(5) {
         true => {
             s.gone.push(path.clone());
-            idx.apply_changes(s.at, Vec::new(), vec![path]);
+            idx.apply_changes(s.at, Vec::new(), vec![path])
         }
         false => {
             let notes = parsed(&path, &format!("Scan {}", rng.below(3)), rng.one_in(3));
-            idx.apply_changes(s.at, vec![(path, notes)], Vec::new());
+            idx.apply_changes(s.at, vec![(path, notes)], Vec::new())
         }
     }
 }
 
-fn mutate(idx: &mut LiveIndex, scan: &mut Option<Scan>, rng: &mut Rng, root: &Path) {
+fn mutate(idx: &mut LiveIndex, scan: &mut Option<Scan>, rng: &mut Rng, root: &Path) -> bool {
     match rng.below(8) {
         0 | 1 => {
             let path = pick_file(rng, root);
             let notes = parsed(&path, &format!("T{}", rng.below(3)), rng.one_in(3));
-            idx.upsert(path, notes);
+            idx.upsert(path, notes)
         }
-        2 => _ = idx.remove(pick_file(rng, root)),
-        3 => _ = idx.list_arrived(&[pick_file(rng, root)]),
+        2 => idx.remove(pick_file(rng, root)),
+        3 => idx.list_arrived(&[pick_file(rng, root)]),
         4 => {
             let (from, to) = match rng.one_in(2) {
                 true => (pick_file(rng, root), pick_file(rng, root)),
@@ -96,12 +96,13 @@ fn mutate(idx: &mut LiveIndex, scan: &mut Option<Scan>, rng: &mut Rng, root: &Pa
                 ),
             };
             let keep = rng.one_in(4);
-            _ = idx.moved(&from, &to, |p| !keep || p.starts_with(root.join("sub")));
+            idx.moved(&from, &to, |p| !keep || p.starts_with(root.join("sub")))
+                .0
         }
-        5 => _ = idx.remove_under(&root.join(rng.pick(&DIRS[1..]))),
+        5 => idx.remove_under(&root.join(rng.pick(&DIRS[1..]))),
         6 => match rng.one_in(2) {
-            true => _ = idx.add_folder(root.join(rng.pick(&DIRS[1..]))),
-            false => _ = idx.mark_other(root.join("pic.png"), rng.one_in(2)),
+            true => idx.add_folder(root.join(rng.pick(&DIRS[1..]))),
+            false => idx.mark_other(root.join("pic.png"), rng.one_in(2)),
         },
         _ => scan_step(idx, scan, rng, root),
     }
@@ -114,19 +115,27 @@ fn a_drained_change_turns_the_last_snapshot_into_the_next_after_any_burst() {
         let mut rng = Rng::new(seed as u64 + 7);
         let mut idx = LiveIndex::new(Scope::Folder(root.clone()));
         let mut last: Arc<Index> = idx.snapshot();
-        let mut scan = None;
+        let (mut scan, mut said_changed) = (None, false);
         for step in 0..60 {
-            mutate(&mut idx, &mut scan, &mut rng, &root);
-            if step == 59 || rng.one_in(3) {
+            said_changed |= mutate(&mut idx, &mut scan, &mut rng, &root);
+            if step < 59 && rng.one_in(3) {
                 let change = idx.take_delta();
                 if let Err(e) = check_delta(&last, &change) {
                     panic!("seed={seed} step={step}: {e}");
                 }
-                last = change.snapshot;
+                let quiet = !said_changed;
+                assert!(
+                    !quiet || change.is_empty(),
+                    "seed={seed} step={step}: a change no write reported"
+                );
+                (last, said_changed) = (change.snapshot, false);
             }
         }
+        let change = idx.take_delta();
+        check_delta(&last, &change).unwrap_or_else(|e| panic!("seed={seed} last: {e}"));
+        let again = idx.take_delta();
         assert!(
-            idx.take_delta().is_empty(),
+            again.is_empty(),
             "seed={seed}: a drain leaves nothing behind"
         );
     }
@@ -189,7 +198,11 @@ async fn the_walk_adds_listed_notes_and_the_reads_update_them(cx: &mut TestAppCo
     let last = events.last().unwrap();
     assert!(
         last.is_empty() && last.snapshot.complete().is_some(),
-        "read: {last:?}"
+        "read: {:?} +{:?} -{:?} ~{:?}",
+        last.snapshot.progress(),
+        last.added,
+        last.removed,
+        last.updated
     );
 }
 
@@ -351,4 +364,21 @@ async fn a_notebook_covers_its_tracked_notes_only(cx: &mut TestAppContext) {
     }
     let outside = root.parent().unwrap().join("elsewhere.org");
     assert_eq!(nb.read_with(cx, |n, _| n.covers(&outside)), Some(false));
+}
+
+#[gpui::test]
+async fn a_loose_note_is_covered_at_once_and_its_neighbours_are_not(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = runtime::canonicalize(dir.path()).unwrap();
+    let note = root.join("loose.org");
+    fs::write(&note, "#+title: Loose\n").unwrap();
+    let store = cx.new(|_| DocumentStore::new());
+    let (_tx, rx) = async_channel::unbounded();
+    let scope = Scope::Loose(note.clone());
+    let nb = cx.update(|cx| Notebook::open(scope, store, WatchSource::Channel(rx), cx));
+    let covers = |p: &Path, cx: &mut TestAppContext| nb.read_with(cx, |n, _| n.covers(p));
+    assert_eq!(covers(&note, cx), Some(true), "no rules to wait for");
+    assert_eq!(covers(&root.join("other.org"), cx), Some(false));
+    cx.run_until_parked();
+    assert_eq!(covers(&note, cx), Some(true));
 }
