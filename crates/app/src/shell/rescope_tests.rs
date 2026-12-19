@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 fn repo_note(root: &Path, at: &str) -> PathBuf {
-    let note = root.join(at);
+    let note = at.split('/').fold(root.to_path_buf(), |p, part| p.join(part));
     fs::create_dir_all(note.parent().unwrap().join(".git")).unwrap();
     fs::write(&note, "#+title: Note\n").unwrap();
     note
