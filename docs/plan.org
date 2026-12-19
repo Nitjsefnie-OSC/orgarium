@@ -128,10 +128,9 @@ Merged. Two review rounds that did not read the note found seven bugs, all fixed
 **** NEXT [#A] PR 3: NotebookTree on the snapshot and LiveOrder        :pr:
 :PROPERTIES:
 :ID: pr-4a-3
-:BRANCH: notebook-tree-live
 :END:
 
-Next. Its branch starts from main after #274.
+Next.
 
 ***** TODO [#A] A move leaves three things on the old path               :followup:
 :PROPERTIES:
