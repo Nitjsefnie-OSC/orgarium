@@ -1,16 +1,20 @@
 #+title: The service primitive (item 8)
 
-A brief and target, not a design note yet, moved from the plan on 2026-12-19. Item 8's spikes and design notes replace it: the primitive, the tree service and the indexer. The merge of outside changes is [[https://github.com/andyp1xe1/orgarium/issues/56][#56]].
+A brief and target, not a design note yet. Item 8's spikes and design notes replace it: the primitive, the tree service and the indexer. The merge of outside changes is [[https://github.com/andyp1xe1/orgarium/issues/56][#56]].
 
 
 
 * The item
 
+A service is a task that owns its state, takes messages, does blocking work through ~unblock~, and publishes snapshots and changes ([[https://github.com/andyp1xe1/orgarium/issues/222][#222]], [[https://github.com/andyp1xe1/orgarium/issues/223][#223]], [[https://github.com/andyp1xe1/orgarium/issues/225][#225]]). The tree service and the indexer are services. Messages carry plain data, never entity handles or closures, so a remote client stays possible.
 
+*Buffers come first* ([[https://github.com/andyp1xe1/orgarium/issues/148][#148]], [[https://github.com/andyp1xe1/orgarium/issues/58][#58]]). A buffer owns an open note's text, parsed document and undo history. A page is a view of it, and ~NoteState~ is its save policy. A reload from disk is one undoable step, and with unsaved edits it is a three-way merge against ~NoteState~'s base text ([[https://github.com/andyp1xe1/orgarium/issues/56][#56]]). The buffer's owner also keeps unsaved text across a crash ([[https://github.com/andyp1xe1/orgarium/issues/62][#62]]). The indexer takes an open note's entry from its buffer and never reads it from disk.
+
+Two spikes come first: the service's shape, and whether the store and the index can share one read of a file. Then design notes for the service, the tree service and the indexer. They also fix the open note feeding the index three ways, disk calls on the UI thread, a save reported done that wrote nothing ([[https://github.com/andyp1xe1/orgarium/issues/196][#196]]), and notebooks kept alive by views instead of the registry.
 
 * A value and its state, mirrors included
 
-Noted 2026-12-19, before item 8's notes: *a value and its state* (T1, #257). A short spike comes first, on whether a library or GPUI pattern covers it. Then a design note on publishing a derived value with what it was derived from and whether it is settled, pending, or has lost track. With that, every reader waits, does without, or shows the last good value in the same way. The tree service, the indexer and the rescope use it (~awaiting_rescope~ #256, ~LoadedNote~'s config, ~covers~, ~FirstScan~, ~pending_refresh~). Widened 2026-12-19 by [[id:three-moves][the three moves]] (move 1). A mirror of an outside source (the disk, the config) is such a value, pending or having lost track (#250), so this note covers both. Its spike tries the shape on #256 and #250 first.
+*A value and its state* (T1, #257) comes before item 8's notes. A short spike comes first, on whether a library or GPUI pattern covers it. Then a design note on publishing a derived value with what it was derived from and whether it is settled, pending, or has lost track. With that, every reader waits, does without, or shows the last good value in the same way. The tree service, the indexer and the rescope use it (~awaiting_rescope~ #256, ~LoadedNote~'s config, ~covers~, ~FirstScan~, ~pending_refresh~). A mirror of an outside source (the disk, the config) is such a value, pending or having lost track (#250), so this note covers both ([[id:three-moves][move 1]]). Its spike tries the shape on #256 and #250 first.
 
 ** The drawer reads the shell's rescope state
 
@@ -22,7 +26,7 @@ From #260's architecture review. The drawer waits for ~Rescoped~. So every place
 
 * The mirror stance
 
-Noted 2026-12-19, *the mirror stance* (TB), which item 8's notes are designed against. The outside source is the truth, and the index is a mirror reconciled with it. A report of a change is a hint to look again, not a fact to apply. The app works on notes, notebooks, rules and settings. That they live in files on a disk is a happenstance of today's source, which ~runtime~ reads and watches (item 7 puts it behind an ~Fs~ capability). So nothing above the code that reads and watches the source should care where they live. (1) The mirror tracks what is dirty, by path or folder. A notebook is complete only when nothing in it is dirty. An outside creation dirties its path #251, a folder event dirties its folder, and an overflow or a failed watch dirties the notebook #250, #252. (2) Losing events is a signal of its own, like Watchman's "fresh instance" #250, #258. (3) The app's own echoes are harmless by design. The job owner (item 6) already applied them, and a check by file identity finds nothing new. (4) The app's rules are enforced on what it writes and tolerated on what it reads (~consistency.org~). (5) A source the app cannot watch says so in the window #252, #265. With walks per folder (line "A new folder: walks just that folder"), a dirty folder is partial for milliseconds. That answers the objection that a partial rescan stalls moves. A spike comes first, on what ~notify-debouncer-full~ and Watchman each give for lost events and file identity.
+*The mirror stance* (TB): item 8's notes are designed against it. The outside source is the truth, and the index is a mirror reconciled with it. A report of a change is a hint to look again, not a fact to apply. The app works on notes, notebooks, rules and settings. That they live in files on a disk is a happenstance of today's source, which ~runtime~ reads and watches (item 7 puts it behind an ~Fs~ capability). So nothing above the code that reads and watches the source should care where they live. (1) The mirror tracks what is dirty, by path or folder. A notebook is complete only when nothing in it is dirty. An outside creation dirties its path #251, a folder event dirties its folder, and an overflow or a failed watch dirties the notebook #250, #252. (2) Losing events is a signal of its own, like Watchman's "fresh instance" #250, #258. (3) The app's own echoes are harmless by design. The job owner (item 6) already applied them, and a check by file identity finds nothing new. (4) The app's rules are enforced on what it writes and tolerated on what it reads (~consistency.org~). (5) A source the app cannot watch says so in the window #252, #265. With walks per folder (line "A new folder: walks just that folder"), a dirty folder is partial for milliseconds. That answers the objection that a partial rescan stalls moves. A spike comes first, on what ~notify-debouncer-full~ and Watchman each give for lost events and file identity.
 
 * Git-aware bursts, an optional speed-up
 
@@ -30,21 +34,15 @@ Optional, after the mirror stance works without it. A ~git switch~, ~pull~ or ~c
 
 * Notebooks on mounts that send no events
 
-The decision is in [[https://github.com/andyp1xe1/orgarium/issues/265][#265]]. From the plan:
+[[https://github.com/andyp1xe1/orgarium/issues/265][#265]] describes the problem: the watcher hears no edits made elsewhere on a network mount.
 
-Some file systems deliver no change events for edits made elsewhere. An ~sshfs~ mount does not see changes made on the server, and other FUSE and network mounts behave the same way. A notebook there is walked once and then only sees the app's own changes. Nothing tells the user that edits made elsewhere will not appear.
+- *Notice.* The app detects such a mount from its file system type when the notebook opens. A local ~fuseblk~ disk such as ntfs-3g is not one.
+- *Show.* The tab carries an ssh or network icon, blue while polled and gray while not.
+- *Ask once.* A modal asks whether to poll the notebook or check it on save. Checking on save brings the index up to date and merges an open note through the buffers note ([[https://github.com/andyp1xe1/orgarium/issues/56][#56]]).
+- *Poll after saving.* A poll runs only once typing has stopped and the autosave is done.
+- *Keep the choice* per notebook in the config, and later in a settings screen ([[https://github.com/andyp1xe1/orgarium/issues/266][#266]]).
 
-Map: /Watcher/ ("a copy of an outside source says when it has lost track"). The plan (item 8) leaves polling for "only if someone needs it".
-
-Done when the app either detects such a mount and says the notebook is not watched and how to refresh it, or polls it. Which of the two needs a decision first.
-
-Decided 2026-12-19 by the owner: the app notices such a mount and lets the user choose. The system watcher is not enough, because inotify and FSEvents report only changes made through the local kernel, and so does ReadDirectoryChangesW except over SMB. So a watch on ~sshfs~, NFS or CIFS is added without error and never reports an edit made on the server. Polling (notify's ~PollWatcher~) is cheap to build. But on such a mount every poll costs a round trip per file and folder, and ~sshfs~'s attribute cache can hide a change until it expires.
-- *Notice:* when a notebook opens, detect from its file system type a mount whose changes can come from elsewhere. On Linux that is a network-backed FUSE file system (~fuse.sshfs~, ~fuse.rclone~ and the like), NFS, CIFS, and 9p or virtiofs (a virtual machine's shared folder). macOS and Windows have their own. Never FUSE as such. A ~fuseblk~ disk (ntfs-3g, exFAT) is local. Its changes go through this machine's kernel, and the watcher hears them. Checked 2026-12-19 on the owner's ~/mnt/shared~.
-- *Show:* a remote notebook's tab carries a corner icon, ssh or network, blue while polled and gray while not.
-- *Ask once:* the first time such a notebook opens, a modal tells the user its outside edits will not arrive by themselves and asks: poll it, or check and reconcile on save. Saving already refuses to overwrite a note changed on disk (~expected_base~, ~note_state.rs~). Reconciling on save also catches the notebook's index up from the source. It merges an open note with unsaved edits, rather than offering only Reload or Keep mine (#56, in [[id:item-8][item 8]]'s buffers note).
-- *Poll cheaply, after saving* (the owner, the same day): a poll waits while the user types. It runs once typing has stopped and the autosave is done, so it never races an edit.
-- *Edit later:* the choice is kept per notebook in the config, and in a settings screen once one exists ([[https://github.com/andyp1xe1/orgarium/issues/266][#266]], a feature not yet in the order of work).
-Item 8's spike confirms the detection, local FUSE disks included. It also measures a poll on a real ~sshfs~ mount, before its design note picks the interval and the reconcile. The icon and the modal follow the mirror stance, in which a copy of an outside source says when it has lost track.
+Item 8's spike confirms the detection and measures a poll on a real ~sshfs~ mount.
 
 * Target design
 

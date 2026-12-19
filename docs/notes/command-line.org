@@ -1,5 +1,11 @@
 #+title: The command line, revised (item 10)
 
-A brief, not a design note yet, moved from the plan on 2026-12-19. Item 10's survey and design note replace it.
+A brief, not a design note yet. Item 10's survey and design note replace it.
 
-Noted 2026-12-19 by the owner, after items 6 to 8. What ~orgarium PATH...~ does for each kind of path: a note, a file that is not ~.org~ (#253's loose case), a folder, a path that does not exist (today it becomes an empty note), a path inside or outside a notebook. Today the app takes every argument as a note (~crates/app/src/cli.rs~). A folder handed to a running app fails there with "Is a directory" in that app's log, while the terminal reports success. With no app running, it reads as "could not start". Also: errors reach the terminal even when a running app opens the paths; whether ~ORGARIUM_STANDALONE~ (~main.rs:76~, used only by ~tools/ui~ to run a second app under Xvfb) stays a development switch, becomes a flag, or goes; how ~-d~ and ~-f~ fit. A short survey of today's behaviour comes first, then a design note, since it touches the single-instance handoff and loose notebooks.
+* The item
+
+After items 6 to 8. It decides what ~orgarium PATH...~ does for a note, a file that is not ~.org~ ([[https://github.com/andyp1xe1/orgarium/issues/253][#253]]), a folder, a missing path, and a path inside or outside a notebook.
+
+Today ~cli.rs~ takes every argument as a note, and a missing path becomes an empty note. A folder sent to a running app fails in that app's log while the terminal reports success. Errors should reach the terminal. The Windows launcher's timeout ([[https://github.com/andyp1xe1/orgarium/issues/106][#106]]) and the flaky instance test ([[https://github.com/andyp1xe1/orgarium/issues/126][#126]]) come from the same handoff.
+
+It also decides whether ~ORGARIUM_STANDALONE~ stays a development switch, becomes a flag or goes, and how ~-d~ and ~-f~ fit. A survey of today's behaviour comes first, then a design note.
