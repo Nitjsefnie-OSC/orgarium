@@ -306,7 +306,7 @@ In [[id:item-8][item 8]].
 
 In [[id:item-8][item 8]].
 
-** TODO [#A] #253 A loose note that isn't .org is indexed but not counted as covered :issue:
+** TODO [#A] #253 A note ending in .ORG or .Org is not counted as a note :issue:
 :PROPERTIES:
 :ID: issue-draft-e
 :ISSUE: [[https://github.com/andyp1xe1/orgarium/issues/253][#253]]
