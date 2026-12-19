@@ -28,6 +28,8 @@ fn a_character_typed_on_a_drawer_row_goes_into_its_note_unless_a_command_key_is_
         ("ctrl+cmd", cmd(Modifiers::control()), "e", "€", false),
         ("alt+cmd", cmd(Modifiers::alt()), "e", "€", false),
         ("ctrl+alt+cmd", altgr(Modifiers::command()), "e", "€", false),
+        ("tab", Modifiers::none(), "tab", "\t", true),
+        ("shift tab", Modifiers::shift(), "tab", "\t", true),
         ("ctrl+alt enter", ctrl_alt, "enter", "\n", false),
         ("ctrl+alt tab", ctrl_alt, "tab", "\t", false),
     ] {
