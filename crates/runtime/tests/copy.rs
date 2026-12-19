@@ -34,7 +34,7 @@ fn a_taken_name_gets_the_first_free_number_before_a_file_s_extension() {
 fn a_copied_note_gets_new_ids_and_keeps_every_other_line() {
     let text = concat!(
         "\n:PROPERTIES:\r\n:ID: a\r\n:END:\r\n#+title: T\n\n",
-        "* H\n  :properties:\n  :CUSTOM_ID: k\n  :id:   b\n  :END:\n",
+        "* H\n  :properties:\n  :CUSTOM_ID: k\n\t:id:   b\n  :END:\n",
         "The :ID: here stays.\n:ID: c stays too.\n:LOGBOOK:\n:ID: f\n:END:\n",
         "#+begin_src org\n:PROPERTIES:\n:ID: d\n:END:\n#+end_src\n",
         "#+begin_example\n  :ID: e\n#+end_example\n",
@@ -53,7 +53,7 @@ fn a_copied_note_gets_new_ids_and_keeps_every_other_line() {
         assert!(key.eq_ignore_ascii_case(":ID:") && uuid_like(id), "{line}");
     }
     assert_eq!(copy.matches("\r\n").count(), 3, "line ends kept");
-    assert!(copy.contains("\n  :id: "), "indent and key kept");
+    assert!(copy.contains("\n\t:id: "), "indent and key kept");
 }
 
 fn uuid_like(id: &str) -> bool {
