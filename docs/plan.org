@@ -58,11 +58,12 @@ In order. Each entry links the heading it works on.
 
 *4b's design note*, from ~view-state.org~, after 4a lands.
 
-** DOING [#A] A small PR beside 4a                                      :queue:proposed:
+** REVIEW [#A] A small PR beside 4a                                     :queue:proposed:
 :PROPERTIES:
 :ID: queue-small-pr
-:BRANCH: own-case-twins (local, from main; written by a background agent 2026-12-19, committed locally, not pushed)
-:NEXT-STEP: review its diff (an architecture pass by a fresh reviewer, then bugs; Neon's quota returns 2026-12-21), run ~make check~, push, open the PR closing #255 and #256, and set this heading to REVIEW
+:BRANCH: own-case-twins
+:PR: [[https://github.com/andyp1xe1/orgarium/pull/260][#260]]
+:NEXT-STEP: the owner merges #260; then mark this heading DONE
 :LINKS: [[id:issue-draft-g][#255]] [[id:issue-draft-h][#256]]
 :TENSIONS: [[id:tension-t1][T1]] [[id:tension-t4][T4]]
 :END:
