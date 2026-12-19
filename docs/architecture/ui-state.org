@@ -1,0 +1,9 @@
+#+title: UI state
+
+In [[file:./map.org][the ownership map]].
+
+Owner: ~ui_state~ (the ~Kept~ global). It is app-owned persistence, never edited by hand and never synced between instances or windows. It holds default preferences for the drawer's pinning and widths, and for each tab's page and drawer sort and tree-or-list. It is read when a new window, drawer, or tab view is built. ~ui_state::update~ and ~keep~ write it one field at a time on ~blocking~.
+
+* Today
+
+Today ~drawer_drag.rs:81~ writes both widths from stale copies ([[https://github.com/andyp1xe1/orgarium/issues/221][#221]]) and writes are not kept in order ([[https://github.com/andyp1xe1/orgarium/issues/220][#220]]).
