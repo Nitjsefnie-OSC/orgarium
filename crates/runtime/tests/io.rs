@@ -145,6 +145,42 @@ fn an_empty_note_is_made_with_its_folders_and_never_over_a_note() {
 }
 
 #[test]
+fn creators_make_no_case_twin_of_a_note_or_of_any_folder_they_make() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    fs::create_dir_all(d.join("Work/Sub")).unwrap();
+    fs::write(d.join("Note.org"), "kept").unwrap();
+    let names = |at: &str| {
+        let mut names: Vec<_> = fs::read_dir(d.join(at))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+    if fs::symlink_metadata(d.join("NOTE.org")).is_ok() {
+        create_empty_note(&d.join("note.org")).unwrap();
+        assert_eq!(fs::read_to_string(d.join("Note.org")).unwrap(), "kept");
+        return;
+    }
+    let empty = |at: &str| create_empty_note(&d.join(at)).map_err(|e| e.to_string());
+    let named = |at: &str| create_named_note(&d.join(at), "new").map(drop);
+    for (made, taken) in [
+        (empty("note.org"), "note.org"),
+        (empty("work/new.org"), "work"),
+        (empty("work/more/new.org"), "work"),
+        (empty("Work/sub/more/new.org"), "sub"),
+        (named("work"), "work"),
+        (named("Work/sub/more"), "sub"),
+    ] {
+        assert_eq!(made, Err(format!("{taken} is there already")));
+    }
+    assert_eq!(names("."), ["Note.org", "Work"]);
+    assert_eq!(names("Work"), ["Sub"]);
+    assert!(names("Work/Sub").is_empty());
+}
+
+#[test]
 fn a_path_under_a_file_is_gone() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("was-a-folder");

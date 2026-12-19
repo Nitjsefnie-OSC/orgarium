@@ -109,7 +109,7 @@ fn resolve_clash(
 
 pub fn create_named_note(dir: &Path, raw: &str) -> Result<(PathBuf, String), String> {
     let path = notebook::renamed_path(&dir.join("_"), raw, true)?;
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    create_folders_free(dir).map_err(|e| e.to_string())?;
     require_free(None, &path).map_err(|e| e.to_string())?;
     let title = notebook::stem(&path);
     let content = notebook::new_note_content(&title);
@@ -147,13 +147,32 @@ pub fn remove_empty_folder(path: &Path) -> io::Result<()> {
 }
 
 pub fn create_empty_note(path: &Path) -> io::Result<()> {
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
+    if fs::symlink_metadata(path).is_ok() {
+        return Ok(());
     }
+    if let Some(dir) = path.parent() {
+        create_folders_free(dir)?;
+    }
+    require_free(None, path)?;
     match OpenOptions::new().write(true).create_new(true).open(path) {
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(()),
         other => other.map(drop),
     }
+}
+
+fn create_folders_free(dir: &Path) -> io::Result<()> {
+    let missing: Vec<&Path> = dir
+        .ancestors()
+        .take_while(|d| !d.as_os_str().is_empty() && fs::symlink_metadata(d).is_err())
+        .collect();
+    for level in missing.into_iter().rev() {
+        require_free(None, level)?;
+        match fs::create_dir(level) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            made => made?,
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn first_free<T>(
