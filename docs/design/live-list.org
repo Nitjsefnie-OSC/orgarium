@@ -2,7 +2,7 @@
 
 Signed off 2026-12-18.
 
-Covers part 4a of [[https://github.com/andyp1xe1/orgarium/issues/221][#221]] (4b closes #221). Item 4a of the index plan; builds on item 2 ([[file:./config-owner.org][config-owner.org]]) and item 3 ([[file:./partial-and-complete.org][partial-and-complete.org]]), uses [[file:./live-list-spike.org][live-list-spike.org]], and follows item 5's direction (every owner publishing state uses one snapshot-and-change shape over public types; ~index-plan.org~ check line).
+Covers part 4a of [[https://github.com/andyp1xe1/orgarium/issues/221][#221]] (4b closes #221). Item 4a of the index plan; builds on item 2 ([[file:./config-owner.org][config-owner.org]]) and item 3 ([[file:./partial-and-complete.org][partial-and-complete.org]]), uses [[file:./live-list-spike.org][live-list-spike.org]], and follows item 5's direction (every owner publishing state uses one snapshot-and-change shape over public types; ~docs/plan.org~ check line).
 
 * Problem
 
@@ -158,7 +158,7 @@ Entries in ~docs/architecture.org~ to add or update before code:
 - *Live list* (new entry): keys-only ~LiveOrder<K>~ and anchored ~ListState~ in ~ui-kit~, UI thread; held beside the owner's ~Arc~ snapshot by each ~NotebookTree~, each ~Dashboard~, and (item 5) views.
 - *Notebook*: ~by_scope~ moves into ~NotebookRegistry~ (~shell/registry.rs~), which observes notebook release and emits ~NotebooksChanged~ (~Changed<Scope, Arc<BTreeSet<Scope>>>~) over public ~Scope~s (the entity #225 extends in item 8 to own notebook life).
 - *Page and shell*: ~Frame::home~ no longer refreshes Home on visit; ~page_of~ still rebuilds tab pages on visit (Today, item 4b).
-- *Home*: drops the #221 "Today" sentence; both ~Dashboard~s subscribe only to ~RecentChanged~, hold ~Arc<RecentSnapshot>~ and ~LiveOrder<PathBuf>~, and never read the disk. Follow-up "One Home, two views" (~index-plan.org~) moves per-~Dashboard~ ~LiveOrder~/~sort~/~pending_sort~ into one model per window.
+- *Home*: drops the #221 "Today" sentence; both ~Dashboard~s subscribe only to ~RecentChanged~, hold ~Arc<RecentSnapshot>~ and ~LiveOrder<PathBuf>~, and never read the disk. Follow-up "One Home, two views" (~docs/plan.org~) moves per-~Dashboard~ ~LiveOrder~/~sort~/~pending_sort~ into one model per window.
 - *Recent notes*: owner becomes the ~Recent~ entity (~shell/recent_notes.rs~), owning the recent list and deriving Home's shown details (including ~notebook~ display labels from ~Settings~) into ~Arc<RecentSnapshot>~ and ~RecentChanged~ (~Changed<PathBuf, Arc<RecentSnapshot>>~), subscribing to ~NotebooksChanged~, ~Settings~, and watched live notebooks' ~IndexChanged~ (promoting released scopes' entries to fallback on ~NotebooksChanged.removed~, keeping cached fallback until live ~Entry::Read~), and caching ~Scope~ plus fallback summary on ~blocking~ only for notes with no covering live notebook and not open in ~open_notes~ (Today, #218: ~Recent::changed~ is still called by hand from ~files.rs:413~; Today, #225: fallback includes unopened configured notebooks until item 8; keeps the #220 ~RecentWriter~ "Today" note).
 
 * Deleted
