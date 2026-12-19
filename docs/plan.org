@@ -71,10 +71,10 @@ In order. Each entry links the heading it works on.
 :PROPERTIES:
 :ID: queue-signoff
 :LINKS: [[id:stance-mirror][the mirror stance]] [[id:issue-drafts][issue drafts]]
-:BRANCH: index-changed (5aec26c, 3af9ef2; local)
+:BRANCH: index-changed (map draft: two local commits)
 :END:
 
-(Proposed 2026-12-19.) *Sign-off of the mirror stance and the issues*: the map draft (~5aec26c~ on ~index-changed~, local) and issue drafts [A]–[K] under [[id:issue-drafts][Issue drafts]]. Post the approved issues, replace the letters here and in the map with their numbers, then push.
+(Proposed 2026-12-19.) *Sign-off of the mirror stance and the issues*: the map draft (two local commits on ~index-changed~, after its pushed ones) and issue drafts [A]–[K] under [[id:issue-drafts][Issue drafts]]. Post the approved issues, replace the letters here and in the map with their numbers, then push.
 
 * Goal
 :PROPERTIES:
