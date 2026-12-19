@@ -56,7 +56,7 @@ pub(crate) fn load_note(
         let base = if require_existing {
             runtime::read_existing(&path)?
         } else {
-            let _ = runtime::create_empty_note(path.as_path());
+            runtime::create_empty_note(path.as_path())?;
             runtime::read_note(&path)?
         };
         let scope = Scope::for_note(path.as_path(), &roots);

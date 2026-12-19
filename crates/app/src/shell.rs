@@ -81,6 +81,8 @@ mod reload_tests;
 mod report_tests;
 mod rescope;
 #[cfg(test)]
+mod rescope_tests;
+#[cfg(test)]
 mod review_tests;
 mod settings;
 #[cfg(test)]

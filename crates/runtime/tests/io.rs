@@ -142,6 +142,70 @@ fn an_empty_note_is_made_with_its_folders_and_never_over_a_note() {
     fs::write(&path, "kept").unwrap();
     create_empty_note(&path).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "kept");
+    let up = dir.path().join("gone/../c/new.org");
+    create_empty_note(&up).unwrap();
+    assert!(dir.path().join("c/new.org").is_file());
+}
+
+#[test]
+#[allow(clippy::disallowed_methods, reason = "a race needs real threads")]
+fn creators_racing_for_the_same_new_folders_all_succeed() {
+    let dir = tempfile::tempdir().unwrap();
+    for round in 0..40 {
+        let base = dir.path().join(format!("r{round}/deep/er"));
+        let start = Arc::new(std::sync::Barrier::new(6));
+        let racers: Vec<_> = (0..6)
+            .map(|n| {
+                let (start, base) = (start.clone(), base.clone());
+                std::thread::spawn(move || {
+                    start.wait();
+                    match n % 2 {
+                        0 => create_empty_note(&base.join("same.org")).map_err(|e| e.to_string()),
+                        _ => create_named_note(&base, &format!("n{n}")).map(drop),
+                    }
+                })
+            })
+            .collect();
+        for racer in racers {
+            assert_eq!(racer.join().unwrap(), Ok(()), "round {round}");
+        }
+    }
+}
+
+#[test]
+fn creators_make_no_case_twin_of_a_note_or_of_any_folder_they_make() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    fs::create_dir_all(d.join("Work/Sub")).unwrap();
+    fs::write(d.join("Note.org"), "kept").unwrap();
+    let names = |at: &str| {
+        let mut names: Vec<_> = fs::read_dir(d.join(at))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+    if fs::symlink_metadata(d.join("NOTE.org")).is_ok() {
+        create_empty_note(&d.join("note.org")).unwrap();
+        assert_eq!(fs::read_to_string(d.join("Note.org")).unwrap(), "kept");
+        return;
+    }
+    let empty = |at: &str| create_empty_note(&d.join(at)).map_err(|e| e.to_string());
+    let named = |at: &str| create_named_note(&d.join(at), "new").map(drop);
+    for (made, taken) in [
+        (empty("note.org"), "note.org"),
+        (empty("work/new.org"), "work"),
+        (empty("work/more/new.org"), "work"),
+        (empty("Work/sub/more/new.org"), "sub"),
+        (named("work"), "work"),
+        (named("Work/sub/more"), "sub"),
+    ] {
+        assert_eq!(made, Err(format!("{taken} is there already")));
+    }
+    assert_eq!(names("."), ["Note.org", "Work"]);
+    assert_eq!(names("Work"), ["Sub"]);
+    assert!(names("Work/Sub").is_empty());
 }
 
 #[test]

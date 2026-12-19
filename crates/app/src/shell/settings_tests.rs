@@ -10,7 +10,7 @@ use runtime::{Config, ConfigFile};
 use std::fs;
 use std::path::Path;
 
-fn config_of(roots: &[&Path]) -> Config {
+pub(super) fn config_of(roots: &[&Path]) -> Config {
     Config {
         tabs: roots.iter().map(|r| folder(r.to_path_buf())).collect(),
         listed_notebooks: roots.iter().map(|r| r.to_path_buf()).collect(),
@@ -50,7 +50,7 @@ fn open_win(app: &TestAppContext, path: Option<&Path>) -> WindowHandle<Frame> {
     win
 }
 
-fn open_note_view<'a>(
+pub(super) fn open_note_view<'a>(
     app: &'a mut TestAppContext,
     path: &Path,
 ) -> (Entity<Frame>, &'a mut VisualTestContext) {
