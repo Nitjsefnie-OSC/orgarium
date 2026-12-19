@@ -31,7 +31,7 @@ One session works one item of the order of work:
 :ID: queue-4a
 :END:
 
-PR 2 is next ([[id:pr-4a-2][PR 2]]), then [[id:pr-4a-3][PR 3]] and [[id:pr-4a-4][PR 4]]. Claude implements and Neon reviews.
+[[id:pr-4a-3][PR 3]] is next, then [[id:pr-4a-4][PR 4]]. Claude implements; reviews follow the ~arch-review~ skill.
 
 ** TODO [#A] 4c's design note                                          :queue:
 :PROPERTIES:
@@ -117,21 +117,28 @@ Lists and Home driven by changes, ~LiveOrder~, anchored ~ListState~, ~Recent~ as
 :PRS: [[https://github.com/andyp1xe1/orgarium/pull/248][#248]]
 :END:
 
-**** REVIEW [#A] PR 2: LiveOrder, anchored ListState, the rename fixes  :pr:
+**** DONE [#A] PR 2: LiveOrder, anchored ListState, the rename fixes  :pr:
 :PROPERTIES:
 :ID: pr-4a-2
-:BRANCH: live-order
 :PRS: [[https://github.com/andyp1xe1/orgarium/pull/274][#274]]
 :END:
 
-Built on ~live-order~, from the off-screen rename spike (~a734256~). Next, review.
+Merged. Two review rounds that did not read the note found seven bugs, all fixed with tests; ~remap~ replaced ~remap_id~ and ~remap_expanded~.
 
-**** TODO [#A] PR 3: NotebookTree on the snapshot and LiveOrder        :pr:
+**** NEXT [#A] PR 3: NotebookTree on the snapshot and LiveOrder        :pr:
 :PROPERTIES:
 :ID: pr-4a-3
+:BRANCH: notebook-tree-live
 :END:
 
-After PR 2.
+Next. Its branch starts from main after #274.
+
+***** TODO [#A] A move leaves three things on the old path               :followup:
+:PROPERTIES:
+:ID: followup-move-leftovers
+:END:
+
+Found by #274's review, untested: a pending reveal or pick is not remapped, a rename field still checks names against the old folder, and a drag's folder under the pointer keeps its old id. Fix them in PR 3's rework of ~on_path_moved~.
 
 **** TODO [#A] PR 4: NotebookRegistry, Recent, event-driven Home       :pr:
 :PROPERTIES:
