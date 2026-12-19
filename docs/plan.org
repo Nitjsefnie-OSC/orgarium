@@ -61,6 +61,8 @@ In order. Each entry links the heading it works on.
 ** DOING [#A] A small PR beside 4a                                      :queue:proposed:
 :PROPERTIES:
 :ID: queue-small-pr
+:BRANCH: own-case-twins (local, from main; written by a background agent 2026-12-19, committed locally, not pushed)
+:NEXT-STEP: review its diff (an architecture pass by a fresh reviewer, then bugs; Neon's quota returns 2026-12-21), run ~make check~, push, open the PR closing #255 and #256, and set this heading to REVIEW
 :LINKS: [[id:issue-draft-g][#255]] [[id:issue-draft-h][#256]]
 :TENSIONS: [[id:tension-t1][T1]] [[id:tension-t4][T4]]
 :END:
@@ -75,6 +77,14 @@ In order. Each entry links the heading it works on.
 :END:
 
 (Proposed 2026-12-19.) *Sign-off of the mirror stance and the issues*: the map draft (two local commits on ~index-changed~, after its pushed ones) and issue drafts #250–#259 under [[id:issue-drafts][Issue drafts]]. Post the approved issues, replace the letters here and in the map with their numbers, then push. 2026-12-19: posted as #250–#259 ([D] held); the principle reframed by the owner (outside sources, not "the disk"); the owner signed off the reworded principle the same day, and the map changes ride in #248.
+
+** TODO [#A] Clean up after #248 merges                                  :queue:
+:PROPERTIES:
+:ID: queue-cleanup-248
+:LINKS: [[id:pr-4a-1][PR 1]]
+:END:
+
+Once #248 is merged: pull ~main~ in the main checkout; delete the untracked root ~plan.org~ (the working copy until then) and the ~index-plan.org~ pointer; remove their two lines (~/plan.org~, ~/index-plan.org~) from ~.git/info/exclude~; change the ~plan~ skill to drop "until that merges"; merge ~main~ into the next branch (PR 2's) before going on.
 
 * Goal
 :PROPERTIES:
