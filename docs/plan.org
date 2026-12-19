@@ -96,7 +96,7 @@ The index is partial or ~Complete~, and every reader says what it does meanwhile
 ** DOING [#A] 4. The live list                                         :item:ui:
 :PROPERTIES:
 :ID: item-4
-:ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/221][#221]] [[https://github.com/andyp1xe1/orgarium/issues/58][#58]]
+:ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/221][#221]]
 :CLAIMED: 2026-12-17
 :NOTES: docs/notes/live-list-spike.org, docs/notes/navstack-spike.org
 :END:
@@ -176,17 +176,32 @@ The page sweep on gpui-base's presence animation, and the spine in gpui-base ~Ta
 ** TODO [#B] 5. Views and the opening modal                            :item:ui:
 :PROPERTIES:
 :ID: item-5
-:ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/238][#238]] [[https://github.com/andyp1xe1/orgarium/issues/148][#148]] [[https://github.com/andyp1xe1/orgarium/issues/58][#58]] [[https://github.com/andyp1xe1/orgarium/issues/151][#151]]
+:ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/238][#238]] [[https://github.com/andyp1xe1/orgarium/issues/148][#148]] [[https://github.com/andyp1xe1/orgarium/issues/58][#58]] [[https://github.com/andyp1xe1/orgarium/issues/151][#151]] [[https://github.com/andyp1xe1/orgarium/issues/149][#149]] [[https://github.com/andyp1xe1/orgarium/issues/236][#236]]
 :PRS: [[https://github.com/andyp1xe1/orgarium/pull/209][#209]] [[https://github.com/andyp1xe1/orgarium/pull/207][#207]] (closed, kept as references)
 :NOTES: docs/notes/views.org
 :END:
 
 Starts with #238, the Inbox as a notebook of its own. The brief becomes its design note.
 
+** TODO [#B] 11. Live queries                                          :item:runtime:
+:PROPERTIES:
+:ID: item-queries
+:END:
+
+After item 5's note, which sets the shape of a source. A query names its sources and a filter, sort or join, and its result follows them as they change. The index gains its headings' timestamps, and repeaters become occurrences over a date range. A design note first, checked against Home's lists and the agenda.
+
+** TODO [#B] 12. The agenda and calendar                               :item:ui:
+:PROPERTIES:
+:ID: item-agenda
+:ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/100][#100]]
+:END:
+
+After item 11: a query over the index's timestamps across the notebooks. The UI is open, so spikes try views first (an ~org-agenda~ list, month, week and day as calendar apps have them, where it lives), then a design note. It only shows; rescheduling waits for item 8's buffers.
+
 ** TODO [#B] 6. Path changes as an owner                               :item:runtime:
 :PROPERTIES:
 :ID: item-6
-:ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/218][#218]] [[https://github.com/andyp1xe1/orgarium/issues/258][#258]] [[https://github.com/andyp1xe1/orgarium/issues/259][#259]]
+:ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/218][#218]] [[https://github.com/andyp1xe1/orgarium/issues/258][#258]] [[https://github.com/andyp1xe1/orgarium/issues/259][#259]] [[https://github.com/andyp1xe1/orgarium/issues/193][#193]] [[https://github.com/andyp1xe1/orgarium/issues/194][#194]] [[https://github.com/andyp1xe1/orgarium/issues/195][#195]] [[https://github.com/andyp1xe1/orgarium/issues/197][#197]]
 :NOTES: docs/notes/path-changes.org
 :END:
 
@@ -195,6 +210,7 @@ A spike tries move 2 on #258 and #259 first. Then the draft note is revised for 
 *** TODO [#B] A node's identity                                         :note:
 :PROPERTIES:
 :ID: question-node-identity
+:ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/34][#34]]
 :NOTES: docs/notes/path-changes.org
 :END:
 
@@ -212,7 +228,7 @@ Before item 8. Spikes first (the note's "Since the survey", and move 3 on #255 a
 ** TODO [#B] 8. The service primitive                                  :item:runtime:
 :PROPERTIES:
 :ID: item-8
-:ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/56][#56]] [[https://github.com/andyp1xe1/orgarium/issues/222][#222]] [[https://github.com/andyp1xe1/orgarium/issues/223][#223]] [[https://github.com/andyp1xe1/orgarium/issues/225][#225]] [[https://github.com/andyp1xe1/orgarium/issues/148][#148]] [[https://github.com/andyp1xe1/orgarium/issues/58][#58]] [[https://github.com/andyp1xe1/orgarium/issues/265][#265]]
+:ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/56][#56]] [[https://github.com/andyp1xe1/orgarium/issues/222][#222]] [[https://github.com/andyp1xe1/orgarium/issues/223][#223]] [[https://github.com/andyp1xe1/orgarium/issues/225][#225]] [[https://github.com/andyp1xe1/orgarium/issues/148][#148]] [[https://github.com/andyp1xe1/orgarium/issues/58][#58]] [[https://github.com/andyp1xe1/orgarium/issues/265][#265]] [[https://github.com/andyp1xe1/orgarium/issues/62][#62]] [[https://github.com/andyp1xe1/orgarium/issues/196][#196]]
 :NOTES: docs/notes/service-primitive.org
 :END:
 
@@ -245,7 +261,7 @@ When notebooks grow or instant cold starts are wanted.
 ** TODO [#B] 10. The command line, revised                              :item:ui:runtime:
 :PROPERTIES:
 :ID: item-cli
-:ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/253][#253]]
+:ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/253][#253]] [[https://github.com/andyp1xe1/orgarium/issues/106][#106]] [[https://github.com/andyp1xe1/orgarium/issues/126][#126]]
 :NOTES: docs/notes/command-line.org
 :END:
 
