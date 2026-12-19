@@ -232,6 +232,21 @@ Direction, noted 2026-12-17: make room for live queries over the whole app, not 
 
 *Path changes as an owner* (#218). One owner of "a path moved or went", which the open note's owner (today the store; later the buffer, so a buffer follows its file), every index, the history, the recent notes, the drawer's notes, a held clip and a drag subscribe to, so a move made in the app and one made outside it reach the same readers. The owner and its readers come first, fed by the app's own moves; moves from outside reach it once the tree service sends ~Moved~ and ~Removed~, so its design note comes before the tree service's. The same owner makes every file change the app asks for, one at a time, so moves no longer race and a closed view no longer cuts one off. No spike; design note ~docs/design/path-changes.org~. Details: /Path changes/. Noted 2026-12-19, goals its note states outright: outside reports become the same typed changes as the app's own, plus an explicit "events were lost", and the app's echoes are recognised as already applied (T2, #258); whatever holds a path or a job hears when it goes, so a paste or drop in progress belongs to the job owner, not a tree, and one cut is acted on once (T3, #259; revise ~path-changes.org:71~); the job owner is the one door for names unique ignoring case (T4); and the note says where disk and memory disagree during a command, since a move cannot wait after its rename (T5).
 
+*** TODO [#B] Note identity is not its path                               :note:runtime:
+:PROPERTIES:
+:ID: question-node-identity
+:TENSIONS: [[id:tension-t3][T3]] [[id:tension-tb][TB]]
+:ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/259][#259]] [[https://github.com/andyp1xe1/orgarium/issues/258][#258]] [[https://github.com/andyp1xe1/orgarium/issues/218][#218]]
+:END:
+
+Open question for item 6's design note, raised 2026-12-19; recorded, not designed. If where notes live is a happenstance of their source, a note is not its path. Yet today the path is the key everywhere: in ~IndexChanged~ and the live list's ~LiveOrder<PathBuf>~, in the recent notes, the history, a held clip and a drag. So every move is one key dying and another being born, and every reader has to follow it, which is item 6's reason to exist and where T3 keeps showing up.
+
+Two candidate identities:
+- *The source's identity for the file*, from ~Fs~ (an inode or a file id; item 7), which item 8's tree service already needs to pair renames. It survives a move, but not a copy, and not an editor that saves by writing a temporary file and renaming it over the note.
+- *The Org ~:ID:~ property.* It identifies a node, not only a note: as in org-roam, a node is any file or heading that carries an ~:ID:~, so a heading inside a note is addressable on its own (~id:~ links already resolve to headings, ~Place::Heading~), and a node keeps its identity across moves, renames, and a heading refiled into another file. Not every note or heading has one, so the app would mint them where it needs them, or fall back to the source's identity.
+
+Item 6's note decides which identity readers hold, and whether a path becomes an attribute of a node rather than its key; what that means for the index's keys, ~LiveOrder~, history and the recent notes; and how an ~:ID:~ added, changed or duplicated outside the app is followed. This plan's own headings already work this way: stable ~:ID:~s, linked by ~id:~.
+
 ** TODO [#B] 7. A disk capability                                      :item:runtime:boundary:
 :PROPERTIES:
 :ID: item-7
