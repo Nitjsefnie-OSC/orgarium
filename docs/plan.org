@@ -1,4 +1,4 @@
-#+title: Plan: lists in order on the first frame
+#+title: Plan
 #+todo: TODO NEXT DOING REVIEW WAIT | DONE DROPPED
 #+tags: item pr spike note issue tension queue followup proposed ui runtime boundary map config
 #+startup: overview
@@ -39,7 +39,7 @@ In order. Each entry links the heading it works on.
 :PRS: [[https://github.com/andyp1xe1/orgarium/pull/248][#248]]
 :END:
 
-*4a's PRs*, per the PR split in ~live-list.org~: PR 1 (the change shape and its snapshot test) is open as draft #248 (branch ~index-changed~, carrying the notes from ~live-list~; Neon's architecture and bug reviews done and fixed, ~make check~ green, Windows checked; ~covers~ became ~Option<bool>~, note and map updated), awaiting the owner; PR 2 (~LiveOrder~, anchored ~ListState~, the rename fixes) may run beside it, starting from the proven off-screen rename code on the local throwaway branch ~spike/rename-offscreen~ (a734256, test and change in ~crates/kit~). Claude implements, Neon reviews.
+*4a's PRs*, per the PR split in ~live-list.org~: PR 1 (the change shape and its snapshot test) merged as #248 on 2026-12-19, with the notes from ~live-list~, the map's mirror principle and this plan; ~covers~ became ~Option<bool>~ in review. PR 2 (~LiveOrder~, anchored ~ListState~, the rename fixes) is next, starting from the proven off-screen rename code on the local throwaway branch ~spike/rename-offscreen~ (a734256, test and change in ~crates/kit~). Claude implements, Neon reviews.
 
 ** TODO [#A] 4c's design note                                          :queue:
 :PROPERTIES:
@@ -56,14 +56,14 @@ In order. Each entry links the heading it works on.
 :LINKS: [[id:item-4b][4b]]
 :END:
 
-*4b's design note*, from ~view-state.org~, after 4a lands.
+*4b's design note*, from ~view-state.org~, after 4a lands. It states the T3 rule, "whatever holds a key hears when it goes", and adds it to the map's principles with the note, since 4b is the first step to build on it ([[id:tension-t3][T3]]).
 
-** REVIEW [#A] A small PR beside 4a                                     :queue:proposed:
+** DONE [#A] A small PR beside 4a                                       :queue:proposed:
 :PROPERTIES:
 :ID: queue-small-pr
 :BRANCH: own-case-twins
 :PR: [[https://github.com/andyp1xe1/orgarium/pull/260][#260]]
-:NEXT-STEP: the owner merges #260; then mark this heading DONE
+:MERGED: 2026-12-19
 :LINKS: [[id:issue-draft-g][#255]] [[id:issue-draft-h][#256]]
 :TENSIONS: [[id:tension-t1][T1]] [[id:tension-t4][T4]]
 :END:
@@ -79,13 +79,31 @@ In order. Each entry links the heading it works on.
 
 (Proposed 2026-12-19.) *Sign-off of the mirror stance and the issues*: the map draft (two local commits on ~index-changed~, after its pushed ones) and issue drafts #250–#259 under [[id:issue-drafts][Issue drafts]]. Post the approved issues, replace the letters here and in the map with their numbers, then push. 2026-12-19: posted as #250–#259 ([D] held); the principle reframed by the owner (outside sources, not "the disk"); the owner signed off the reworded principle the same day, and the map changes ride in #248.
 
-** TODO [#A] Clean up after #248 merges                                  :queue:
+** DONE [#A] Clean up after #248 merges                                  :queue:
 :PROPERTIES:
 :ID: queue-cleanup-248
 :LINKS: [[id:pr-4a-1][PR 1]]
 :END:
 
-Once #248 is merged: pull ~main~ in the main checkout; delete the untracked root ~plan.org~ (the working copy until then) and the ~index-plan.org~ pointer; remove their two lines (~/plan.org~, ~/index-plan.org~) from ~.git/info/exclude~; change the ~plan~ skill to drop "until that merges"; merge ~main~ into the next branch (PR 2's) before going on.
+Once #248 is merged: pull ~main~ in the main checkout; delete the untracked root ~plan.org~ (the working copy until then) and the ~index-plan.org~ pointer; remove their two lines (~/plan.org~, ~/index-plan.org~) from ~.git/info/exclude~; change the ~plan~ skill to drop "until that merges"; merge ~main~ into the next branch (PR 2's) before going on. Done 2026-12-19; PR 2 had no branch yet, so it starts from ~main~.
+
+** REVIEW [#A] Follow-up to #260's reviews                              :queue:
+:PROPERTIES:
+:ID: queue-followup-260
+:BRANCH: review-leftovers-260
+:PR: [[https://github.com/andyp1xe1/orgarium/pull/262][#262]]
+:NEXT-STEP: the owner merges #262; then mark this heading DONE
+:LINKS: [[id:queue-small-pr][the small PR]] [[id:followup-drawer-wait][the drawer's wait]] [[id:followup-rescope-answer][answering a rescope]]
+:END:
+
+Review findings #260 left in its description instead of fixing: the drawer reveals the shown note in one place and once (~leave_shown_on~ ran twice on ~Rescoped~, and ~ensure_drawer_view~ repeated the reveal); a test that an open which cannot make its note (a read-only folder) reports an error and makes nothing; tests build paths with the platform's separator through a ~testkit~ helper, and ~make check~ fails on a ~join~ of a literal holding ~/~ (the bug of #260's first Windows run). Its design halves sit under [[id:step-value-state][a value and its state]]. The case tests still check nothing on a case-insensitive disk (macOS, Windows), where a twin cannot exist.
+
+** TODO [#A] Tidy the docs                                              :queue:
+:PROPERTIES:
+:ID: queue-docs-tidy
+:END:
+
+~docs/~ and ~docs/design/~ mix the map, user docs, conventions, design notes that are built, live or drafts, spikes and a survey, and are hard to manage. Pending, after #261 and #262 merge, and not inside a feature PR. First a read-only inventory (each doc's kind, status, what links to it, what is out of date), brought to the owner as a proposal: a built note's lasting rules move into the map and the note is archived or deleted (git keeps it); a spike's findings fold into the note it fed; each live note gets a status and is linked from its plan heading. Then one PR that moves and trims, kept apart from content changes.
 
 * Goal
 :PROPERTIES:
@@ -108,6 +126,7 @@ The reviews showed two families of bugs: partial data taken for complete, and ne
 Each item runs in this order: its spike, if it has one; a design note; then the PRs.
 
 The ownership map lives in ~docs/architecture.org~; each gap it marks "Today" links its issue, and each item below names the issues it covers. This plan does not repeat the gaps.
+
 
 ** DONE 1. Groundwork                                                  :item:map:
 :PROPERTIES:
@@ -168,16 +187,17 @@ Directions noted 2026-12-18: splits later, the note area possibly a dock of pane
 
 *4a, the live list.* ~Changed<K, S>~ (~IndexChanged~, ~RecentChanged~) over public types, the ~LiveOrder~ order keeper in ~ui-kit~, ~ListState~ anchored by row id and the two rename bugs, every list and Home driven by changes, ~Recent~ as the one owner of what Home shows; the hand-placed refreshes, Home's own disk read, ~indexed_note~'s scan and ~after_read~'s manual load go. Design note: ~docs/design/live-list.org~ (branch ~live-list~). Lists hold the owner's snapshot and their keys and order, not copies of its fields. Noted 2026-12-19: PR 4 settles ~covers~ against the mirror stance (TB): the ignore rules are part of the notebook's mirror, published with its index snapshot, and a rules-only change reaches readers by an event #254 (#248 review issues 1–2); and "is this a note" gets one answer for the walk and the filter #253.
 
-**** REVIEW [#A] PR 1: the change shape and its tests                  :pr:
+**** DONE [#A] PR 1: the change shape and its tests                    :pr:
 :PROPERTIES:
 :ID: pr-4a-1
 :PRS: [[https://github.com/andyp1xe1/orgarium/pull/248][#248]]
 :BRANCH: index-changed
+:MERGED: 2026-12-19
 :END:
 
 Item 1 of ~live-list.org~'s PR split. Its state is in the queue entry [[id:queue-4a][4a's PRs]].
 
-**** TODO [#A] PR 2: LiveOrder, anchored ListState, the rename fixes   :pr:
+**** NEXT [#A] PR 2: LiveOrder, anchored ListState, the rename fixes   :pr:
 :PROPERTIES:
 :ID: pr-4a-2
 :BRANCH: spike/rename-offscreen (a734256, the starting point)
@@ -296,6 +316,24 @@ Noted 2026-12-17, not yet designed: widen item 7 into the capabilities seam. Sur
 
 Noted 2026-12-19, before item 8's notes: *a value and its state* (T1, #257). A short spike first (does a library or GPUI pattern cover it?), then a design note on publishing a derived value with what it was derived from and whether it is settled, pending, or has lost track, so readers wait, do without, or show the last good value the same way. The tree service, the indexer and the rescope use it (~awaiting_rescope~ #256, ~LoadedNote~'s config, ~covers~, ~FirstScan~, ~pending_refresh~).
 
+**** TODO [#B] The drawer reads the shell's rescope state                :followup:ui:
+:PROPERTIES:
+:ID: followup-drawer-wait
+:TENSIONS: [[id:tension-t1][T1]]
+:PR: [[https://github.com/andyp1xe1/orgarium/pull/260][#260]]
+:END:
+
+From #260's architecture review. ~drawer.awaiting_rescope~ is a frame-side copy of the shell's ~pending_rescope~, written in three places (~on_config~, ~sync_drawer~, ~on_rescoped~): two sources of truth for one fact, the shape #256 came from. Cleaner: ~lit()~, ~view_of~ and ~back_to_lit~ read ~Shell::rescoping~ directly, and the frame keeps its own flag only for the moment after a roots change before the shell has heard of it. Not done in #260 because it reworks the drawer's state; settle it with the value-and-state note, which may give the rescope's state one published shape.
+
+**** TODO [#B] Nothing drops a pending rescope without answering        :followup:ui:
+:PROPERTIES:
+:ID: followup-rescope-answer
+:TENSIONS: [[id:tension-t1][T1]] [[id:tension-t4][T4]]
+:PR: [[https://github.com/andyp1xe1/orgarium/pull/260][#260]]
+:END:
+
+From #260's architecture review. The drawer waits for ~Rescoped~, so every place that drops ~Shell::pending_rescope~ must emit ~Rescoped~ or retire the shell (today ~rescope~, ~commit_open~, ~on_path_moved~, ~retire~; written down in ~config-owner.org~), and the wait relies on GPUI handing events over after the update that emits them. Nothing enforces the first: a new place that drops the task without answering leaves a window waiting for ever. Wanted: one door (T4), e.g. the pending rescope as a value whose drop or completion is the answer, so the rule cannot be broken, or at least a test that fails when it is. Belongs with the value-and-state note.
+
 *** TODO [#B] The mirror stance                                        :note:boundary:
 :PROPERTIES:
 :ID: stance-mirror
@@ -332,6 +370,8 @@ Every design note for items 4 to 9 checks: does each owner it adds or changes pu
 
 Every design note for items 5, 6 and 8 checks: does anything other than the buffer own an open note's text, undo or parsed document? Does per-view state hold anything that belongs to the model? Is an open note's content read from disk a second time?
 
+Every design note names the tensions on its heading (~:TENSIONS:~) and says, for each, whether it resolves it, defers it (to which step), or only patches it here.
+
 A spike is a throwaway on a ~spike/...~ branch, never opened as a PR; its deliverable is a findings note, and the real build starts in a fresh session from the design note, not the spike's code (~spike~ skill). macOS FSEvents stays implemented from the documentation and untested until a release.
 
 * Tensions
@@ -367,7 +407,7 @@ The app tells its own changes precisely (~record_*~); outside changes arrive as 
 :PROPERTIES:
 :ID: tension-t3
 :STATUS: partly designed
-:OPEN: the rule "whatever holds a key hears when it goes" is not stated in the map; [[id:question-node-identity][a node's identity]] is open ([[https://github.com/andyp1xe1/orgarium/issues/259][#259]])
+:OPEN: the rule "whatever holds a key hears when it goes" is not stated in the map yet; 4b's note states it and adds it ([[id:queue-4b][4b's note]]); [[id:question-node-identity][a node's identity]] is open ([[https://github.com/andyp1xe1/orgarium/issues/259][#259]])
 :LANDS: [[id:item-6][item 6]] [[id:item-4b][4b]]
 :DRAFTS: [[id:issue-draft-k][#259]]
 :END:
@@ -522,10 +562,11 @@ Raised by every reviewer of PR #248 (issues 1 and 2 of the review) and seen befo
 
 Done when the rules a reader sees come with the index snapshot they belong to (or ~covers~ answers ~None~ while they may be out of step), and a rules-only change reaches readers by an event, with a test of a ~.gitignore~ edit during a rescan.
 
-** TODO [#A] #255 The app itself can create names that differ only in case :issue:
+** DONE [#A] #255 The app itself can create names that differ only in case :issue:
 :PROPERTIES:
 :ID: issue-draft-g
 :ISSUE: [[https://github.com/andyp1xe1/orgarium/issues/255][#255]]
+:PR: [[https://github.com/andyp1xe1/orgarium/pull/260][#260]]
 :LABELS: bug, runtime
 :STEP: [[id:queue-small-pr][the small PR]]
 :TENSIONS: [[id:tension-t4][T4]]
@@ -539,10 +580,11 @@ Found in the 18 Dec review (Neon recommended the fix). The one-line version brea
 
 Done when every creator in the app checks the name before touching the disk, with a test per creator on a case-sensitive folder.
 
-** TODO [#A] #256 The drawer stops waiting for a note's new notebook too early :issue:
+** DONE [#A] #256 The drawer stops waiting for a note's new notebook too early :issue:
 :PROPERTIES:
 :ID: issue-draft-h
 :ISSUE: [[https://github.com/andyp1xe1/orgarium/issues/256][#256]]
+:PR: [[https://github.com/andyp1xe1/orgarium/pull/260][#260]]
 :LABELS: bug
 :STEP: [[id:queue-small-pr][the small PR]]
 :TENSIONS: [[id:tension-t1][T1]]
