@@ -97,6 +97,15 @@ Once #248 is merged: pull ~main~ in the main checkout; delete the untracked root
 
 Review findings #260 left in its description instead of fixing: the drawer reveals the shown note in one place and once (~leave_shown_on~ ran twice on ~Rescoped~, and ~ensure_drawer_view~ repeated the reveal); a test that an open which cannot make its note (a read-only folder) reports an error and makes nothing; tests build paths with the platform's separator through a ~testkit~ helper, and ~make check~ fails on a ~join~ of a literal holding ~/~ (the bug of #260's first Windows run). Its design halves sit under [[id:step-value-state][a value and its state]]. The case tests still check nothing on a case-insensitive disk (macOS, Windows), where a twin cannot exist.
 
+** DONE [#A] One rule for a note's ID lines                               :queue:
+:PROPERTIES:
+:ID: queue-id-rule
+:PR: [[https://github.com/andyp1xe1/orgarium/pull/267][#267]]
+:TENSIONS: [[id:tension-t4][T4]]
+:END:
+
+Follows #263: ~notes~ decides once which lines are a note's IDs (~id_lines~), for the index and for a copy.
+
 ** TODO [#A] Tidy the docs                                              :queue:
 :PROPERTIES:
 :ID: queue-docs-tidy
