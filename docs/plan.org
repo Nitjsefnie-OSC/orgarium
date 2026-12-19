@@ -87,12 +87,11 @@ In order. Each entry links the heading it works on.
 
 Once #248 is merged: pull ~main~ in the main checkout; delete the untracked root ~plan.org~ (the working copy until then) and the ~index-plan.org~ pointer; remove their two lines (~/plan.org~, ~/index-plan.org~) from ~.git/info/exclude~; change the ~plan~ skill to drop "until that merges"; merge ~main~ into the next branch (PR 2's) before going on. Done 2026-12-19; PR 2 had no branch yet, so it starts from ~main~.
 
-** REVIEW [#A] Follow-up to #260's reviews                              :queue:
+** DONE [#A] Follow-up to #260's reviews                                :queue:
 :PROPERTIES:
 :ID: queue-followup-260
 :BRANCH: review-leftovers-260
 :PR: [[https://github.com/andyp1xe1/orgarium/pull/262][#262]]
-:NEXT-STEP: the owner merges #262; then mark this heading DONE
 :LINKS: [[id:queue-small-pr][the small PR]] [[id:followup-drawer-wait][the drawer's wait]] [[id:followup-rescope-answer][answering a rescope]]
 :END:
 
@@ -103,7 +102,7 @@ Review findings #260 left in its description instead of fixing: the drawer revea
 :ID: queue-docs-tidy
 :END:
 
-~docs/~ and ~docs/design/~ mix the map, user docs, conventions, design notes that are built, live or drafts, spikes and a survey, and are hard to manage. Pending, after #261 and #262 merge, and not inside a feature PR. First a read-only inventory (each doc's kind, status, what links to it, what is out of date), brought to the owner as a proposal: a built note's lasting rules move into the map and the note is archived or deleted (git keeps it); a spike's findings fold into the note it fed; each live note gets a status and is linked from its plan heading. Then one PR that moves and trims, kept apart from content changes.
+~docs/~ and ~docs/design/~ mix the map, user docs, conventions, design notes that are built, live or drafts, spikes and a survey, and are hard to manage. Unblocked: #261 and #262 merged on 2026-12-19. Not inside a feature PR. First a read-only inventory (each doc's kind, status, what links to it, what is out of date), brought to the owner as a proposal: a built note's lasting rules move into the map and the note is archived or deleted (git keeps it); a spike's findings fold into the note it fed; each live note gets a status and is linked from its plan heading. Then one PR that moves and trims, kept apart from content changes.
 
 * Goal
 :PROPERTIES:
@@ -219,7 +218,7 @@ Item 3 of ~live-list.org~'s PR split.
 :TENSIONS: [[id:tension-t1][T1]] [[id:tension-t4][T4]] [[id:tension-tb][TB]]
 :END:
 
-Item 4 of ~live-list.org~'s PR split; settles ~covers~ against [[id:stance-mirror][the mirror stance]].
+Item 4 of ~live-list.org~'s PR split; settles ~covers~ against [[id:stance-mirror][the mirror stance]]. Decided 2026-12-19 for #254: the ignore rules travel with the index snapshot. Each published snapshot carries the ~Filter~ it was built under, ~covers~ answers from the snapshot's ~Filter~, and a rules-only change (a ~.gitignore~ edit that lists or drops no note) publishes a new snapshot and an ~IndexChanged~, so readers hear it. Chosen over ~covers~ answering ~None~ during a rescan with an event of its own, which would add one more flag of the kind [[id:three-moves][the three moves]]' move 1 removes. The PR starts by amending ~live-list.org~'s PR 4 part and the map's /Ignore rules/ and /Index snapshot/ entries, reviewed and signed off before code; its test edits a ~.gitignore~ during a rescan. Decided the same day for #253, revised by the owner: a file whose extension is ~.org~ in any case (~NOTE.ORG~, ~Plan.Org~) is a note, as on a disk where case does not matter, and every other file stays in the index as one of its ~others~, so links to images, PDFs and diagrams still resolve. One ~is_note~ in ~notes~, beside ~same_name~, answers it for ~Scope::walk~, ~Filter::covers~, ~copy.rs~, link resolution (~paths.rs:94~) and the rewrite's pre-check (~rewrite.rs:161~); today ~title.rs:139~ already folds case, so the app can make ~Plan.ORG~ and then not count it, and the test covers that. The case twin check (~same_name~, the whole name folded) already counts ~note.org~ and ~NOTE.ORG~ as twins and stays. Whether a file opened directly that is not ~.org~ is a note moves to [[id:item-cli][the command line, revised]].
 
 *** TODO [#A] 4b, kept pages and navigation                            :item:ui:
 :PROPERTIES:
@@ -247,7 +246,7 @@ Item 4 of ~live-list.org~'s PR split; settles ~covers~ against [[id:stance-mirro
 :PRS: [[https://github.com/andyp1xe1/orgarium/pull/209][#209]] [[https://github.com/andyp1xe1/orgarium/pull/207][#207]]
 :END:
 
-*Views and the opening modal*, on top of the live list and ~Complete~ (the ~query-lists~ branch, PR #209, and the "+" card, PR #207, both kept open as references; the navigation spike found gpui-base's ~NavStack~ fits the "+" card's steps). Views get no model of their own that a buffer would duplicate, since query results may become buffers (#148, #58). A design note; a spike only if one of them raises an open question. It starts with #238, since whether views keep inboxes of their own depends on it: the Inbox becomes a built-in notebook of its own, its folder ~Inbox/~ in ~new_notebooks~ (~~/Notes~ when unset), made at the first launch and never nested or removed, so ~Config::inbox_folder~'s fallback to ~inbox/~ in the first notebook goes, and with it the "inbox not made yet" pieces items 3 and 6 carry (~made~'s check, ~Arrived~ listing a made inbox). Decided: a view keeps an optional inbox of its own, a folder inside one of the notebooks where its new notes go, and a view without one sends them to the Inbox notebook. Its design note settles #238's other open questions: existing ~inbox~ settings and ~inbox/~ folders, and Capture (#151); ~docs/notebooks.org~ changes with it.
+*Views and the opening modal*, on top of the live list and ~Complete~ (the ~query-lists~ branch, PR #209, and the "+" card, PR #207, both closed 2026-12-19 and kept as references, their branches on origin; the navigation spike found gpui-base's ~NavStack~ fits the "+" card's steps). Views get no model of their own that a buffer would duplicate, since query results may become buffers (#148, #58). A design note; a spike only if one of them raises an open question. It starts with #238, since whether views keep inboxes of their own depends on it: the Inbox becomes a built-in notebook of its own, its folder ~Inbox/~ in ~new_notebooks~ (~~/Notes~ when unset), made at the first launch and never nested or removed, so ~Config::inbox_folder~'s fallback to ~inbox/~ in the first notebook goes, and with it the "inbox not made yet" pieces items 3 and 6 carry (~made~'s check, ~Arrived~ listing a made inbox). Decided: a view keeps an optional inbox of its own, a folder inside one of the notebooks where its new notes go, and a view without one sends them to the Inbox notebook. Its design note settles #238's other open questions: existing ~inbox~ settings and ~inbox/~ folders, and Capture (#151); ~docs/notebooks.org~ changes with it.
 
 Direction, noted 2026-12-17: make room for live queries over the whole app, not built in item 5. A query names sources and a filter, sort or join, and its result updates as its sources change, incrementally (a filter tests only the added and changed rows; joins may re-run off the UI thread). Sources are the app's published data, not GPUI entities: notes and notebooks, and also app state such as the recent and open notes, tabs, windows and history. So each owner that publishes state does it as a snapshot and a change (added, removed, updated) in one shape, over public types rather than its internal structs, and a list shows any query's result. Home, views and widgets are then queries; what a row allows (forget on Home, trash in a notebook) comes from its source. Open for item 5's design note: a ~Recent~ source beside ~Folders~ and ~All~, sharing one flat list with Home, which stays the outer page (banner, fallback, widgets); the language itself (not ~org-ql~'s name) comes later. Prior art: Dataview, Logseq's Datalog queries, org-ql; incremental: DBSP, differential dataflow.
 
@@ -261,7 +260,7 @@ Direction, noted 2026-12-17: make room for live queries over the whole app, not 
 :DRAFTS: [[id:issue-draft-j][#258]] [[id:issue-draft-k][#259]]
 :END:
 
-*Path changes as an owner* (#218). One owner of "a path moved or went", which the open note's owner (today the store; later the buffer, so a buffer follows its file), every index, the history, the recent notes, the drawer's notes, a held clip and a drag subscribe to, so a move made in the app and one made outside it reach the same readers. The owner and its readers come first, fed by the app's own moves; moves from outside reach it once the tree service sends ~Moved~ and ~Removed~, so its design note comes before the tree service's. The same owner makes every file change the app asks for, one at a time, so moves no longer race and a closed view no longer cuts one off. No spike; design note ~docs/design/path-changes.org~. Details: /Path changes/. Noted 2026-12-19, goals its note states outright: outside reports become the same typed changes as the app's own, plus an explicit "events were lost", and the app's echoes are recognised as already applied (T2, #258); whatever holds a path or a job hears when it goes, so a paste or drop in progress belongs to the job owner, not a tree, and one cut is acted on once (T3, #259; revise ~path-changes.org:71~); the job owner is the one door for names unique ignoring case (T4); and the note says where disk and memory disagree during a command, since a move cannot wait after its rename (T5).
+*Path changes as an owner* (#218). Its note names T2 and T3 as its goals ([[id:three-moves][the three moves]], move 2): one typed change from every source, keyed by a node's identity, and whatever holds a key hears when it goes; a spike tries that on #258 and #259 first. One owner of "a path moved or went", which the open note's owner (today the store; later the buffer, so a buffer follows its file), every index, the history, the recent notes, the drawer's notes, a held clip and a drag subscribe to, so a move made in the app and one made outside it reach the same readers. The owner and its readers come first, fed by the app's own moves; moves from outside reach it once the tree service sends ~Moved~ and ~Removed~, so its design note comes before the tree service's. The same owner makes every file change the app asks for, one at a time, so moves no longer race and a closed view no longer cuts one off. No spike; design note ~docs/design/path-changes.org~. Details: /Path changes/. Noted 2026-12-19, goals its note states outright: outside reports become the same typed changes as the app's own, plus an explicit "events were lost", and the app's echoes are recognised as already applied (T2, #258); whatever holds a path or a job hears when it goes, so a paste or drop in progress belongs to the job owner, not a tree, and one cut is acted on once (T3, #259; revise ~path-changes.org:71~); the job owner is the one door for names unique ignoring case (T4); and the note says where disk and memory disagree during a command, since a move cannot wait after its rename (T5).
 
 *** TODO [#B] Note identity is not its path                               :note:runtime:
 :PROPERTIES:
@@ -287,7 +286,7 @@ Item 6's note decides which identity readers hold, and whether a path becomes an
 :DRAFTS: [[id:issue-draft-g][#255]]
 :END:
 
-*A disk capability* (#223). Disk calls take an ~Io~, and only the closure that ~spawn_io~ or ~unblock~ runs on the blocking pool receives one (~runtime::spawn_io(cx, |io| io.is_file(&path))~). The UI thread holds none, so it cannot reach the disk through any crate; the ~clippy.toml~ bans stay as the net for direct ~std~ calls. One capability for the disk, not an effect framework. Callers move onto it one at a time, and each old free function becomes ~pub(crate)~ once its last caller outside its crate has moved. A call still made on the UI thread keeps the old function until item 8 moves it. Open for the design note: where ~Io~ lives, since the notebook crate (~Scope::for_note~, ~read_summary~) sits below runtime; how the test hook behind ~unblock~ hands one out; keeping an ~Io~ from leaving its closure. Prior art: cap-std. No spike; a design note.
+*A disk capability* (#223). Disk calls take an ~Io~, and only the closure that ~spawn_io~ or ~unblock~ runs on the blocking pool receives one (~runtime::spawn_io(cx, |io| io.is_file(&path))~). The UI thread holds none, so it cannot reach the disk through any crate; the ~clippy.toml~ bans stay as the net for direct ~std~ calls. One capability for the disk, not an effect framework. Callers move onto it one at a time, and each old free function becomes ~pub(crate)~ once its last caller outside its crate has moved. A call still made on the UI thread keeps the old function until item 8 moves it. Open for the design note: where ~Io~ lives, since the notebook crate (~Scope::for_note~, ~read_summary~) sits below runtime; how the test hook behind ~unblock~ hands one out; keeping an ~Io~ from leaving its closure. Prior art: cap-std. ~Fs~ enforces names unique ignoring case on every write, the same on every disk (the owner, 2026-12-19, with #253): ~same_name~ moves down into the ~disk~ crate with it and compares the whole name, extension included, ignoring case (~note.org~ and ~NOTE.ORG~ clash); "is this a note" (~is_note~) is a notebook rule, not a write rule, and stays in ~notes~. A spike first, by [[id:three-moves][the three moves]]' condition (move 3): one door for writes tried on the case twins #255 and "is this a note" #253; then a design note.
 
 Noted 2026-12-17, not yet designed: widen item 7 into the capabilities seam. Survey: ~docs/design/capabilities-survey.org~.
 - Capabilities: ~Fs~ (the disk, its watcher, trash; normalises case, no-overwrite rename (#187), atomic writes, coarse mtimes, file identity inside it), ~Clock~ (wall time and time zone only; GPUI's executor keeps intervals and timers, and the test ~Clock~ follows GPUI's virtual clock), ~Env~ (home, config, state, runtime folders, resolved once in ~main~), ~Instance~ (single-instance lock, handoff, quit signals: a shared pure protocol over a per-OS transport, since Unix socket file vs Windows named pipe, runtime folder, cleanup, 0-byte reads and signal sets all differ today). Reveal, URLs and the clipboard stay with GPUI's platform; the launcher stays outside behind ~cfg~. Built before GPUI means passed in from ~main~, not skipped.
@@ -299,22 +298,22 @@ Noted 2026-12-17, not yet designed: widen item 7 into the capabilities seam. Sur
 ** TODO [#B] 8. The service primitive                                  :item:runtime:boundary:
 :PROPERTIES:
 :ID: item-8
-:ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/222][#222]] [[https://github.com/andyp1xe1/orgarium/issues/223][#223]] [[https://github.com/andyp1xe1/orgarium/issues/225][#225]] [[https://github.com/andyp1xe1/orgarium/issues/148][#148]] [[https://github.com/andyp1xe1/orgarium/issues/58][#58]]
+:ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/56][#56]] [[https://github.com/andyp1xe1/orgarium/issues/222][#222]] [[https://github.com/andyp1xe1/orgarium/issues/223][#223]] [[https://github.com/andyp1xe1/orgarium/issues/225][#225]] [[https://github.com/andyp1xe1/orgarium/issues/148][#148]] [[https://github.com/andyp1xe1/orgarium/issues/58][#58]]
 :DETAILS: [[id:details-tree-service][The tree service]] [[id:details-indexer][The indexer]] [[id:target-design][Target design]]
 :TENSIONS: [[id:tension-t1][T1]] [[id:tension-t2][T2]] [[id:tension-tb][TB]]
-:DRAFTS: [[id:issue-draft-a][#250]] [[id:issue-draft-b][#251]] [[id:issue-draft-c][#252]] [[id:issue-draft-d][D]] [[id:issue-draft-j][#258]]
+:DRAFTS: [[id:issue-draft-a][#250]] [[id:issue-draft-b][#251]] [[id:issue-draft-c][#252]] [[id:issue-draft-d][#265]] [[id:issue-draft-j][#258]]
 :END:
 
-*The service primitive* (#222, #223, #225): a task that owns its state, takes messages, does blocking work through ~unblock~, and publishes snapshots and deltas. Direction, noted 2026-12-18: keep a remote client possible. Messages between services and the UI carry plain data, shared by ~Arc~ where useful (~Arc<Index>~, ~Changed~), never entity handles, closures, tasks or subscriptions. Nothing is serialised yet, and ~docs/architecture.org~'s "One process" stands; item 8's design note says whether its messages could cross a process. Far later, the same code might serve both as a server for a local client and as the host when a note is shared; not designed. The tree service and the indexer are its instances. A buffers design note (#148, #58), at least its ownership part, comes before item 8's design notes: a buffer owns an open note's text, parsed document and undo history on the UI thread until closed or quit; a page is a view of it (caret, selection, scroll); a note is a buffer whose owner is the file (~NoteState~ as save policy); a disk reload is one undoable step. The indexer takes an open note's entry from its owner's changes and never re-reads an open note; a disk change to a file with a buffer goes to that owner, which reloads it as one undo step; ~NoteState~ stays free of indexer types. Two spikes first: a design spike on the primitive's shape, with the recent notes' writer as one candidate and the indexer as another; and whether the document store and the index can share one read of a file without tying ~NoteState~ to the indexer. Then a design note for the primitive, and one each for the tree service and the indexer. These also take: the open note feeding the index three ways; the store hearing of disk changes only through a notebook; the UI thread's disk calls, ~Shell::on_path_moved~'s ~Scope::for_note~ included; the registry deciding a notebook's life, so neither a cancelled drag nor a drawer tree keeps one alive. Details: /The tree service/, /The indexer/.
+*The service primitive* (#222, #223, #225): a task that owns its state, takes messages, does blocking work through ~unblock~, and publishes snapshots and deltas. Direction, noted 2026-12-18: keep a remote client possible. Messages between services and the UI carry plain data, shared by ~Arc~ where useful (~Arc<Index>~, ~Changed~), never entity handles, closures, tasks or subscriptions. Nothing is serialised yet, and ~docs/architecture.org~'s "One process" stands; item 8's design note says whether its messages could cross a process. Far later, the same code might serve both as a server for a local client and as the host when a note is shared; not designed. The tree service and the indexer are its instances. A buffers design note (#148, #58), at least its ownership part, comes before item 8's design notes: a buffer owns an open note's text, parsed document and undo history on the UI thread until closed or quit; a page is a view of it (caret, selection, scroll); a note is a buffer whose owner is the file (~NoteState~ as save policy); a disk reload is one undoable step. When the buffer has unsaved edits, the reload is a three-way merge against the base text ~NoteState~ already keeps (~DiskState::Present~), applied as that one undoable step and asking only where both sides changed the same lines (#56, open since 2026-12-01, taken in 2026-12-19); today the only choice is Reload or Keep mine, and on a mount that sends no events (#265) the conflict surfaces late. The indexer takes an open note's entry from its owner's changes and never re-reads an open note; a disk change to a file with a buffer goes to that owner, which reloads it as one undo step; ~NoteState~ stays free of indexer types. Two spikes first: a design spike on the primitive's shape, with the recent notes' writer as one candidate and the indexer as another; and whether the document store and the index can share one read of a file without tying ~NoteState~ to the indexer. Then a design note for the primitive, and one each for the tree service and the indexer. These also take: the open note feeding the index three ways; the store hearing of disk changes only through a notebook; the UI thread's disk calls, ~Shell::on_path_moved~'s ~Scope::for_note~ included; the registry deciding a notebook's life, so neither a cancelled drag nor a drawer tree keeps one alive. Details: /The tree service/, /The indexer/.
 
-*** TODO [#B] A value and its state                                    :spike:note:
+*** TODO [#B] A value and its state, mirrors included                  :spike:note:
 :PROPERTIES:
 :ID: step-value-state
-:TENSIONS: [[id:tension-t1][T1]]
+:TENSIONS: [[id:tension-t1][T1]] [[id:tension-tb][TB]]
 :DRAFTS: [[id:issue-draft-i][#257]] [[id:issue-draft-h][#256]]
 :END:
 
-Noted 2026-12-19, before item 8's notes: *a value and its state* (T1, #257). A short spike first (does a library or GPUI pattern cover it?), then a design note on publishing a derived value with what it was derived from and whether it is settled, pending, or has lost track, so readers wait, do without, or show the last good value the same way. The tree service, the indexer and the rescope use it (~awaiting_rescope~ #256, ~LoadedNote~'s config, ~covers~, ~FirstScan~, ~pending_refresh~).
+Noted 2026-12-19, before item 8's notes: *a value and its state* (T1, #257). A short spike first (does a library or GPUI pattern cover it?), then a design note on publishing a derived value with what it was derived from and whether it is settled, pending, or has lost track, so readers wait, do without, or show the last good value the same way. The tree service, the indexer and the rescope use it (~awaiting_rescope~ #256, ~LoadedNote~'s config, ~covers~, ~FirstScan~, ~pending_refresh~). Widened 2026-12-19 by [[id:three-moves][the three moves]] (move 1): a mirror of an outside source (the disk, the config) is such a value, pending or having lost track (#250), so this note covers both. Its spike tries the shape on #256 and #250 first.
 
 **** TODO [#B] The drawer reads the shell's rescope state                :followup:ui:
 :PROPERTIES:
@@ -338,11 +337,11 @@ From #260's architecture review. The drawer waits for ~Rescoped~, so every place
 :PROPERTIES:
 :ID: stance-mirror
 :TENSIONS: [[id:tension-tb][TB]]
-:DRAFTS: [[id:issue-draft-a][#250]] [[id:issue-draft-b][#251]] [[id:issue-draft-c][#252]] [[id:issue-draft-d][D]] [[id:issue-draft-j][#258]]
+:DRAFTS: [[id:issue-draft-a][#250]] [[id:issue-draft-b][#251]] [[id:issue-draft-c][#252]] [[id:issue-draft-d][#265]] [[id:issue-draft-j][#258]]
 :MAP: docs/architecture.org principle "Outside sources are mirrored; where they live does not matter" (with #248)
 :END:
 
-Noted 2026-12-19, *the mirror stance* (TB), which item 8's notes are designed against: the outside source is the truth and the index a mirror reconciled with it; a report of a change is a hint to look again, not a fact to apply. The app works on notes, notebooks, rules and settings; that they live in files on a disk is a happenstance of today's source, read and watched through ~runtime~ (item 7 puts it behind an ~Fs~ capability), so nothing above the code that reads and watches the source should care where they live. (1) The mirror tracks what is dirty, by path or folder, and a notebook is complete only when nothing in it is dirty: an outside creation dirties its path #251, a folder event its folder, an overflow or a failed watch the notebook #250, #252. (2) Losing events is a signal of its own, like Watchman's "fresh instance" #250, #258. (3) The app's own echoes are harmless by design: the job owner (item 6) already applied them, and a check by file identity finds nothing new. (4) The app's rules are enforced on what it writes and tolerated on what it reads (~consistency.org~). (5) A source the app cannot watch says so in the window #252, [D]. With walks per folder (line "A new folder: walks just that folder"), a dirty folder is partial for milliseconds, which answers the objection that a partial rescan stalls moves. Spike first: what ~notify-debouncer-full~ and Watchman each give for lost events and file identity.
+Noted 2026-12-19, *the mirror stance* (TB), which item 8's notes are designed against: the outside source is the truth and the index a mirror reconciled with it; a report of a change is a hint to look again, not a fact to apply. The app works on notes, notebooks, rules and settings; that they live in files on a disk is a happenstance of today's source, read and watched through ~runtime~ (item 7 puts it behind an ~Fs~ capability), so nothing above the code that reads and watches the source should care where they live. (1) The mirror tracks what is dirty, by path or folder, and a notebook is complete only when nothing in it is dirty: an outside creation dirties its path #251, a folder event its folder, an overflow or a failed watch the notebook #250, #252. (2) Losing events is a signal of its own, like Watchman's "fresh instance" #250, #258. (3) The app's own echoes are harmless by design: the job owner (item 6) already applied them, and a check by file identity finds nothing new. (4) The app's rules are enforced on what it writes and tolerated on what it reads (~consistency.org~). (5) A source the app cannot watch says so in the window #252, #265. With walks per folder (line "A new folder: walks just that folder"), a dirty folder is partial for milliseconds, which answers the objection that a partial rescan stalls moves. Spike first: what ~notify-debouncer-full~ and Watchman each give for lost events and file identity.
 
 *** TODO [#C] Git-aware bursts, an optional speed-up                    :followup:boundary:
 :PROPERTIES:
@@ -360,6 +359,14 @@ Optional, after the mirror stance works without it. A ~git switch~, ~pull~ or ~c
 :END:
 
 *The cache*, when notebooks grow or instant cold starts are wanted; its writer and the recent notes' writer are instances of the service primitive, and the same newest-wins writer takes ~ui_state~ and the config edits, which today write unordered (#220). Spike first: the first draw at launch, from the cache or after the walk, built both ways and used for a day. Details: /The cache/.
+
+** TODO [#B] 10. The command line, revised                              :item:ui:runtime:
+:PROPERTIES:
+:ID: item-cli
+:DRAFTS: [[id:issue-draft-e][#253]]
+:END:
+
+Noted 2026-12-19 by the owner, after items 6 to 8. What ~orgarium PATH...~ does for each kind of path: a note, a file that is not ~.org~ (#253's loose case), a folder, a path that does not exist (today it becomes an empty note), a path inside or outside a notebook. Today every argument is taken as a note (~crates/app/src/cli.rs~); a folder handed to a running app fails there with "Is a directory" in that app's log while the terminal reports success, and with no app running it reads as "could not start". Also: errors reach the terminal even when a running app opens the paths; whether ~ORGARIUM_STANDALONE~ (~main.rs:76~, used only by ~tools/ui~ to run a second app under Xvfb) stays a development switch, becomes a flag, or goes; how ~-d~ and ~-f~ fit. A short survey of today's behaviour first, then a design note, since it touches the single-instance handoff and loose notebooks.
 
 ** Checks for every design note
 :PROPERTIES:
@@ -440,30 +447,30 @@ A move cannot wait after its rename, since disk and memory disagree until it com
 :ID: tension-tb
 :STATUS: principle signed off; its decisions open
 :OPEN: ~covers~ in [[id:pr-4a-4][4a PR 4]] ([[https://github.com/andyp1xe1/orgarium/issues/254][#254]]); whether a rescan after lost events makes the index partial ([[https://github.com/andyp1xe1/orgarium/issues/250][#250]])
-:LANDS: [[id:stance-mirror][the mirror stance]] [[id:pr-4a-4][4a PR 4]] [[id:item-4c][4c]] [[id:item-7][item 7]] [[id:item-8][item 8]]
-:DRAFTS: [[id:issue-draft-a][#250]] [[id:issue-draft-b][#251]] [[id:issue-draft-c][#252]] [[id:issue-draft-d][D]] [[id:issue-draft-f][#254]] [[id:issue-draft-j][#258]]
+:LANDS: [[id:stance-mirror][the mirror stance]] [[id:step-value-state][a value and its state]] [[id:pr-4a-4][4a PR 4]] [[id:item-4c][4c]] [[id:item-7][item 7]] [[id:item-8][item 8]]
+:DRAFTS: [[id:issue-draft-a][#250]] [[id:issue-draft-b][#251]] [[id:issue-draft-c][#252]] [[id:issue-draft-d][#265]] [[id:issue-draft-f][#254]] [[id:issue-draft-j][#258]]
 :END:
 
 An outside source (today a folder on disk, read through ~runtime~) reports its changes badly: events merge, arrive late or are lost; a watch can fail silently; some mounts send nothing; the app's writes come back as echoes; what a report means depends on other outside state; git and sync tools break the app's rules. Asks for [[id:stance-mirror][the mirror stance]].
 
-** WAIT [#B] Three architectural moves                                   :proposed:
+** DONE [#B] Three architectural moves                                   :proposed:
 :PROPERTIES:
 :ID: three-moves
 :TENSIONS: [[id:tension-t1][T1]] [[id:tension-t2][T2]] [[id:tension-t3][T3]] [[id:tension-t4][T4]] [[id:tension-t5][T5]] [[id:tension-tb][TB]]
 :END:
 
-Proposed 2026-12-19, waiting for the owner: the six tensions collapse into three moves, each designed by a step already in the order of work.
+Proposed 2026-12-19 and taken by the owner the same day: the six tensions collapse into three moves, each designed by a step already in the order of work.
 1. *One shape for state* (T1, TB): a mirror of an outside source is a derived value that can be pending or have lost track, so one design note covers both. Designed by [[id:step-value-state][a value and its state]], widened to mirrors, before [[id:item-8][item 8]].
 2. *One change vocabulary over stable identities* (T2, T3): typed changes from every source (created, written, removed, moved, events lost), keyed by a node's identity rather than its path. Designed by [[id:item-6][item 6]]'s note, with [[id:question-node-identity][a node's identity]].
 3. *One door for writes* (T4, T5): ~Fs~ and the job owner as the only writers, each enforcing the app's rules, with the window between a source and memory stated. Designed by [[id:item-7][item 7]] and item 6's queue.
-If the owner takes this framing: retitle [[id:step-value-state][a value and its state]] to cover mirrors, and have item 6's note name T2 and T3 as its goals.
+Taken: [[id:step-value-state][a value and its state]] now covers mirrors, and item 6's note names T2 and T3 as its goals. The owner's condition: before a design note takes a move's shape, a spike tries it in throwaway code on the cases that showed its tension and shows they come out better (move 1: ~awaiting_rescope~ #256 and a rescan after lost events #250; move 2: an outside move #258 and a paste whose tree goes #259; move 3: the case twins #255 and "is this a note" #253). If it does not, the move is reworked or dropped, not built.
 
 * Issues from the 19 Dec reviews
 :PROPERTIES:
 :ID: issue-drafts
 :END:
 
-Posted 2026-12-19 as #250–#259; [D] is held until item 8's spike settles polling against saying so. Each heading holds the issue's text as posted; the issue is the place to discuss it. Searched first: no existing issue covers them (nearest: #224, closed, and #218). Once the owner approves one: post it, set its heading to ~DONE~ with the number in ~ISSUE~, and replace its letter in this file and in the map.
+Posted 2026-12-19 as #250–#259; [D] was held until the owner decided it, and posted the same day as #265. Each heading holds the issue's text as posted; the issue is the place to discuss it. Searched first: no existing issue covers them (nearest: #224, closed, and #218). Once the owner approves one: post it, set its heading to ~DONE~ with the number in ~ISSUE~, and replace its letter in this file and in the map.
 
 ** TODO [#B] #250 After the watcher loses events, a read notebook still counts as complete :issue:
 :PROPERTIES:
@@ -516,9 +523,10 @@ Map: /Watcher/.
 
 Done when a failed watch marks the notebook as having lost track (so the index is partial, per #250's shape) and the window says which notebook is not fully watched, with a test through a watcher that fails on one folder.
 
-** WAIT [#C] [D] A notebook on a file system that sends no events is never updated from outside :issue:
+** TODO [#C] #265 A notebook on a file system that sends no events is never updated from outside :issue:
 :PROPERTIES:
 :ID: issue-draft-d
+:ISSUE: [[https://github.com/andyp1xe1/orgarium/issues/265][#265]]
 :LABELS: bug, runtime, platform
 :STEP: [[id:item-8][item 8]]
 :TENSIONS: [[id:tension-tb][TB]]
@@ -529,6 +537,14 @@ Some file systems deliver no change events for edits made elsewhere: an ~sshfs~ 
 Map: /Watcher/ ("a copy of an outside source says when it has lost track"). The plan (item 8) leaves polling for "only if someone needs it".
 
 Done when the app either detects such a mount and says the notebook is not watched (and how to refresh it), or polls it; a decision first on which.
+
+Decided 2026-12-19 by the owner: the app notices such a mount and lets the user choose. Why the system watcher is not enough: inotify, FSEvents and (except over SMB) ReadDirectoryChangesW report only changes made through the local kernel, so a watch on ~sshfs~, NFS or CIFS is added without error and never reports an edit made on the server. Polling (notify's ~PollWatcher~) is cheap to build but costs a round trip per file and folder on every poll there, and ~sshfs~'s attribute cache can hide a change until it expires.
+- *Notice:* detect a mount whose changes can come from elsewhere, from its file system type, when a notebook opens: on Linux a network-backed FUSE file system (~fuse.sshfs~, ~fuse.rclone~ and the like), NFS, CIFS, and 9p or virtiofs (a virtual machine's shared folder); macOS and Windows have their own. Never FUSE as such: a ~fuseblk~ disk (ntfs-3g, exFAT) is local, its changes go through this machine's kernel and the watcher hears them (checked 2026-12-19 on the owner's ~/mnt/shared~).
+- *Show:* a remote notebook's tab carries a corner icon, ssh or network, blue while polled and gray while not.
+- *Ask once:* the first time such a notebook opens, a modal tells the user its outside edits will not arrive by themselves and asks: poll it, or check and reconcile on save. Saving already refuses to overwrite a note changed on disk (~expected_base~, ~note_state.rs~); reconciling on save also catches the notebook's index up from the source, and an open note with unsaved edits is merged rather than offered only Reload or Keep mine (#56, in [[id:item-8][item 8]]'s buffers note).
+- *Poll cheaply, after saving* (the owner, the same day): a poll waits while the user types and runs once typing has stopped and the autosave is done, so it never races an edit.
+- *Edit later:* the choice is kept per notebook in the config, and in a settings screen once one exists ([[https://github.com/andyp1xe1/orgarium/issues/266][#266]], a feature not yet in the order of work).
+Item 8's spike confirms the detection, local FUSE disks included, and measures a poll on a real ~sshfs~ mount before its design note picks the interval and the reconcile; the icon and the modal follow the mirror stance (a copy of an outside source says when it has lost track).
 
 ** TODO [#A] #253 A loose note that isn't .org is indexed but not counted as covered :issue:
 :PROPERTIES:
@@ -547,6 +563,8 @@ Found in the PR #248 review (Neon, both reviews). Predates #248.
 
 Done when the walk and the filter agree on what a note is, for loose and folder scopes, with a test for a non-~.org~ loose note.
 
+Decided 2026-12-19, revised by the owner the same day: ~.org~ in any case is a note, other files stay indexed as ~others~, and one ~is_note~ in ~notes~ decides (see [[id:pr-4a-4][4a PR 4]]). The loose case, a file opened directly that is not ~.org~, moves to [[id:item-cli][the command line, revised]].
+
 ** TODO [#A] #254 The ignore rules change outside any snapshot or event :issue:
 :PROPERTIES:
 :ID: issue-draft-f
@@ -561,6 +579,8 @@ A notebook's ignore rules (~Filter~) are replaced when a walk ends, outside the 
 Raised by every reviewer of PR #248 (issues 1 and 2 of the review) and seen before (14 Dec: rule edits during a walk; plan line 107).
 
 Done when the rules a reader sees come with the index snapshot they belong to (or ~covers~ answers ~None~ while they may be out of step), and a rules-only change reaches readers by an event, with a test of a ~.gitignore~ edit during a rescan.
+
+Decided 2026-12-19: the rules come with the snapshot (see [[id:pr-4a-4][4a PR 4]]).
 
 ** DONE [#A] #255 The app itself can create names that differ only in case :issue:
 :PROPERTIES:
