@@ -120,7 +120,7 @@ In ~docs/architecture.org~:
 * Not covered
 
 - Moves and removals made outside the app feeding the owner: item 8's tree service sends them, and an echo of the app's own move must be recognised as already done.
-- Opening a path that does not exist creates an empty note there (~load_note~, ~shell/doc.rs:58~), outside the queue: it touches no existing path.
+- Opening a path that does not exist creates an empty note there (~load_note~, ~shell/doc.rs~), outside the queue. It creates a note, and each folder it makes for it, so it passes the same case check as every other creator (~require_free~), and its error reaches the caller.
 - Outside facts whose case differs from the app's path on Windows and macOS, and symlinks inside a notebook: not followed, as today; the job fails safely.
 - A closed note's content written by a job (link rewrite, retitle) still reaches its notebook by ~refresh_paths~, and an open note's retitle by ~update_from_doc~ (item 8). An open note's link rewrite still edits the page (the buffer, after #148).
 - ~Shell::on_path_moved~ still calls ~Scope::for_note~ on the UI thread (item 8).
