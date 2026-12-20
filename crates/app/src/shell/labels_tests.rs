@@ -173,6 +173,11 @@ fn only_icons_alone_show_a_tooltip_and_labels_are_a_few_words() {
     ] {
         assert!(seen.labels.contains_key(name), "the session drew {name}");
     }
+    let tip = seen.tips.get("link-open").cloned().flatten();
+    assert!(
+        tip.as_ref().is_some_and(|t| t.ends_with("+Enter)")),
+        "the tooltip of link-open names its key: {tip:?}"
+    );
     let problems = problems(&seen);
     assert!(problems.is_empty(), "{problems:#?}");
 }
