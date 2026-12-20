@@ -14,7 +14,6 @@ pub const EXCEPTIONS: &[(&str, Rewrite)] = &[
         "a dynamic block with no name, or text after its #+end:",
         odd_dynamic_block,
     ),
-    ("a drawer named END", end_drawer),
     ("a keyword whose name is a colon", colon_keyword),
     (
         "an unclosed #+begin: or #+begin_ line with a colon",
@@ -159,14 +158,6 @@ fn odd_dynamic_block(b: &Block, _: Option<&Block>, source: &str) -> Option<Strin
     let last = lines[lines.len() - 1].trim();
     let bare_end = last.len() == 6 || last.len() == 5;
     (l.kind == LiteralKind::Dynamic && (nameless || !bare_end)).then(|| format!("x{source}"))
-}
-
-fn end_drawer(b: &Block, _: Option<&Block>, source: &str) -> Option<String> {
-    let first = source.trim_start();
-    let end = first
-        .get(..5)
-        .is_some_and(|w| w.eq_ignore_ascii_case(":END:"));
-    (end && !matches!(b.kind, BlockKind::Drawer(_))).then(|| format!("x{source}"))
 }
 
 fn colon_keyword(b: &Block, _: Option<&Block>, source: &str) -> Option<String> {

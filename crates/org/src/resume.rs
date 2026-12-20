@@ -1,4 +1,5 @@
-use crate::lines::{blank, heading};
+use crate::containers::Containers;
+use crate::lines::{blank, drawer_end, heading};
 use crate::parse::{Context, blocks_until};
 use org_model::{Block, BlockKind, Document, LiteralKind};
 
@@ -6,29 +7,36 @@ fn comment(b: &Block) -> bool {
     matches!(&b.kind, BlockKind::Literal(l) if l.kind == LiteralKind::Comment)
 }
 
+pub fn end_drawer(block: &Block) -> bool {
+    matches!(&block.kind, BlockKind::Drawer(d) if d.name.eq_ignore_ascii_case("end"))
+}
+
 pub fn open_ended(block: &Block) -> bool {
     let closed = match &block.kind {
-        BlockKind::Begin(_) | BlockKind::Verbatim(_) | BlockKind::Drawer(_) => true,
+        BlockKind::Begin(_) | BlockKind::Verbatim(_) => true,
+        BlockKind::Drawer(_) => !end_drawer(block),
         BlockKind::Literal(l) => matches!(l.kind, LiteralKind::Dynamic | LiteralKind::LatexEnv),
         _ => false,
     };
     let first = block.source.split('\n').next().unwrap_or("");
     let (_, rest) = crate::lines::split_indent(crate::lines::without_newline(first));
-    crate::lines::opener(rest).is_some() && !closed
+    !closed && (crate::lines::opener(rest).is_some() || block.source.lines().any(drawer_end))
 }
 
 #[derive(Debug, PartialEq)]
 pub struct Above<'a> {
     last: [Option<&'a Block>; 2],
     properties_may_follow: bool,
+    open: &'a Containers,
 }
 
 impl<'a> Above<'a> {
-    pub fn of(blocks: &'a [Block]) -> Self {
+    pub fn of(blocks: &'a [Block], open: &'a Containers) -> Self {
         let n = blocks.len();
         Self {
             last: [blocks.get(n.wrapping_sub(1)), blocks.get(n.wrapping_sub(2))],
             properties_may_follow: crate::parse::file_properties_may_follow(blocks),
+            open,
         }
     }
 }
@@ -100,6 +108,7 @@ pub fn parse_from(
         blocks: above[seed..].to_vec(),
         ..Document::default()
     };
+    let mut open = Containers::after(above);
     let mut i = 0;
     let mut leading = None;
     if from == 0 {
@@ -110,15 +119,22 @@ pub fn parse_from(
     let mut asked = None;
     loop {
         let mut paused = false;
-        i = blocks_until(&lines, i, cx, &mut doc, &mut |i, blocks| {
-            if asked == Some(i) {
-                return false;
-            }
-            asked = Some(i);
-            let stopped = stop(starts[i], Above::of(blocks));
-            paused = !stopped && Some(i) == pause;
-            stopped || paused
-        });
+        i = blocks_until(
+            &lines,
+            i,
+            cx,
+            &mut doc,
+            &mut open,
+            &mut |i, blocks, open| {
+                if asked == Some(i) {
+                    return false;
+                }
+                asked = Some(i);
+                let stopped = stop(starts[i], Above::of(blocks, open));
+                paused = !stopped && Some(i) == pause;
+                stopped || paused
+            },
+        );
         if !paused {
             break;
         }

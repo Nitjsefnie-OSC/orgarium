@@ -52,7 +52,7 @@ pub fn drawer_name(rest: &str) -> Option<&str> {
         && inner
             .chars()
             .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '$' | '%' | '\''));
-    (ok && !inner.eq_ignore_ascii_case("end")).then_some(inner)
+    ok.then_some(inner)
 }
 
 #[derive(Debug, PartialEq)]

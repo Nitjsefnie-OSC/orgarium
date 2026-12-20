@@ -13,8 +13,7 @@ Each difference is a named exception in ~crates/org/tests/checks/exceptions.rs~ 
 - ~#+begin:~ up to a line that starts with ~#+end:~ is a dynamic block, with or without a name.
 - ~#+begin: x~ with no closer is a keyword. Org reads a paragraph.
 - ~#+::x~ is text. Org reads a keyword named ~:~.
-- A drawer named ~END~ is text.
-- A line that starts like a block, a drawer, or a footnote ends a paragraph, even when that element is incomplete.
+- A line that starts like a block, a drawer other than ~END~, or a footnote ends a paragraph, even when that element is incomplete.
 - A link label ends at the first ~]]~, so ~[[a][]]]~ is text.
 - The parser reads no subscripts or superscripts.
 - Objects nest at most 100 deep, and deeper contents are text. Org reads no object in a paragraph nested past ~max-lisp-eval-depth~.

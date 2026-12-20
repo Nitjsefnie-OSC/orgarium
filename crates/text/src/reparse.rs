@@ -1,7 +1,7 @@
 use crate::Indent;
 use crate::Note;
 use org_model::{Block, BlockKind};
-use org_syntax::Above;
+use org_syntax::{Above, Containers};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -34,7 +34,7 @@ fn whole_lines(text: &str, range: &Range<usize>) -> Range<usize> {
 
 struct Cursor {
     next: usize,
-    depth: usize,
+    open: Containers,
 }
 
 impl Note {
@@ -49,7 +49,7 @@ impl Note {
         let doc = &self.doc;
         let mut cursor = Cursor {
             next: first,
-            depth: 0,
+            open: Containers::after(&doc.blocks[..first]),
         };
         let mut met = None;
         let part = org_syntax::parse_from(
@@ -62,7 +62,7 @@ impl Note {
                     return false;
                 }
                 let j = cursor.find(&doc.blocks, &self.lines, shift(at));
-                met = j.filter(|&j| Above::of(&doc.blocks[..j]) == above);
+                met = j.filter(|&j| Above::of(&doc.blocks[..j], &cursor.open) == above);
                 met.is_some()
             },
         );
@@ -90,13 +90,14 @@ impl Note {
             BlockKind::End(_) => -1,
             _ => 0,
         };
-        let (mut depth, mut until) = (0, last);
+        let start = |k: usize| k.saturating_sub(usize::from(org_syntax::end_drawer(&blocks[k])));
+        let (mut depth, mut until) = (0, start(last));
         let mut k = last;
         while k > 0 && !matches!(blocks[k].kind, BlockKind::Heading(_)) {
             k -= 1;
             depth += nesting(&blocks[k]);
             if self.open_ended[k] {
-                until = k;
+                until = start(k);
             }
         }
         let mut at = last;
@@ -286,14 +287,10 @@ impl Note {
 impl Cursor {
     fn find(&mut self, blocks: &[Block], lines: &[Range<usize>], at: usize) -> Option<usize> {
         while self.next < lines.len() && lines[self.next].start < at {
-            match blocks[self.next].kind {
-                BlockKind::Begin(_) => self.depth += 1,
-                BlockKind::End(_) => self.depth = self.depth.saturating_sub(1),
-                _ => {}
-            }
+            self.open.read(&blocks[self.next]);
             self.next += 1;
         }
         let j = self.next;
-        (j < lines.len() && lines[j].start == at && self.depth == 0).then_some(j)
+        (j < lines.len() && lines[j].start == at && !self.open.in_block()).then_some(j)
     }
 }
