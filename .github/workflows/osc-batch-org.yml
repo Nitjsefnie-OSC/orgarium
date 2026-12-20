@@ -3,7 +3,7 @@
 # Jobs kept (verbatim, except the two sanctioned adaptations:
 # checkout pinned to ${{ inputs.target_ref }}, and the inserted
 # Provenance step):
-#   - org [test-run steps: Run org-syntax tests / cargo test -p org-syntax --all-features --locked --no-fail-fast; Run test-org / make test-org] [WARNING: source workflow does not run on pull_request/push (on: workflow_dispatch)]
+#   - org [test-run steps: Run org-syntax and org-text tests / cargo test -p org-syntax -p org-text --all-features --locked --no-fail-fast; Run test-org / make test-org] [WARNING: source workflow does not run on pull_request/push (on: workflow_dispatch)]
 # DELIBERATELY EXCLUDED (loud):
 #   - none
 
@@ -86,8 +86,8 @@ jobs:
         cache-on-failure: true
     - name: Build org tests
       run: cargo test -p org-syntax -p org-text --all-features --locked --no-run
-    - name: Run org-syntax tests
-      run: cargo test -p org-syntax --all-features --locked --no-fail-fast
+    - name: Run org-syntax and org-text tests
+      run: cargo test -p org-syntax -p org-text --all-features --locked --no-fail-fast
       id: osc_test_run
     - name: Run test-org
       if: success() && (!cancelled())
