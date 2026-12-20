@@ -180,7 +180,6 @@ impl TextPage {
                     Button::new("end-clear", "", pal)
                         .icon(ui_kit::Icon::X)
                         .label("Remove the end")
-                        .about("Remove the end")
                         .disabled(s.without_end().is_none())
                         .on_click(self.act(Action::RemoveEnd, cx)),
                 ),
