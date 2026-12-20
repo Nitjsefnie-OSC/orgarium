@@ -42,8 +42,7 @@ fn collect(cx: &mut VisualTestContext, seen: &mut Seen) {
             .collect()
     });
     for (name, labels, bounds) in drawn {
-        seen.labels.insert(name.clone(), labels);
-        if !seen.tips.contains_key(&name) {
+        if seen.labels.insert(name.clone(), labels).is_none() {
             rest(cx, AWAY);
             assert_eq!(tooltip(cx), None, "no tooltip with the pointer away");
             let now = cx.update(|_, cx| ui_kit::Controls::get(cx, &name));
