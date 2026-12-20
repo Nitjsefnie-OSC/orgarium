@@ -1,0 +1,134 @@
+name: OSC parser dump
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: 'Upstream 40-character commit SHA to read the documents with'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+jobs:
+  org:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        repository: andyp1xe1/orgarium
+        ref: ${{ inputs.target_ref }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        printf 'checked-out SHA: %s\n' "$(git rev-parse HEAD)"
+    - name: Install Emacs and Org 9.8.13
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends emacs-nox make
+        for i in 1 2 3 4 5; do
+          git clone --depth 1 --branch release_9.8.13 https://git.savannah.gnu.org/git/emacs/org-mode.git "$RUNNER_TEMP/org-mode" && break
+          rm -rf "$RUNNER_TEMP/org-mode"
+          sleep 30
+        done
+        make -C "$RUNNER_TEMP/org-mode" autoloads
+        echo "ORG_LISP=$RUNNER_TEMP/org-mode/lisp" >> "$GITHUB_ENV"
+        emacs --version | head -n 1
+    - name: Write the documents
+      shell: bash
+      run: |
+        mkdir "$RUNNER_TEMP/docs"
+        cd "$RUNNER_TEMP/docs"
+        python3 - <<'PY'
+        def drawer(name):
+            return f":{name}:\nx\n:END:\n"
+        code = "#+begin_src python\ndef a():\n    pass\n\n\ndef b():\n    pass\n#+end_src\n"
+        docs = {
+            "1-hindi": drawer("\u0928\u094b\u091f\u094d\u0938"),
+            "2-thai": drawer("\u0e17\u0e35\u0e48\u0e2d\u0e22\u0e39\u0e48"),
+            "3-cafe-decomposed": drawer("cafe\u0301"),
+            "4-cafe-precomposed-control": drawer("caf\u00e9"),
+            "5-footnote-src-two-blanks": "[fn:1] Two helpers:\n" + code,
+            "6-footnote-src-one-blank-control": "[fn:1] Two helpers:\n" + code.replace("\n\n\n", "\n\n"),
+            "7-footnote-drawer-next-footnote": "[fn:1] First.\n:NOTE:\na\n\n[fn:2] Second.\n:END:\n",
+            "8-footnote-src-next-footnote": "[fn:1] First.\n#+begin_src text\na\n[fn:2] Second.\n#+end_src\n",
+        }
+        for name, text in docs.items():
+            with open(name + ".org", "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+        PY
+    - name: Read with org-element
+      shell: bash
+      run: |
+        set -euo pipefail
+        cat > "$RUNNER_TEMP/dump.el" <<'EL'
+        (require 'org)
+        (require 'org-element)
+        (set-language-environment "UTF-8")
+        (setq org-element-use-cache nil
+              print-escape-newlines t)
+        (princ (format "Org %s from %s\n" (org-version) (locate-library "org")))
+        (unless (equal (org-version) "9.8.13") (error "wrong Org"))
+        (with-temp-buffer
+          (org-mode)
+          (dolist (c '(#x94d #x94b #xe48 #xe35 #x301 #xe9))
+            (princ (format "syntax class of U+%04X: %c\n" c (char-syntax c)))))
+        (defun dump (node depth)
+          (unless (stringp node)
+            (let ((type (org-element-type node)))
+              (when (memq type org-element-all-elements)
+                (princ (format "%s%s%s%s %S\n"
+                               (make-string (* 2 depth) ?\s)
+                               type
+                               (if (eq type 'drawer) (format " name=%S" (org-element-property :drawer-name node)) "")
+                               (if (eq type 'footnote-definition) (format " label=%S" (org-element-property :label node)) "")
+                               (buffer-substring-no-properties (org-element-property :begin node)
+                                                               (org-element-property :end node)))))
+              (when (or (eq type 'org-data) (memq type org-element-all-elements))
+                (dolist (child (org-element-contents node))
+                  (dump child (if (eq type 'org-data) depth (1+ depth))))))))
+        (dolist (file command-line-args-left)
+          (with-temp-buffer
+            (let ((coding-system-for-read 'utf-8-unix))
+              (insert-file-contents file))
+            (org-mode)
+            (princ (format "== %s\n" (file-name-nondirectory file)))
+            (dump (org-element-parse-buffer) 0)))
+        (setq command-line-args-left nil)
+        EL
+        emacs -Q --batch -L "$ORG_LISP" -l "$RUNNER_TEMP/dump.el" "$RUNNER_TEMP"/docs/*.org
+    - name: Install Rust
+      shell: bash
+      run: |
+        rustup update stable --no-self-update
+        rustup default stable
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: org-oracle
+        cache-on-failure: true
+    - name: Read with org_syntax
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p crates/org/examples
+        cat > crates/org/examples/dump.rs <<'RS'
+        fn main() {
+            for path in std::env::args().skip(1) {
+                let src = std::fs::read_to_string(&path).unwrap();
+                println!("== {}", path.rsplit('/').next().unwrap());
+                println!("input {src:?}");
+                for block in org_syntax::parse(&src).blocks {
+                    println!("  source={:?} trailing={:?}", block.source, block.trailing);
+                    println!("    kind={:?}", block.kind);
+                }
+            }
+        }
+        RS
+        cargo run -p org-syntax --example dump --locked -- "$RUNNER_TEMP"/docs/*.org
