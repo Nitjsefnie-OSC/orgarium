@@ -292,6 +292,73 @@ const CASES: &[(&str, &str, &str)] = &[
         "bold\t*a #+end_foo bar b*\nbold\t*a #+end b*\nitem\nbold\t*a #+end_quote b*\n\
          footnote-definition\nbold\t*a #+end_quote b*\n",
     ),
+    (
+        "a table row not indented past the item's bullet starts a table after the list",
+        "- a\n\n  | x |\n| y |\n",
+        "item\ntable\ntable\n",
+    ),
+    (
+        "a table in an item ends there with no blank line above it, and at a rule row",
+        "- a\n  | x |\n| y |\n\n- a\n  | x |\n|---|\n  | y |\n",
+        "item\ntable\ntable\nitem\ntable\ntable\n",
+    ),
+    (
+        "a table stays in its item while its rows are indented past the bullet",
+        "-   a\n    | x |\n |---|\n  | y |\n",
+        "item\ntable\n",
+    ),
+    (
+        "each item ends a table at a row not indented past its own bullet",
+        "- a\n  - b\n\n    text\n\n    | x |\n   | x |\n  | y |\n | y |\n| z |\n",
+        "item\nitem\ntable\ntable\ntable\n",
+    ),
+    (
+        "a tab in a row's indentation counts eight wherever it stands",
+        " \t- a\n\t  | x |\n\t | y |\n",
+        "item\ntable\ntable\n",
+    ),
+    (
+        "a table after a list that has ended is one table",
+        "- a\n\n\n  | x |\n| x |\n\n- a\n\n  t\nt\n  | y |\n| y |\n\n- a\n  | z |\n\
+         #+TBLFM: $1=1\n  | z |\n| z |\n",
+        "item\ntable\nitem\ntable\nitem\ntable\ntable\n",
+    ),
+    (
+        "the lines inside a quote or a drawer end no item around it",
+        "- a\n  #+begin_quote\n  | x |\n| x |\n  #+end_quote\n  | y |\n| z |\n\n- a\n  :X:\nt\n\
+         :END:\n  | y |\n| z |\n",
+        "item\nquote-block\ntable\ntable\ntable\nitem\ndrawer\ntable\ntable\n",
+    ),
+    (
+        "an :END: line opens a drawer that the next one closes",
+        "p\n:END:\n#+\n:END:\n",
+        "drawer\n",
+    ),
+    (
+        "an :END: line after a drawer's own opens a drawer, and the last one is text",
+        "* H\n:PROPERTIES:\n:ID: x\n:END:\n\t:end: \t\n*a*\n:END:\n*b\n:END:\nc*\n",
+        "headline\t-\t-\tH\t\nproperty-drawer\ndrawer\nbold\t*b :END: c*\n",
+    ),
+    (
+        "an :END: line in an item opens a drawer that closes in the item",
+        "- a\n  :END:\n  - *b*\n  #+begin_src\n#\n  #+end_src\n :END:\n\n- c\n  :END:\n  :X:\n\
+         :END:\n\n- d\n\n  e\nf\n  :END:\n:END:\n",
+        "item\ndrawer\nitem\ndrawer\nitem\ndrawer\n",
+    ),
+    (
+        "an :END: line stays text when its item ends before the next one",
+        "- *a\n  :END:\n  b*\n:END:\n* H\n- a\n\n  *c\n :END:\n d*\n:END:\n* H\n- *e\n  :END:\n  f*\n\
+         \n\n  :END:\n",
+        "item\nbold\t*a :END: b*\nheadline\t-\t-\tH\t\nitem\nbold\t*c :END: d*\n\
+         headline\t-\t-\tH\t\nitem\nbold\t*e :END: f*\n",
+    ),
+    (
+        "an :END: line stays text when its footnote, quote or section ends before the next one",
+        "[fn:1] *a\n:END:\nb*\n[fn:2] *c\n:END:\nd*\n\n\n#+begin_quote\n*e\n:END:\nf*\n\
+         #+end_quote\n*g\n:END:\nh*\n* H\n:END:\n",
+        "footnote-definition\nbold\t*a :END: b*\nfootnote-definition\nbold\t*c :END: d*\n\
+         quote-block\nbold\t*e :END: f*\nbold\t*g :END: h*\nheadline\t-\t-\tH\t\n",
+    ),
 ];
 
 #[test]

@@ -222,10 +222,10 @@ fn star_bullet(rest: &str) -> bool {
 mod tests {
     #[test]
     fn drawer_names_take_the_word_characters_of_orgs_syntax_table() {
-        for name in [":LOGBOOK:", ":$:", ":a%b:", ":it's:", ":x-y_z:"] {
+        for name in [":LOGBOOK:", ":$:", ":a%b:", ":it's:", ":x-y_z:", ":end:"] {
             assert!(super::drawer_name(name).is_some(), "{name}");
         }
-        for name in [":a b:", ":a+b:", ":end:", "::", ":a.b:"] {
+        for name in [":a b:", ":a+b:", "::", ":a.b:"] {
             assert!(super::drawer_name(name).is_none(), "{name}");
         }
     }
