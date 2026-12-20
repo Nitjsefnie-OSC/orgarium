@@ -324,10 +324,14 @@ const CASES: &[(&str, &str, &str)] = &[
         "item\ntable\nitem\ntable\nitem\ntable\ntable\n",
     ),
     (
-        "the lines inside a quote or a drawer end no item around it",
+        "the lines inside a block or a drawer end no item around it",
         "- a\n  #+begin_quote\n  | x |\n| x |\n  #+end_quote\n  | y |\n| z |\n\n- a\n  :X:\nt\n\
-         :END:\n  | y |\n| z |\n",
-        "item\nquote-block\ntable\ntable\ntable\nitem\ndrawer\ntable\ntable\n",
+         :END:\n  | y |\n| z |\n\n- a\n  #+begin_src\nq\n  #+end_src\n  | x |\n| y |\n\n\
+         - a\n  #+begin: x\nq\n  #+end:\n  | x |\n| y |\n\n\
+         - a\n  #+begin_quote\n  x\n\n\n  y\n  #+end_quote\n  | z |\n| w |\n",
+        "item\nquote-block\ntable\ntable\ntable\nitem\ndrawer\ntable\ntable\n\
+         item\nsrc-block\ntable\ntable\nitem\ndynamic-block\ntable\ntable\n\
+         item\nquote-block\ntable\ntable\n",
     ),
     (
         "an :END: line opens a drawer that the next one closes",
@@ -336,12 +340,13 @@ const CASES: &[(&str, &str, &str)] = &[
     ),
     (
         "an :END: line after a drawer's own opens a drawer, and the last one is text",
-        "* H\n:PROPERTIES:\n:ID: x\n:END:\n\t:end: \t\n*a*\n:END:\n*b\n:END:\nc*\n",
-        "headline\t-\t-\tH\t\nproperty-drawer\ndrawer\nbold\t*b :END: c*\n",
+        "[fn:1] f\n* H\n:PROPERTIES:\n:ID: x\n:END:\n\t:end: \t\n*a*\n\n\n:END:\n*b\n:END:\nc*\n",
+        "footnote-definition\nheadline\t-\t-\tH\t\nproperty-drawer\ndrawer\n\
+         bold\t*b :END: c*\n",
     ),
     (
         "an :END: line in an item opens a drawer that closes in the item",
-        "- a\n  :END:\n  - *b*\n  #+begin_src\n#\n  #+end_src\n :END:\n\n- c\n  :END:\n  :X:\n\
+        "- a\n  :END:\n  - *b*\n  #+begin_src\n#\n  #+end_src\n :END:\n\n- c\n  :END:\n\n  *c*\n  :X:\n\
          :END:\n\n- d\n\n  e\nf\n  :END:\n:END:\n",
         "item\ndrawer\nitem\ndrawer\nitem\ndrawer\n",
     ),

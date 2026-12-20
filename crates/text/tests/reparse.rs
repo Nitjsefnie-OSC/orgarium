@@ -325,12 +325,12 @@ fn line_edits() -> Vec<(&'static str, Vec<Step>)> {
         (opener, vec![("line", "line", ":LOGBOOK:")]),
         ("p\n:END:\n#+\n:END:\n", vec![("#+\n", "#+\n:END:", "#+")]),
         (
-            "- a\n  :END:\n  #+begin_src\nx\n  :END:\n  #+end_src\n",
+            "- a\n  :end:\n  #+begin_src\nx\n  :END:\n\n  p\n\n  #+end_src\n",
             vec![("  #+end_src", "  #+end_src\n", "")],
         ),
         (
-            "- a\n\n  b\n\n  c\n\n  | x |\n| y |\n",
-            vec![("- a", "- ", "")],
+            "- a\n\n  p\n\n  b\n\n  c\n\n  d\n\n  | x |\n| y |\n",
+            vec![("  b", "  ", ""), ("b\n", "", "  "), ("- a", "- ", "")],
         ),
         (
             "[fn:1] a\n\nb\n\nc\n\nd\n:END:\ne\n\n\n:END:\n",

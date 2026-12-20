@@ -28,7 +28,7 @@ impl Containers {
         self.depth > 0
     }
 
-    /// As `org-list-struct`, which skips the lines inside a block or a drawer.
+    /// As `org-list-struct`.
     pub fn read(&mut self, block: &Block) {
         let inside = self.in_block();
         let opaque = match &block.kind {
