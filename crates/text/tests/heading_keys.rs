@@ -54,7 +54,7 @@ fn the_heading_comes_from_the_caret() {
 
 type OddCase = (&'static str, bool, bool, Option<&'static str>);
 
-const ODD_LEVELS: [OddCase; 14] = [
+const ODD_LEVELS: [OddCase; 15] = [
     (
         "#+STARTUP: odd\n* x\n",
         true,
@@ -133,6 +133,12 @@ const ODD_LEVELS: [OddCase; 14] = [
         true,
         false,
         Some("*** x\n#+STARTUP: odd\n"),
+    ),
+    (
+        "#+STARTUP: odd\n#+STARTUP: hidestars\n* x\n",
+        true,
+        false,
+        Some("#+STARTUP: odd\n#+STARTUP: hidestars\n*** x\n"),
     ),
 ];
 
