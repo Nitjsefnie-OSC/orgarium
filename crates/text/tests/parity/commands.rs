@@ -138,6 +138,32 @@ fn level_cases() -> Vec<Case> {
         case("demote-subtree", "* a\n** b\n*** c\n* d\n", "a", "ok"),
         case("promote-subtree", "** a\n*** b\nbody\n** c\n", "a", "ok"),
         case("promote-subtree", "* a\n** b\n", "a", "error"),
+        case("demote", "#+STARTUP: odd\n* a\n", "a", "ok"),
+        case("demote", "#+STARTUP: odd\n** a\n", "a", "ok"),
+        case("promote", "#+STARTUP: odd\n*** a\n", "a", "ok"),
+        case("promote", "#+STARTUP: odd\n** a\n", "a", "ok"),
+        case("promote", "#+STARTUP: odd\n**** a\n", "a", "ok"),
+        case("promote", "#+STARTUP: odd\n* a\n", "a", "error"),
+        case(
+            "demote-subtree",
+            "#+STARTUP: odd\n* a\n*** b\n** c\n* d\n",
+            "a",
+            "ok",
+        ),
+        case(
+            "promote-subtree",
+            "#+STARTUP: odd\n*** a\n***** b\n**** c\n*** d\n",
+            "a",
+            "ok",
+        ),
+        case(
+            "demote",
+            "#+STARTUP: odd\n#+STARTUP: oddeven\n* a\n",
+            "a",
+            "ok",
+        ),
+        case("demote", "#+STARTUP: oddeven odd\n* a\n", "a", "ok"),
+        case("demote", "#+startup: ODD\n* x\n", "x", "ok"),
     ]
 }
 
