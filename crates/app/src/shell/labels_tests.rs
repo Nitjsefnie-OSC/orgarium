@@ -4,7 +4,7 @@ use gpui::{Entity, Modifiers, MouseButton, VisualTestContext, px};
 use std::collections::BTreeMap;
 use ui_kit::probe::Labels;
 
-const NOTE: &str = "* TODO [#A] Task :t:\nDEADLINE: <2026-11-28 Sat 10:00>\nGo [[id:b][to b]] on <2026-12-01 Tue>.\n";
+const NOTE: &str = "* TODO [#A] Task :t:\nDEADLINE: <2026-11-28 Sat 10:00-11:00 +2w -2d> SCHEDULED: <2026-11-20 Fri>\nGo [[id:b][to b]] on <2026-12-01 Tue>.\n";
 
 const FEW: usize = 3;
 
@@ -42,9 +42,8 @@ fn collect(cx: &mut VisualTestContext, seen: &mut Seen) {
             .collect()
     });
     for (name, labels, bounds) in drawn {
-        let alone = labels.text.trim().is_empty();
         seen.labels.insert(name.clone(), labels);
-        if alone && !seen.tips.contains_key(&name) {
+        if !seen.tips.contains_key(&name) {
             rest(cx, AWAY);
             assert_eq!(tooltip(cx), None, "no tooltip with the pointer away");
             let now = cx.update(|_, cx| ui_kit::Controls::get(cx, &name));
@@ -84,15 +83,20 @@ fn words(text: &str) -> usize {
 fn problems(seen: &Seen) -> Vec<String> {
     let mut out = Vec::new();
     for (name, l) in &seen.labels {
+        let tip = seen.tips.get(name).cloned().flatten();
         if l.text.trim().is_empty() {
             if l.label.trim().is_empty() {
                 out.push(format!("{name}: an icon alone with no accessible label"));
             }
-            let tip = seen.tips.get(name).cloned().flatten();
             if tip.is_none_or(|t| t.trim().is_empty()) {
                 out.push(format!("{name}: an icon alone shows no tooltip"));
             }
-        } else if !name.starts_with("note-") && words(&l.text) > FEW {
+            continue;
+        }
+        if let Some(tip) = tip {
+            out.push(format!("{name}: has words, yet shows the tooltip {tip:?}"));
+        }
+        if !name.starts_with("note-") && words(&l.text) > FEW {
             out.push(format!(
                 "{name}: the label {:?} is more than a few words",
                 l.text
@@ -103,7 +107,7 @@ fn problems(seen: &Seen) -> Vec<String> {
 }
 
 #[test]
-fn icons_alone_have_a_label_and_a_tooltip_and_labels_are_a_few_words() {
+fn only_icons_alone_show_a_tooltip_and_labels_are_a_few_words() {
     let dir = tempfile::tempdir().unwrap();
     let a = real(&dir).join("a.org");
     std::fs::write(&a, NOTE).unwrap();
@@ -122,14 +126,22 @@ fn icons_alone_have_a_label_and_a_tooltip_and_labels_are_a_few_words() {
     collect(cx, &mut seen);
     cx.simulate_keystrokes("escape");
     caret_at(&shell, cx, NOTE.len());
-    let date = point(&shell, cx, NOTE.find("<2026-11-28").unwrap());
-    cx.simulate_click(gpui::point(date.x + px(8.), date.y), Modifiers::none());
-    collect(cx, &mut seen);
-    for name in ["picker-time", "picker-repeat", "picker-date", "kind"] {
-        press(cx, name);
-        collect(cx, &mut seen);
+    for (date, steps) in [
+        ("<2026-12-01", &["picker-time", "kind"][..]),
+        (
+            "<2026-11-28",
+            &["picker-time", "picker-repeat", "picker-date", "kind"][..],
+        ),
+    ] {
+        let date = point(&shell, cx, NOTE.find(date).unwrap());
+        cx.simulate_click(gpui::point(date.x + px(8.), date.y), Modifiers::none());
+        cx.run_until_parked();
+        for name in steps {
+            press(cx, name);
+            collect(cx, &mut seen);
+        }
+        cx.simulate_keystrokes("escape escape");
     }
-    cx.simulate_keystrokes("escape escape");
     let page = shell.read_with(cx, |s, _| s.page.clone());
     for chip in [0, 1] {
         let p = page
@@ -152,6 +164,10 @@ fn icons_alone_have_a_label_and_a_tooltip_and_labels_are_a_few_words() {
         "link-open",
         "date-done",
         "kind",
+        "kind-Next",
+        "repeat-custom",
+        "warn-custom",
+        "end-clear",
         "menu-Copy",
         "menu-DONE",
     ] {
@@ -175,7 +191,10 @@ fn the_check_catches_a_bare_icon_and_a_long_label() {
     };
     let seen = Seen {
         labels: BTreeMap::from([("x".to_owned(), bare), ("y".to_owned(), long)]),
-        tips: BTreeMap::from([("x".to_owned(), None)]),
+        tips: BTreeMap::from([
+            ("x".to_owned(), None),
+            ("y".to_owned(), Some("An end".to_owned())),
+        ]),
     };
-    assert_eq!(problems(&seen).len(), 3);
+    assert_eq!(problems(&seen).len(), 4);
 }
