@@ -1,0 +1,108 @@
+# Real-app screenshots of the date picker and the link bar, one leg per ref.
+# Adversarial/evidence workflow; osc-manual.yml stays the CI wrapper.
+
+name: OSC popover screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_refs:
+        description: 'JSON list of {name, sha} objects to photograph'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+jobs:
+  shots:
+    name: shots ${{ matrix.target.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.target_refs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ matrix.target.sha }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        printf 'checked-out SHA: %s\n' "$(git rev-parse HEAD)"
+    - name: Install GPUI build libraries, fonts and the virtual display
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends pkg-config \
+          libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev \
+          libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev \
+          fonts-noto-cjk fonts-noto-color-emoji \
+          xvfb ffmpeg mesa-vulkan-drivers libvulkan1 libxtst6
+    - name: Install Rust
+      shell: bash
+      run: |
+        rustup update stable --no-self-update
+        rustup default stable
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: popover-shots
+        cache-on-failure: true
+    - name: Build the app
+      run: cargo build --locked --bin orgarium
+    - name: Photograph the popovers
+      shell: bash
+      run: |
+        set -euo pipefail
+        book=$(mktemp -d)
+        sed 's|^Bring ~waterproof~ bags.*|Bring [[https://example.org/packing][the packing list]] along.|' \
+          assets/screenshots/expedition.org > "$book/expedition.org"
+        trap 'tools/ui stop' EXIT
+        tools/ui start --size 980x840 "$book/expedition.org"
+        . target/ui/session
+        . tools/xvfb.sh
+        hover() {
+          tools/ui move "$(($2 - 3))" "$3"
+          tools/ui move "$2" "$3"
+          sleep 2
+          xvfb_capture "$PWD/target/ui/$1.png" "$SIZE" "${4:-}"
+        }
+        tools/ui shot 00-note
+        tools/ui click 290 243
+        tools/ui shot 01-picker
+        X=258 Y=258 C=crop=480:580:220:250
+        hover 02-done     $((X+269)) $((Y+479)) $C
+        hover 03-type     $((X+48))  $((Y+25))  $C
+        hover 04-tab-time $((X+155)) $((Y+59))  $C
+        hover 05-previous $((X+46))  $((Y+97))  $C
+        hover 06-next     $((X+265)) $((Y+97))  $C
+        hover 07-no-end   $((X+166)) $((Y+343)) $C
+        tools/ui click $((X+155)) $((Y+59))
+        hover 08-all-day  $((X+208)) $((Y+479)) $C
+        tools/ui click $((X+251)) $((Y+59))
+        tools/ui click $((X+182)) $((Y+103))
+        hover 09-week     $((X+182)) $((Y+103)) $C
+        hover 10-future   $((X+182)) $((Y+143)) $C
+        hover 11-remind   $((X+153)) $((Y+183)) $C
+        tools/ui click $((X+48)) $((Y+25))
+        hover 12-record   $((X+60))  $((Y+82))  $C
+        tools/ui key Escape
+        tools/ui key Escape
+        tools/ui click 260 216
+        tools/ui shot 20-link-bar
+        n=21
+        for x in 352 380 408 436; do
+          hover $n-link-$x $x 182
+          n=$((n+1))
+        done
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: shots-${{ matrix.target.name }}
+        path: |
+          target/ui/*.png
+          target/ui/app.log
