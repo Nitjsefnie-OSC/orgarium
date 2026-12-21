@@ -101,9 +101,9 @@ impl Frame {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let p = style::palette();
-        let (filter, is_tree, trees) = {
+        let (filter, is_tree, trees, can_folder) = {
             let t = tree.read(cx);
-            (t.filter.clone(), t.tree(), t.trees())
+            (t.filter.clone(), t.tree(), t.trees(), t.can_new_folder())
         };
         let view = |id: &'static str, icon, name: &'static str, to: bool| {
             let tree = tree.clone();
@@ -118,11 +118,12 @@ impl Frame {
             Button::new(id, "", p)
                 .icon(icon)
                 .label(label)
+                .disabled(folder && !can_folder)
                 .on_click(move |_, window, cx| {
                     tree.update(cx, |t, cx| {
                         let dir = t.target_dir(cx);
                         match folder {
-                            true => t.new_folder(dir, cx),
+                            true => t.new_folder(dir, window, cx),
                             false => t.start_new_note(dir, window, cx),
                         }
                     })

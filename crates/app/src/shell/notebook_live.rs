@@ -1,9 +1,7 @@
 use super::notebook_commands::{NEW_NOTE_ID, Row};
-use super::notebook_rows::{
-    Item, compare, folders, matches, needs_read, note_row, relative, row_shown,
-};
+use super::notebook_rows::{Item, compare, folders, matches, needs_read, note_row, relative};
 use super::notebook_tree::{Key, NotebookEvent, NotebookTree};
-use gpui::{App, Context, SharedString};
+use gpui::{App, Context};
 use notebook::{Entry, Index};
 use runtime::{IndexChanged, Notebook};
 use std::cmp::Ordering;
@@ -22,12 +20,16 @@ impl NotebookTree {
         let shown = self.known(&self.snapshot, &filter);
         self.follow_drafts(&event.moved, cx);
         if shown && self.should_hold(&event.snapshot, &event.moved, &filter) {
+            let started = self.hold.is_none();
             let hold = self.hold.get_or_insert_with(|| Hold {
                 snapshot: event.snapshot.clone(),
                 moves: Vec::new(),
             });
             hold.snapshot = event.snapshot.clone();
             hold.moves.extend(event.moved.iter().cloned());
+            if started {
+                cx.notify();
+            }
             return;
         }
         let hold = self.hold.take();
@@ -37,7 +39,10 @@ impl NotebookTree {
         self.apply_moves(&event.moved, cx);
         self.snapshot = event.snapshot.clone();
         if !shown {
-            return self.resort(cx);
+            if self.known(&self.snapshot, &filter) {
+                self.seed(cx);
+            }
+            return;
         }
         let (gone, new) = match hold.is_some() || !event.moved.is_empty() {
             true => self.since_shown(&filter),
@@ -133,18 +138,13 @@ impl NotebookTree {
                 None => Remap::Keep,
             }
         };
-        let follow_id = |id: SharedString| match map_id(&id, cx) {
+        let pick = self.pick.take().and_then(|id| match map_id(&id, cx) {
             Remap::Keep => Some(id),
             Remap::To(next) => Some(next),
             Remap::Gone => None,
-        };
-        let reveal = self.reveal.take().and_then(follow_id);
-        if reveal.is_none() {
-            self.edit_revealed = false;
-        }
-        let pick = self.pick.take().map(|p| p.and_then(follow_id));
+        });
         self.list.update(cx, |l, cx| l.remap(map_id, cx));
-        (self.reveal, self.pick) = (reveal, pick);
+        self.pick = pick;
     }
 
     fn changed(&self, event: &IndexChanged, filter: &str) -> (Vec<PathBuf>, Vec<PathBuf>) {
@@ -175,6 +175,11 @@ impl NotebookTree {
     }
 
     pub(super) fn resort(&mut self, cx: &mut Context<Self>) {
+        self.cancel_pending();
+        self.seed(cx);
+    }
+
+    pub(super) fn seed(&mut self, cx: &mut Context<Self>) {
         if let Some(hold) = self.hold.take() {
             self.apply_moves(&hold.moves, cx);
             self.snapshot = hold.snapshot;
@@ -243,9 +248,12 @@ impl NotebookTree {
                 .collect(),
         };
         let at = view.keys().iter().position(|k| *k == key);
-        let shows = (self.reveal.as_ref()).is_some_and(|id| row_shown(view.tree, id, &kept, &dirs));
-        let reveal = if shows { self.reveal.take() } else { None };
-        let pick_ready = known && self.pick_ready(&kept, &dirs);
+        let waiting = self
+            .pick
+            .as_ref()
+            .is_some_and(|id| matches!(self.row(id), Some(Row::Note(p)) if self.waiting_for(&p)));
+        let pick = self.pick.take_if(|_| known);
+        let mut restore = None;
         self.list.update(cx, |l, cx| {
             match reset {
                 true => l.reset_rows(&rows, cx),
@@ -254,30 +262,18 @@ impl NotebookTree {
             if let Some(at) = at {
                 l.sorted(at, last_first, cx);
             }
-            if let Some(id) = &reveal {
-                l.select(id, cx);
+            if let Some(id) = pick
+                && l.selected(cx).is_none()
+                && !l.select(&id, cx)
+                && waiting
+            {
+                restore = Some(id);
             }
         });
-        if let Some(id) = reveal.filter(|_| std::mem::take(&mut self.edit_revealed)) {
-            self.edit_later(id, cx);
-        }
-        if let Some(pick) = self.pick.take_if(|_| pick_ready) {
-            self.select(pick, cx);
+        if restore.is_some() {
+            self.pick = restore;
         }
         cx.notify();
-    }
-
-    fn pick_ready(&self, kept: &[Item], dirs: &[String]) -> bool {
-        let Some(Some(id)) = &self.pick else {
-            return true;
-        };
-        if row_shown(self.view.tree, id, kept, dirs) {
-            return true;
-        }
-        !matches!(
-            self.row(id),
-            Some(Row::Note(p)) if matches!(self.snapshot.entry(&p), Some(Entry::Unread(_)))
-        )
     }
 }
 
