@@ -1,4 +1,4 @@
-use crate::lines::{Opener, blank, footnote_label, list_marker, opener, split_indent};
+use crate::lines::{Opener, blank, drawer_end, footnote_label, list_marker, opener, split_indent};
 use org_model::{Block, BlockKind, LiteralKind};
 
 /// What can hold the next line: the open items, by their columns, and a footnote.
@@ -91,8 +91,9 @@ impl Containers {
         if self.footnote && (i + 1..end).any(ends_footnote) {
             return false;
         }
-        let Some(own) = self.item(lines[i]) else {
-            return true;
+        let own = match self.item(lines[i]) {
+            Some(own) if drawer_end(lines[i]) => own,
+            _ => return true,
         };
         let mut k = i + 1;
         while k <= end {

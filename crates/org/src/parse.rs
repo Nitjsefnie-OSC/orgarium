@@ -323,7 +323,7 @@ fn drawer(lines: &[&str], i: usize, place: Place) -> Option<(BlockKind, usize)> 
 
 fn drawer_close(lines: &[&str], i: usize, open: &Containers) -> Option<usize> {
     let end = find(lines, i + 1, drawer_end)?;
-    (!drawer_end(lines[i]) || open.reach(lines, i, end)).then_some(end)
+    open.reach(lines, i, end).then_some(end)
 }
 
 /// As `org-property-drawer-re`; the shortest key that fits, as `org-property-re` takes it.
