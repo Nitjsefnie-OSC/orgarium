@@ -31,7 +31,7 @@ One session works one item of the order of work:
 :ID: queue-4a
 :END:
 
-[[id:pr-4a-3][PR 3]] is next, then [[id:pr-4a-4][PR 4]]. Claude implements; reviews follow the ~arch-review~ skill.
+[[id:pr-4a-3][PR 3]] (#281) and #287 stacked on it wait for the owner, then [[id:pr-4a-4][PR 4]]. Claude and Neon implement; reviews follow the ~arch-review~ skill.
 
 ** TODO [#A] 4c's design note                                          :queue:
 :PROPERTIES:
@@ -125,19 +125,32 @@ Lists and Home driven by changes, ~LiveOrder~, anchored ~ListState~, ~Recent~ as
 
 Merged. Two review rounds that did not read the note found seven bugs, all fixed with tests; ~remap~ replaced ~remap_id~ and ~remap_expanded~.
 
-**** NEXT [#A] PR 3: NotebookTree on the snapshot and LiveOrder        :pr:
+**** REVIEW [#A] PR 3: NotebookTree on the snapshot and LiveOrder      :pr:
 :PROPERTIES:
 :ID: pr-4a-3
+:PRS: [[https://github.com/andyp1xe1/orgarium/pull/281][#281]]
+:BRANCH: pr-4a-3-notebook-tree
 :END:
 
-Next.
+Reviewed; waits for the owner.
 
-***** TODO [#A] A move leaves three things on the old path               :followup:
+***** DONE [#A] A move leaves three things on the old path               :followup:
 :PROPERTIES:
 :ID: followup-move-leftovers
+:PRS: [[https://github.com/andyp1xe1/orgarium/pull/281][#281]]
 :END:
 
-Found by #274's review, untested: a pending reveal or pick is not remapped, a rename field still checks names against the old folder, and a drag's folder under the pointer keeps its old id. Fix them in PR 3's rework of ~on_path_moved~.
+Fixed in #281.
+
+***** REVIEW [#A] Rows are revealed at once, not when drawn later       :pr:
+:PROPERTIES:
+:ID: followup-late-reveal
+:PRS: [[https://github.com/andyp1xe1/orgarium/pull/287][#287]]
+:BRANCH: reveal-in-list
+:NOTES: docs/notes/reveal.org
+:END:
+
+Stacked on #281; its note is signed off; waits for the owner.
 
 **** TODO [#A] PR 4: NotebookRegistry, Recent, event-driven Home       :pr:
 :PROPERTIES:

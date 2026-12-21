@@ -228,6 +228,26 @@ fn a_closed_folder_held_under_a_drag_opens_so_it_can_go_into_one_inside(cx: &mut
 }
 
 #[gpui::test]
+fn a_closed_folder_held_under_a_drag_still_opens_once_it_moves(cx: &mut TestAppContext) {
+    let (h, cx) = open(cx, vec![folder("f", vec![leaf("f/c")]), leaf("a")]);
+    let f = center(cx, "row-f");
+    hold(cx, "row-a", f);
+    wait(cx, 400);
+    let moved = |id: &str, _: &gpui::App| match id.strip_prefix('f') {
+        Some(rest) => Remap::To(format!("g{rest}").into()),
+        None => Remap::Keep,
+    };
+    h.update(cx, |h, cx| h.list.update(cx, |l, cx| l.remap(moved, cx)));
+    wait(cx, 700);
+    assert!(
+        drawn(cx, "row-g/c"),
+        "the folder under the pointer opens by its new id"
+    );
+    let stale = h.read_with(cx, |h, cx| h.list.read(cx).is_expanded("f"));
+    assert!(!stale, "and its old id is not left open");
+}
+
+#[gpui::test]
 fn a_drag_near_the_list_s_edges_scrolls_it_opens_nothing_on_the_way_and_drops_where_it_lands(
     cx: &mut TestAppContext,
 ) {
@@ -257,4 +277,81 @@ fn a_drag_near_the_list_s_edges_scrolls_it_opens_nothing_on_the_way_and_drops_wh
         let dragged = &from["row-".len()..];
         assert_eq!(landed(&h, cx), [moved(Some(into))], "{dragged}");
     }
+}
+
+#[gpui::test]
+fn a_folder_held_under_a_drag_that_moves_into_a_closed_folder_does_not_open_there(
+    cx: &mut TestAppContext,
+) {
+    let rows = vec![
+        folder("f", vec![leaf("f/c")]),
+        folder("h", vec![leaf("h/x")]),
+        leaf("a"),
+    ];
+    let (h, cx) = open(cx, rows);
+    let f = center(cx, "row-f");
+    hold(cx, "row-a", f);
+    wait(cx, 400);
+    let moved = |id: &str, _: &gpui::App| match id.strip_prefix('f') {
+        Some(rest) => Remap::To(format!("h/f{rest}").into()),
+        None => Remap::Keep,
+    };
+    h.update(cx, |h, cx| h.list.update(cx, |l, cx| l.remap(moved, cx)));
+    let inside = folder("h/f", vec![leaf("h/f/c")]);
+    update_rows(
+        &h,
+        vec![folder("h", vec![inside, leaf("h/x")]), leaf("a")],
+        cx,
+    );
+    wait(cx, 700);
+    let opened = h.read_with(cx, |h, cx| h.list.read(cx).is_expanded("h/f"));
+    assert!(!opened, "the folder the pointer left stays closed");
+    assert!(drawn(cx, "row-h/x"), "the one now under the pointer opens");
+}
+
+#[gpui::test]
+fn a_folder_under_a_drag_opens_if_it_gains_a_child_and_stays_shut_if_emptied(
+    cx: &mut TestAppContext,
+) {
+    let empty_f = || Row {
+        folder: true,
+        ..leaf("f")
+    };
+    let (h, cx) = open(cx, vec![empty_f(), leaf("a")]);
+    let f = center(cx, "row-f");
+    hold(cx, "row-a", f);
+    update_rows(&h, vec![folder("f", vec![leaf("f/c")]), leaf("a")], cx);
+    wait(cx, 700);
+    assert!(
+        drawn(cx, "row-f/c"),
+        "gaining a child starts the hover open"
+    );
+    release(cx, f);
+
+    let (h, cx) = open(cx, vec![folder("f", vec![leaf("f/c")]), leaf("a")]);
+    let f = center(cx, "row-f");
+    hold(cx, "row-a", f);
+    wait(cx, 400);
+    update_rows(&h, vec![empty_f(), leaf("a")], cx);
+    wait(cx, 400);
+    assert!(
+        !h.read_with(cx, |h, cx| h.list.read(cx).is_expanded("f")),
+        "emptying the folder cancels its hover open"
+    );
+    release(cx, f);
+
+    let (h, cx) = open(cx, vec![folder("f", vec![leaf("f/c")]), leaf("a")]);
+    let f = center(cx, "row-f");
+    hold(cx, "row-a", f);
+    wait(cx, 400);
+    update_rows(
+        &h,
+        vec![folder("f", vec![leaf("f/c")]), leaf("a"), leaf("b")],
+        cx,
+    );
+    wait(cx, 300);
+    assert!(
+        drawn(cx, "row-f/c"),
+        "an unrelated row update does not reset the hover timer"
+    );
 }
