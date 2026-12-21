@@ -55,7 +55,7 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        git clone --depth 1 --branch release_9.8.13 https://git.savannah.gnu.org/git/emacs/org-mode.git "$RUNNER_TEMP/org-mode"
+        git clone --depth 1 --branch release_9.8.13 https://github.com/emacs-straight/org-mode.git "$RUNNER_TEMP/org-mode"
         make -C "$RUNNER_TEMP/org-mode" autoloads
         echo "ORG_LISP=$RUNNER_TEMP/org-mode/lisp" >> "$GITHUB_ENV"
         emacs --version | head -n 1
