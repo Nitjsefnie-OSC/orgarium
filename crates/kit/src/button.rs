@@ -307,8 +307,11 @@ impl RenderOnce for Button {
                 c.texts.insert(self.id.clone(), self.text.clone());
             });
         }
-        let icon_only = self.text.is_empty() && self.detail.is_none() && self.body.is_none();
-        let tip_text = (self.about.clone()).or_else(|| icon_only.then(|| label.clone()));
+        let wordless = self.text.is_empty() && self.detail.is_none();
+        let icon_only = wordless && self.body.is_none();
+        let tip_text = (self.about.clone())
+            .or_else(|| icon_only.then(|| label.clone()))
+            .filter(|_| wordless);
         let size = if self.grow { 13. } else { 14. };
         let icons = (self.icon, self.end_icon);
         let b = gpui_base::Button::new(self.id.clone()).role(self.role);
@@ -352,10 +355,7 @@ impl RenderOnce for Button {
             .when(self.focusable, |b| b.track_focus(&focus))
             .when_some(self.expanded, |b, open| b.aria_expanded(open))
             .when_some(self.about.clone(), |b, about| b.aria_description(about))
-            .when_some(tip_text, |b, about| {
-                let open = self.expanded == Some(true);
-                b.when(!open, |b| b.tooltip(tip(about, p)))
-            })
+            .when_some(tip_text, |b, text| b.tooltip(tip(text, p)))
             .when_some(self.handler, |b, f| b.on_click(move |e, w, cx| f(e, w, cx)))
             .when_some(self.drawn, |b, f| {
                 let at = gpui::canvas(move |bounds, _, cx| f(bounds, cx), |_, _, _, _| {});

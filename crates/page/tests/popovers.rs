@@ -77,15 +77,19 @@ fn menus_sit_on_the_raised_surface() {
 #[test]
 fn the_picker_its_type_list_and_a_tooltip_sit_on_the_raised_surface() {
     let mut cx = app();
-    let (_, cx) = open_on(&mut cx, "* Report\nDEADLINE: <2026-11-28 Sat>\n");
+    let (_, cx) = open_on(
+        &mut cx,
+        "* Report\nDEADLINE: <2026-11-28 Sat 10:00-11:00>\n",
+    );
     raised_around(cx, "picker");
     assert_eq!(surfaces(cx).len(), 1, "the card alone");
-    let done = bounds(cx, "date-done").unwrap();
-    cx.simulate_mouse_move(done.center(), None, Modifiers::none());
+    click(cx, "picker-time");
+    let clear = bounds(cx, "end-clear").unwrap();
+    cx.simulate_mouse_move(clear.center(), None, Modifiers::none());
     cx.executor()
         .advance_clock(std::time::Duration::from_secs(2));
     cx.run_until_parked();
-    assert!(cx.update(|_, cx| ui_kit::Controls::shows(cx, "tooltip")));
+    assert!(cx.update(|_, cx| ui_kit::Controls::shows(cx, "tooltip: Remove the end")));
     let all = check_all(cx, "a tooltip");
     assert_eq!(all.len(), 2, "the card and the tooltip");
     click(cx, "kind");

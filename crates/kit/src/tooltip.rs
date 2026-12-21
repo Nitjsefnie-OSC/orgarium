@@ -25,7 +25,6 @@ impl Render for Tip {
             .font_family(p.font)
             .text_size(px(12.))
             .surfaced()
-            .note(|| "tooltip".into())
             .child(text)
             .painted_note(move || {
                 let laid = std::panic::catch_unwind(AssertUnwindSafe(|| laid.text()));
