@@ -336,6 +336,10 @@ fn line_edits() -> Vec<(&'static str, Vec<Step>)> {
             "[fn:1] a\n\nb\n\nc\n\nd\n:END:\ne\n\n\n:END:\n",
             vec![("[fn:1]", "[fn:1] ", "")],
         ),
+        (
+            "[fn:1] a\n\nb\n\nc\n\nd\n:X:\ne\n\n\n:END:\n",
+            vec![("[fn:1]", "[fn:1] ", "")],
+        ),
         ("- a\n\n  t1\n\n  t2\n- b\n", vec![("\n  t1", "", "\n")]),
         (
             lists,

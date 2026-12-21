@@ -364,6 +364,26 @@ const CASES: &[(&str, &str, &str)] = &[
         "footnote-definition\nbold\t*a :END: b*\nfootnote-definition\nbold\t*c :END: d*\n\
          quote-block\nbold\t*e :END: f*\nbold\t*g :END: h*\nheadline\t-\t-\tH\t\n",
     ),
+    (
+        "a drawer in a footnote closes before two blank lines end it",
+        "[fn:1] a\n:X:\n\n\nb\n:END:\n:END:\nc\n:END:\n",
+        "footnote-definition\ndrawer\n",
+    ),
+    (
+        "a drawer in a footnote closes before the next footnote",
+        "[fn:1] a\n:X:\n[fn:2] b\n:END:\n:END:\nc\n:END:\n",
+        "footnote-definition\nfootnote-definition\ndrawer\n",
+    ),
+    (
+        "an :END: line with a no-break space after it opens no drawer",
+        "p\n:END:\u{a0}\nq\n:END:\n",
+        "",
+    ),
+    (
+        "an :END: line with a no-break space before or after it closes no drawer",
+        ":X:\nq\n\u{a0}:END:\nr\n:END:\u{a0}\n",
+        "",
+    ),
 ];
 
 #[test]
