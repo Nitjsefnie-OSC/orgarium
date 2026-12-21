@@ -31,7 +31,7 @@ One session works one item of the order of work:
 :ID: queue-4a
 :END:
 
-[[id:pr-4a-3][PR 3]] (#281) and #287 stacked on it wait for the owner, then [[id:pr-4a-4][PR 4]]. Claude and Neon implement; reviews follow the ~arch-review~ skill.
+[[id:pr-4a-4][PR 4]] is next. Claude and Neon implement; reviews follow the ~arch-review~ skill.
 
 ** TODO [#A] 4c's design note                                          :queue:
 :PROPERTIES:
@@ -125,14 +125,13 @@ Lists and Home driven by changes, ~LiveOrder~, anchored ~ListState~, ~Recent~ as
 
 Merged. Two review rounds that did not read the note found seven bugs, all fixed with tests; ~remap~ replaced ~remap_id~ and ~remap_expanded~.
 
-**** REVIEW [#A] PR 3: NotebookTree on the snapshot and LiveOrder      :pr:
+**** DONE [#A] PR 3: NotebookTree on the snapshot and LiveOrder        :pr:
 :PROPERTIES:
 :ID: pr-4a-3
 :PRS: [[https://github.com/andyp1xe1/orgarium/pull/281][#281]]
-:BRANCH: pr-4a-3-notebook-tree
 :END:
 
-Reviewed; waits for the owner.
+Merged.
 
 ***** DONE [#A] A move leaves three things on the old path               :followup:
 :PROPERTIES:
@@ -142,17 +141,16 @@ Reviewed; waits for the owner.
 
 Fixed in #281.
 
-***** REVIEW [#A] Rows are revealed at once, not when drawn later       :pr:
+***** DONE [#A] Rows are revealed at once, not when drawn later         :pr:
 :PROPERTIES:
 :ID: followup-late-reveal
 :PRS: [[https://github.com/andyp1xe1/orgarium/pull/287][#287]]
-:BRANCH: reveal-in-list
 :NOTES: docs/notes/reveal.org
 :END:
 
-Stacked on #281; its note is signed off; waits for the owner.
+Merged.
 
-**** TODO [#A] PR 4: NotebookRegistry, Recent, event-driven Home       :pr:
+**** NEXT [#A] PR 4: NotebookRegistry, Recent, event-driven Home       :pr:
 :PROPERTIES:
 :ID: pr-4a-4
 :ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/253][#253]] [[https://github.com/andyp1xe1/orgarium/issues/254][#254]]
