@@ -322,7 +322,9 @@ fn drawer(lines: &[&str], i: usize, place: Place) -> Option<(BlockKind, usize)> 
 }
 
 fn drawer_close(lines: &[&str], i: usize, open: &Containers) -> Option<usize> {
-    let end = find(lines, i + 1, drawer_end)?;
+    let end = (i + 1..lines.len())
+        .take_while(|&j| heading(lines[j]).is_none())
+        .find(|&j| drawer_end(lines[j]))?;
     open.reach(lines, i, end).then_some(end)
 }
 

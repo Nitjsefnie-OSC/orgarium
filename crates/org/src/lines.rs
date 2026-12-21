@@ -47,7 +47,9 @@ pub fn comment(rest: &str) -> bool {
 
 /// As `org-drawer-regexp`: Org's word characters take in `$`, `%`, `'`, `-` and `_`.
 pub fn drawer_name(rest: &str) -> Option<&str> {
-    let inner = rest.trim_end().strip_prefix(':')?.strip_suffix(':')?;
+    let rest = rest.strip_suffix('\r').unwrap_or(rest);
+    let rest = rest.trim_end_matches([' ', '\t']);
+    let inner = rest.strip_prefix(':')?.strip_suffix(':')?;
     let ok = !inner.is_empty()
         && inner
             .chars()
@@ -105,7 +107,7 @@ pub fn opener(rest: &str) -> Option<Opener<'_>> {
 }
 
 pub fn drawer_end(line: &str) -> bool {
-    without_newline(line).trim().eq_ignore_ascii_case(":end:")
+    drawer_name(split_indent(line).1).is_some_and(|name| name.eq_ignore_ascii_case("end"))
 }
 
 /// `org-element-dual-keywords`.
