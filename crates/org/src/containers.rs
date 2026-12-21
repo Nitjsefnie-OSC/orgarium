@@ -1,7 +1,6 @@
 use crate::lines::{Opener, blank, drawer_end, footnote_label, list_marker, opener, split_indent};
 use org_model::{Block, BlockKind, LiteralKind};
 
-/// What can hold the next line: the open items, by their columns, and a footnote.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Containers {
     items: Vec<usize>,
@@ -28,7 +27,6 @@ impl Containers {
         self.depth > 0
     }
 
-    /// As `org-list-struct`.
     pub fn read(&mut self, block: &Block) {
         let inside = self.in_block();
         let opaque = match &block.kind {
@@ -84,7 +82,6 @@ impl Containers {
         self.items.iter().rev().find(|&&own| own < at).copied()
     }
 
-    /// Whether the item and the footnote that hold the `:END:` at `i` hold the next one, at `end`.
     pub(crate) fn reach(&self, lines: &[&str], i: usize, end: usize) -> bool {
         let gap = |k: usize| blank(lines[k]) && blank(lines[k - 1]);
         let ends_footnote = |k: usize| gap(k) || footnote_label(lines[k]).is_some();
