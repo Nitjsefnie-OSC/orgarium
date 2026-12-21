@@ -47,12 +47,14 @@ pub fn comment(rest: &str) -> bool {
 
 /// As `org-drawer-regexp`: Org's word characters take in `$`, `%`, `'`, `-` and `_`.
 pub fn drawer_name(rest: &str) -> Option<&str> {
-    let inner = rest.trim_end().strip_prefix(':')?.strip_suffix(':')?;
+    let rest = rest.strip_suffix('\r').unwrap_or(rest);
+    let rest = rest.trim_end_matches([' ', '\t']);
+    let inner = rest.strip_prefix(':')?.strip_suffix(':')?;
     let ok = !inner.is_empty()
         && inner
             .chars()
             .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '$' | '%' | '\''));
-    (ok && !inner.eq_ignore_ascii_case("end")).then_some(inner)
+    ok.then_some(inner)
 }
 
 #[derive(Debug, PartialEq)]
@@ -105,7 +107,7 @@ pub fn opener(rest: &str) -> Option<Opener<'_>> {
 }
 
 pub fn drawer_end(line: &str) -> bool {
-    without_newline(line).trim().eq_ignore_ascii_case(":end:")
+    drawer_name(split_indent(line).1).is_some_and(|name| name.eq_ignore_ascii_case("end"))
 }
 
 /// `org-element-dual-keywords`.
@@ -222,10 +224,10 @@ fn star_bullet(rest: &str) -> bool {
 mod tests {
     #[test]
     fn drawer_names_take_the_word_characters_of_orgs_syntax_table() {
-        for name in [":LOGBOOK:", ":$:", ":a%b:", ":it's:", ":x-y_z:"] {
+        for name in [":LOGBOOK:", ":$:", ":a%b:", ":it's:", ":x-y_z:", ":end:"] {
             assert!(super::drawer_name(name).is_some(), "{name}");
         }
-        for name in [":a b:", ":a+b:", ":end:", "::", ":a.b:"] {
+        for name in [":a b:", ":a+b:", "::", ":a.b:"] {
             assert!(super::drawer_name(name).is_none(), "{name}");
         }
     }

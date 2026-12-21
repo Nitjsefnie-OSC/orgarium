@@ -55,12 +55,13 @@ fn edit(rng: &mut Rng, text: &str) -> (Range<usize>, String) {
     }
 }
 
-const FENCES: [(&str, &str); 6] = [
+const FENCES: [(&str, &str); 7] = [
     ("#+begin_src\n", "#+end_src\n"),
     ("#+begin_example\n", "#+end_example\n"),
     ("#+begin: x\n", "#+end:\n"),
     ("#+begin_quote\n", "#+end_quote\n"),
     (":LOGBOOK:\n", ":END:\n"),
+    (":END:\n", ":END:\n"),
     ("\\begin{x}\n", "\\end{x}\n"),
 ];
 
@@ -196,6 +197,7 @@ fn closing_an_opener_above_a_heading_reads_it_again() {
         ("#+begin_center\n", "#+end_center\n"),
         (":PROPERTIES:\n", ":END:\n"),
         (":LOGBOOK:\n", ":END:\n"),
+        (":END:\n", ":END:\n"),
         ("\\begin{equation}\n", "\\end{equation}\n"),
         ("[fn:1] note\n", "more\n"),
         ("- item\n", "  more\n"),
@@ -221,6 +223,7 @@ fn closing_an_opener_far_above_in_a_list_reads_it_again() {
         ("#+begin_quote\n", "#+end_quote\n"),
         ("#+begin: x\n", "#+end:\n"),
         (":LOGBOOK:\n", ":END:\n"),
+        ("Text\n:END:\n", ":END:\n"),
         ("\\begin{x}\n", "\\end{x}\n"),
     ] {
         let text = format!("* H\n{items}{open}{items}{items}");
@@ -320,6 +323,23 @@ fn line_edits() -> Vec<(&'static str, Vec<Step>)> {
         (late, vec![("Text", "Text\n", "")]),
         (opener, vec![("line", "line", "#+begin_src")]),
         (opener, vec![("line", "line", ":LOGBOOK:")]),
+        ("p\n:END:\n#+\n:END:\n", vec![("#+\n", "#+\n:END:", "#+")]),
+        (
+            "- a\n  :end:\n  #+begin_src\nx\n  :END:\n\n  p\n\n  #+end_src\n",
+            vec![("  #+end_src", "  #+end_src\n", "")],
+        ),
+        (
+            "- a\n\n  p\n\n  b\n\n  c\n\n  d\n\n  | x |\n| y |\n",
+            vec![("  b", "  ", ""), ("b\n", "", "  "), ("- a", "- ", "")],
+        ),
+        (
+            "[fn:1] a\n\nb\n\nc\n\nd\n:END:\ne\n\n\n:END:\n",
+            vec![("[fn:1]", "[fn:1] ", "")],
+        ),
+        (
+            "[fn:1] a\n\nb\n\nc\n\nd\n:X:\ne\n\n\n:END:\n",
+            vec![("[fn:1]", "[fn:1] ", "")],
+        ),
         ("- a\n\n  t1\n\n  t2\n- b\n", vec![("\n  t1", "", "\n")]),
         (
             lists,

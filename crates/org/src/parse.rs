@@ -1,3 +1,4 @@
+use crate::containers::{Containers, text_column};
 use crate::lines::*;
 use org_model::*;
 
@@ -7,9 +8,10 @@ pub struct Context {
 }
 
 #[derive(Clone, Copy)]
-struct Place {
+struct Place<'a> {
     after_heading: bool,
     properties: bool,
+    open: &'a Containers,
 }
 
 impl Context {
@@ -39,7 +41,8 @@ pub fn blocks(lines: &[&str], cx: &Context) -> Document {
         doc.leading.push_str(lines[i]);
         i += 1;
     }
-    blocks_until(lines, i, cx, &mut doc, &mut |_, _| false);
+    let mut open = Containers::default();
+    blocks_until(lines, i, cx, &mut doc, &mut open, &mut |_, _, _| false);
     doc
 }
 
@@ -48,10 +51,14 @@ pub fn blocks_until(
     mut i: usize,
     cx: &Context,
     doc: &mut Document,
-    stop: &mut dyn FnMut(usize, &[Block]) -> bool,
+    open: &mut Containers,
+    stop: &mut dyn FnMut(usize, &[Block], &Containers) -> bool,
 ) -> usize {
+    let mut read = doc.blocks.len();
     while i < lines.len() {
-        if stop(i, &doc.blocks) {
+        doc.blocks[read..].iter().for_each(|b| open.read(b));
+        read = doc.blocks.len();
+        if stop(i, &doc.blocks, open) {
             break;
         }
         if let Some(end) = container_end(lines, i) {
@@ -90,6 +97,7 @@ pub fn blocks_until(
         let place = Place {
             after_heading,
             properties: after_heading || after_planning || top,
+            open,
         };
         let (kind, used) = element(lines, i, place, cx);
         let source = lines[i..i + used].concat();
@@ -120,14 +128,24 @@ pub(crate) fn file_properties_may_follow(blocks: &[Block]) -> bool {
 const VERBATIM: [&str; 5] = ["src", "example", "export", "comment", "verse"];
 
 fn container_end(lines: &[&str], i: usize) -> Option<usize> {
-    let Some(Opener::Block(name)) = opener(split_indent(lines[i]).1) else {
-        return None;
-    };
-    if VERBATIM.contains(&name.as_str()) {
-        return None;
+    match opener(split_indent(lines[i]).1) {
+        Some(Opener::Block(name)) if VERBATIM.contains(&name.as_str()) => None,
+        Some(open @ Opener::Block(_)) => block_end(lines, i, &open),
+        _ => None,
     }
-    let close = format!("#+end_{name}");
-    find(lines, i + 1, |l| l.trim_end().eq_ignore_ascii_case(&close))
+}
+
+pub(crate) fn block_end(lines: &[&str], i: usize, open: &Opener) -> Option<usize> {
+    match open {
+        Opener::Dynamic => find(lines, i + 1, |l| {
+            l.to_ascii_lowercase().starts_with("#+end:")
+        }),
+        Opener::Block(name) => {
+            let close = format!("#+end_{name}");
+            find(lines, i + 1, |l| l.trim_end().eq_ignore_ascii_case(&close))
+        }
+        _ => None,
+    }
 }
 
 fn literal(kind: LiteralKind, lines: &[&str]) -> BlockKind {
@@ -161,33 +179,30 @@ fn element(lines: &[&str], i: usize, place: Place, cx: &Context) -> (BlockKind, 
     {
         return (BlockKind::Planning(p), 1);
     }
-    if let Some(found) = drawer(lines, i, place.properties) {
+    if let Some(found) = drawer(lines, i, place) {
         return found;
     }
     let opens = opener(rest);
     if opens == Some(Opener::Dynamic)
-        && let Some(end) = find(lines, i + 1, |l| {
-            l.to_ascii_lowercase().starts_with("#+end:")
-        })
+        && let Some(end) = block_end(lines, i, &Opener::Dynamic)
     {
         return (literal(LiteralKind::Dynamic, &lines[i..=end]), end - i + 1);
     }
-    if let Some(Opener::Block(name)) = &opens {
-        let close = format!("#+end_{name}");
-        let end = find(lines, i + 1, |l| l.trim_end().eq_ignore_ascii_case(&close));
-        if let Some(end) = end.filter(|_| VERBATIM.contains(&name.as_str())) {
-            let v = Verbatim {
-                open: line.to_owned(),
-                body: Rich::plain(
-                    lines[i + 1..end]
-                        .concat()
-                        .strip_suffix('\n')
-                        .unwrap_or_default(),
-                ),
-                close: without_newline(lines[end]).to_owned(),
-            };
-            return (BlockKind::Verbatim(v), end - i + 1);
-        }
+    if let Some(open @ Opener::Block(name)) = &opens
+        && VERBATIM.contains(&name.as_str())
+        && let Some(end) = block_end(lines, i, open)
+    {
+        let v = Verbatim {
+            open: line.to_owned(),
+            body: Rich::plain(
+                lines[i + 1..end]
+                    .concat()
+                    .strip_suffix('\n')
+                    .unwrap_or_default(),
+            ),
+            close: without_newline(lines[end]).to_owned(),
+        };
+        return (BlockKind::Verbatim(v), end - i + 1);
     }
     if let Some((key, gap, value)) = keyword(rest) {
         if key.eq_ignore_ascii_case("title") {
@@ -217,7 +232,7 @@ fn element(lines: &[&str], i: usize, place: Place, cx: &Context) -> (BlockKind, 
         return (literal(LiteralKind::LatexEnv, &lines[i..=end]), end - i + 1);
     }
     if rest.starts_with('|') {
-        return table(lines, i, indent);
+        return table(lines, i, indent, place.open);
     }
     if rule(rest) {
         return (literal(LiteralKind::Rule, &lines[i..=i]), 1);
@@ -232,13 +247,13 @@ fn element(lines: &[&str], i: usize, place: Place, cx: &Context) -> (BlockKind, 
     if line.starts_with("%%(") {
         return (literal(LiteralKind::Diary, &lines[i..=i]), 1);
     }
-    if let Some(found) = footnote(lines, i) {
+    if let Some(found) = footnote(lines, i, place.open) {
         return found;
     }
     if let Some(marker) = list_marker(indent, rest) {
-        return list_item(lines, i, indent, rest, marker);
+        return list_item(lines, i, indent, rest, marker, place.open);
     }
-    paragraph(lines, i)
+    paragraph(lines, i, place.open)
 }
 
 /// Org's sections end every element at a heading.
@@ -282,14 +297,12 @@ fn planning(indent: &str, rest: &str) -> Option<Planning> {
     })
 }
 
-fn drawer(lines: &[&str], i: usize, properties_here: bool) -> Option<(BlockKind, usize)> {
+fn drawer(lines: &[&str], i: usize, place: Place) -> Option<(BlockKind, usize)> {
     let (indent, rest) = split_indent(lines[i]);
     let name = drawer_name(rest)?;
-    let end = (i + 1..lines.len())
-        .take_while(|&j| heading(lines[j]).is_none())
-        .find(|&j| drawer_end(lines[j]))?;
+    let end = drawer_close(lines, i, place.open)?;
     let body_lines = &lines[i + 1..end];
-    let props = (properties_here && name.eq_ignore_ascii_case("properties")).then(|| {
+    let props = (place.properties && name.eq_ignore_ascii_case("properties")).then(|| {
         body_lines
             .iter()
             .map(|l| property(l))
@@ -306,6 +319,13 @@ fn drawer(lines: &[&str], i: usize, properties_here: bool) -> Option<(BlockKind,
         close: without_newline(lines[end]).into(),
     };
     Some((BlockKind::Drawer(d), end - i + 1))
+}
+
+fn drawer_close(lines: &[&str], i: usize, open: &Containers) -> Option<usize> {
+    let end = (i + 1..lines.len())
+        .take_while(|&j| heading(lines[j]).is_none())
+        .find(|&j| drawer_end(lines[j]))?;
+    open.reach(lines, i, end).then_some(end)
 }
 
 /// As `org-property-drawer-re`; the shortest key that fits, as `org-property-re` takes it.
@@ -327,8 +347,13 @@ fn property(line: &str) -> Option<Property> {
     })
 }
 
-fn table(lines: &[&str], i: usize, indent: &str) -> (BlockKind, usize) {
-    let rows = run(lines, i, |r| r.starts_with('|'));
+fn table(lines: &[&str], i: usize, indent: &str, open: &Containers) -> (BlockKind, usize) {
+    let item = open.item(lines[i]);
+    let rows = lines[i..]
+        .iter()
+        .take_while(|l| split_indent(l).1.starts_with('|'))
+        .take_while(|l| item.is_none_or(|own| text_column(l) > own))
+        .count();
     let formulas = lines[i + rows..]
         .iter()
         .take_while(|l| {
@@ -386,18 +411,33 @@ fn join(first: &str, rest: &[&str], hang: &str) -> String {
     text
 }
 
+fn text_lines(lines: &[&str], i: usize, open: &Containers) -> usize {
+    let mut open = open.clone();
+    open.enter(lines[i]);
+    let mut n = i + 1;
+    while n < lines.len()
+        && (!starts_element(lines[n])
+            || drawer_end(lines[n]) && drawer_close(lines, n, &open).is_none())
+    {
+        open.pass(lines[n]);
+        n += 1;
+    }
+    n - i
+}
+
 fn list_item(
     lines: &[&str],
     i: usize,
     indent: &str,
     rest: &str,
     marker: crate::lines::Marker,
+    open: &Containers,
 ) -> (BlockKind, usize) {
     let len = marker.len;
     let own = columns(indent);
-    let cont = lines[i + 1..]
+    let cont = lines[i + 1..i + text_lines(lines, i, open)]
         .iter()
-        .take_while(|l| !starts_element(l) && columns(split_indent(l).0) > own)
+        .take_while(|l| columns(split_indent(l).0) > own)
         .count();
     let more = &lines[i + 1..i + 1 + cont];
     let hang = common_indent(more.iter().copied());
@@ -411,15 +451,12 @@ fn list_item(
     (BlockKind::ListItem(item), cont + 1)
 }
 
-fn footnote(lines: &[&str], i: usize) -> Option<(BlockKind, usize)> {
+fn footnote(lines: &[&str], i: usize, open: &Containers) -> Option<(BlockKind, usize)> {
     let line = without_newline(lines[i]);
     let label = footnote_label(line)?;
     let after = &line[4 + label.len() + 1..];
     let text = after.trim_start_matches([' ', '\t']);
-    let n = 1 + lines[i + 1..]
-        .iter()
-        .take_while(|l| !starts_element(l))
-        .count();
+    let n = text_lines(lines, i, open);
     let more = &lines[i + 1..i + n];
     let hang = common_indent(more.iter().copied());
     let f = Footnote {
@@ -431,11 +468,8 @@ fn footnote(lines: &[&str], i: usize) -> Option<(BlockKind, usize)> {
     Some((BlockKind::Footnote(f), n))
 }
 
-fn paragraph(lines: &[&str], i: usize) -> (BlockKind, usize) {
-    let n = 1 + lines[i + 1..]
-        .iter()
-        .take_while(|l| !starts_element(l))
-        .count();
+fn paragraph(lines: &[&str], i: usize, open: &Containers) -> (BlockKind, usize) {
+    let n = text_lines(lines, i, open);
     let all = &lines[i..i + n];
     let indent = common_indent(all.iter().copied());
     let first = &without_newline(all[0])[indent.len()..];
