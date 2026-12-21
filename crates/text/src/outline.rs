@@ -1,5 +1,6 @@
 use crate::edit::TextEditor;
-use org_model::BlockKind;
+use crate::entry::startup_options;
+use org_model::{BlockKind, Document};
 
 impl TextEditor {
     pub fn heading_line_at_caret(&self) -> Option<usize> {
@@ -16,6 +17,7 @@ impl TextEditor {
         if !demote && top == 1 {
             return false;
         }
+        let odd = odd_levels(self.note.doc());
         let mut headings = vec![h];
         if subtree {
             let below = (h + 1..self.note.doc().blocks.len())
@@ -28,7 +30,7 @@ impl TextEditor {
         }
         self.one_step(|e| {
             for j in headings.into_iter().rev() {
-                e.shift_one(j, demote);
+                e.shift_one(j, demote, odd);
             }
         });
         true
@@ -41,13 +43,37 @@ impl TextEditor {
         }
     }
 
-    fn shift_one(&mut self, j: usize, demote: bool) {
-        let Some(at) = self.heading_line(j).map(|l| l.at) else {
+    fn shift_one(&mut self, j: usize, demote: bool, odd: bool) {
+        let (Some(at), Some(level)) = (self.heading_line(j).map(|l| l.at), self.level(j)) else {
             return;
         };
+        let to = valid_level(level, demote, odd);
         self.keeping_tags(j, |e| match demote {
-            true => e.edit(at..at, "*"),
-            false => e.edit(at..at + 1, ""),
+            true => e.edit(at..at, &"*".repeat(to - level)),
+            false => e.edit(at..at + level - to, ""),
         });
+    }
+}
+
+/// As `org-odd-levels-only`, which `#+STARTUP: odd` sets and `oddeven` clears.
+fn odd_levels(doc: &Document) -> bool {
+    let mut odd = false;
+    for option in startup_options(doc) {
+        match option.as_str() {
+            "odd" => odd = true,
+            "oddeven" => odd = false,
+            _ => {}
+        }
+    }
+    odd
+}
+
+/// As `org-get-valid-level` with a change of one level.
+fn valid_level(level: usize, demote: bool, odd: bool) -> usize {
+    match (demote, odd) {
+        (true, false) => level + 1,
+        (true, true) => (level + 1) | 1,
+        (false, false) => level.saturating_sub(1).max(1),
+        (false, true) => level.saturating_sub(2) | 1,
     }
 }

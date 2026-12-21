@@ -52,6 +52,96 @@ fn the_heading_comes_from_the_caret() {
     assert_eq!(e.heading_line_at_caret(), Some(1));
 }
 
+type OddCase = (&'static str, bool, bool, Option<&'static str>);
+
+const ODD_LEVELS: [OddCase; 15] = [
+    (
+        "#+STARTUP: odd\n* x\n",
+        true,
+        false,
+        Some("#+STARTUP: odd\n*** x\n"),
+    ),
+    (
+        "#+STARTUP: odd\n** x\n",
+        true,
+        false,
+        Some("#+STARTUP: odd\n*** x\n"),
+    ),
+    (
+        "#+STARTUP: odd\n*** x\n",
+        false,
+        false,
+        Some("#+STARTUP: odd\n* x\n"),
+    ),
+    (
+        "#+STARTUP: odd\n** x\n",
+        false,
+        false,
+        Some("#+STARTUP: odd\n* x\n"),
+    ),
+    (
+        "#+STARTUP: odd\n**** x\n",
+        false,
+        false,
+        Some("#+STARTUP: odd\n*** x\n"),
+    ),
+    ("#+STARTUP: odd\n* x\n", false, false, None),
+    (
+        "#+STARTUP: odd\n* x\n*** y\n** z\n* w\n",
+        true,
+        true,
+        Some("#+STARTUP: odd\n*** x\n***** y\n*** z\n* w\n"),
+    ),
+    (
+        "#+STARTUP: odd\n*** x\n***** y\n**** z\n*** w\n",
+        false,
+        true,
+        Some("#+STARTUP: odd\n* x\n*** y\n*** z\n*** w\n"),
+    ),
+    (
+        "#+STARTUP: odd\n#+STARTUP: oddeven\n* x\n",
+        true,
+        false,
+        Some("#+STARTUP: odd\n#+STARTUP: oddeven\n** x\n"),
+    ),
+    (
+        "#+STARTUP: oddeven odd\n* x\n",
+        true,
+        false,
+        Some("#+STARTUP: oddeven odd\n*** x\n"),
+    ),
+    (
+        "#+startup: ODD\n* x\n",
+        true,
+        false,
+        Some("#+startup: ODD\n*** x\n"),
+    ),
+    (
+        "#+STARTUP: odd\n**** x\n",
+        true,
+        false,
+        Some("#+STARTUP: odd\n***** x\n"),
+    ),
+    (
+        "#+STARTUP: odd\n****** x\n",
+        false,
+        false,
+        Some("#+STARTUP: odd\n***** x\n"),
+    ),
+    (
+        "* x\n#+STARTUP: odd\n",
+        true,
+        false,
+        Some("*** x\n#+STARTUP: odd\n"),
+    ),
+    (
+        "#+STARTUP: odd\n#+STARTUP: hidestars\n* x\n",
+        true,
+        false,
+        Some("#+STARTUP: odd\n#+STARTUP: hidestars\n*** x\n"),
+    ),
+];
+
 #[test]
 fn levels_stop_at_one_and_subtrees_end_at_a_sibling() {
     let mut e = TextEditor::new("* a\n** b\n");
@@ -61,6 +151,13 @@ fn levels_stop_at_one_and_subtrees_end_at_a_sibling() {
     let mut e = TextEditor::new("** a\ntext\n*** b\n- item\n** c\n");
     assert!(e.shift_level(0, false, true));
     assert_eq!(e.text(), "* a\ntext\n** b\n- item\n** c\n");
+    for (before, demote, subtree, after) in ODD_LEVELS {
+        let mut e = caret_at(before, "x");
+        let h = e.heading_at_caret().unwrap();
+        let shifted = e.shift_level(h, demote, subtree);
+        assert_eq!(shifted, after.is_some(), "{before:?}");
+        assert_eq!(e.text(), after.unwrap_or(before), "{before:?}");
+    }
 }
 
 #[test]

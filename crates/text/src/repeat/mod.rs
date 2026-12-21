@@ -4,6 +4,7 @@ mod scan;
 use crate::edit::TextEditor;
 use crate::entry::{
     body_bounds, entry_end, inherited_prop, last_meta_block, local_prop, property_drawer,
+    startup_options,
 };
 use org_model::{
     BlockKind, Document, DrawerBody, LiteralKind, Moment, PlanningKind, Timestamp, When,
@@ -174,21 +175,15 @@ impl RepeatConfig {
             log_drawer: None,
             reversed: true,
         };
-        for b in &doc.blocks {
-            if let BlockKind::Keyword(k) = &b.kind
-                && k.key.eq_ignore_ascii_case("startup")
-            {
-                for tok in k.value.text.split_whitespace() {
-                    match tok.to_ascii_lowercase().as_str() {
-                        "logdrawer" => cfg.log_drawer = Some("LOGBOOK".into()),
-                        "nologdrawer" => cfg.log_drawer = None,
-                        "logrepeat" | "lognoterepeat" => cfg.log_repeat = true,
-                        "nologrepeat" => cfg.log_repeat = false,
-                        "logstatesreversed" => cfg.reversed = true,
-                        "nologstatesreversed" => cfg.reversed = false,
-                        _ => {}
-                    }
-                }
+        for tok in startup_options(doc) {
+            match tok.as_str() {
+                "logdrawer" => cfg.log_drawer = Some("LOGBOOK".into()),
+                "nologdrawer" => cfg.log_drawer = None,
+                "logrepeat" | "lognoterepeat" => cfg.log_repeat = true,
+                "nologrepeat" => cfg.log_repeat = false,
+                "logstatesreversed" => cfg.reversed = true,
+                "nologstatesreversed" => cfg.reversed = false,
+                _ => {}
             }
         }
         if let Some(val) = inherited_prop(doc, h, "LOG_INTO_DRAWER") {
