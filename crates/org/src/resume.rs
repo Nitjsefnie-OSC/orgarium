@@ -89,6 +89,7 @@ pub fn parse_from(
     cx: &Context,
     from: usize,
     above: &[Block],
+    mut open: Containers,
     mut stop: impl FnMut(usize, Above) -> bool,
 ) -> Partial {
     let final_newline = src.is_empty() || src.ends_with('\n');
@@ -108,7 +109,6 @@ pub fn parse_from(
         blocks: above[seed..].to_vec(),
         ..Document::default()
     };
-    let mut open = Containers::after(above);
     let mut i = 0;
     let mut leading = None;
     if from == 0 {
@@ -210,7 +210,9 @@ mod tests {
         );
         let huge = text.find("* Huge").unwrap();
         let cx = Context::of(&crate::parse(&text));
-        let part = parse_from(&text, &cx, 0, &[], |at, _| at == huge);
+        let part = parse_from(&text, &cx, 0, &[], Containers::default(), |at, _| {
+            at == huge
+        });
         assert_eq!(part.end, huge);
         assert_eq!(
             part.split,

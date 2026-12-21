@@ -57,6 +57,7 @@ impl Note {
             &self.cx,
             from,
             &doc.blocks[..first],
+            cursor.open.clone(),
             |at, above| {
                 if at < edit_end {
                     return false;
