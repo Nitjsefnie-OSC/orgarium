@@ -383,6 +383,40 @@ fn a_row_s_menu_or_its_rename_locks_the_drawer_without_polling_until_it_closes()
 }
 
 #[test]
+fn a_rename_refused_after_its_row_went_says_why_and_lets_the_drawer_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app();
+    let (_, work, cx) = plan(&mut app, &real(&dir));
+    let tree = row_menu(cx, &work);
+    click(cx, "menu-Rename file");
+    away(cx);
+    cx.simulate_input("later");
+    let pause = runtime::test_support::IoPause::before();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(pause.try_take_started(), "the rename waits for the disk");
+    pause.disarm();
+
+    let release = work.join("release.org");
+    std::fs::rename(&release, work.join("later.org")).unwrap();
+    tree.update(cx, |t, cx| {
+        t.notebook().clone().update(cx, |nb, cx| {
+            nb.dispatch_watch_event(&runtime::WatchEvent::Rescan, cx)
+        })
+    });
+    cx.run_until_parked();
+    assert!(!drawn(cx, &row(&release)), "its row is gone");
+    let editing =
+        |cx: &mut VisualTestContext| tree.read_with(cx, |t, cx| t.list.read(cx).editing());
+    assert!(editing(cx).is_some(), "while its name still waits");
+    drop(pause);
+    let why = super::report_tests::alerted(cx);
+    assert_eq!(why.as_deref(), Some("later.org is there already"));
+    assert_eq!(editing(cx), None);
+    assert_eq!(drawer(cx), (false, false), "and the drawer goes");
+}
+
+#[test]
 fn the_drawer_goes_when_the_pointer_leaves_it_slowly_through_its_edge() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app();
