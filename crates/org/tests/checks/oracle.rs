@@ -385,6 +385,11 @@ const CASES: &[(&str, &str, &str)] = &[
         "",
     ),
     (
+        "a drawer name may hold combining marks",
+        ":नोट्स:\nx\n:END:\n:ที่อยู่:\ny\n:END:\n:cafe\u{301}:\nz\n:END:\n",
+        "drawer\ndrawer\ndrawer\n",
+    ),
+    (
         "a block in a footnote closes before two blank lines end it",
         "[fn:1] *a\n\n#+begin_src python\nb\n\n\n*c\n#+end_src\nd*\n\n\n\
          [fn:2] e\n\n#+begin: x\n\n\n*f*\n#+end:\n\n\n\
