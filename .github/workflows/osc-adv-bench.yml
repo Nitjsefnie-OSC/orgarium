@@ -1,0 +1,79 @@
+# `make bench` on two refs, built side by side and run in turns on one runner.
+name: OSC bench two refs
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: '40-character commit SHA to compare against'
+        required: true
+        type: string
+      target_ref:
+        description: '40-character commit SHA to measure'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.base_ref }}
+        path: base
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.target_ref }}
+        path: target
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        printf 'base SHA: %s\n' "$(git -C base rev-parse HEAD)"
+        printf 'checked-out SHA: %s\n' "$(git -C target rev-parse HEAD)"
+    - name: Install GPUI build libraries and fonts
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends pkg-config \
+          libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev \
+          libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev \
+          fonts-noto-cjk fonts-noto-color-emoji
+    - name: Install Rust
+      run: |
+        rustup update stable --no-self-update
+        rustup default stable
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: |
+          base
+          target
+        cache-on-failure: true
+    - name: Build both
+      run: |
+        for d in base target; do
+          (cd $d && cargo test --release -p note-page -p org-text --all-features --locked --no-run)
+        done
+    - name: Bench in turns
+      shell: bash
+      run: |
+        mkdir -p bench-logs
+        for n in 1 2 3; do
+          for d in base target; do
+            (cd $d && make bench) > "bench-logs/$d-$n.log" 2>&1 && v=green || v=red
+            echo "=== $d run $n: $v"
+            cat "bench-logs/$d-$n.log"
+          done
+        done
+    - if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: bench-logs
+        path: bench-logs
