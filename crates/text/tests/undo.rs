@@ -224,6 +224,54 @@ fn undo_and_redo_give_the_texts_of_whole_snapshots() {
 }
 
 #[test]
+fn a_run_of_deletes_is_one_step_wherever_its_cuts_fall() {
+    let rows = [
+        (
+            "[[linkz|sc]] $1\n",
+            [(Dir::Forward, Unit::Word), (Dir::Forward, Unit::Word)],
+            1,
+        ),
+        (
+            "|] [[id:1][/it/]]\n",
+            [(Dir::Forward, Unit::Word), (Dir::Forward, Unit::Word)],
+            1,
+        ),
+        (
+            "ab [[l|inkz]] c\n",
+            [(Dir::Back, Unit::Grapheme), (Dir::Back, Unit::Grapheme)],
+            1,
+        ),
+        (
+            "a *b*.| c\n",
+            [(Dir::Back, Unit::Grapheme), (Dir::Back, Unit::Word)],
+            1,
+        ),
+        (
+            "a *bc|* d\n",
+            [(Dir::Back, Unit::Grapheme), (Dir::Back, Unit::Grapheme)],
+            2,
+        ),
+    ];
+    let steps = rows.map(|(row, deletes, _)| {
+        let caret = row.find('|').unwrap();
+        let text = row.replacen('|', "", 1);
+        let mut e = TextEditor::new(&text);
+        e.set_selection(Selection::caret(caret));
+        for (dir, unit) in deletes {
+            let before = e.text().to_owned();
+            e.delete(dir, unit);
+            assert_ne!(e.text(), before, "{row:?}: {dir:?} {unit:?} takes nothing");
+        }
+        let steps = e.undo_steps();
+        while e.undo() {}
+        let back = (e.text(), e.sel);
+        assert_eq!(back, (text.as_str(), Selection::caret(caret)), "{row:?}");
+        (row, steps)
+    });
+    assert_eq!(steps, rows.map(|(row, _, steps)| (row, steps)));
+}
+
+#[test]
 fn an_edit_the_history_did_not_make_leaves_nothing_to_undo() {
     let mut e = TextEditor::new("one\n");
     e.set_selection(Selection::caret(3));
