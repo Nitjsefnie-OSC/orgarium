@@ -62,11 +62,11 @@ jobs:
         printf '#+title: Trip to the coast\n#+author: Ana\n#+date: today\n#+filetags: :travel:\n\nPack the tent and the stove.\n' > "$book/trip.org"
         trap 'tools/ui stop' EXIT
         tools/ui start --size 980x500 "$book/trip.org"
+        . target/ui/session
         frames() {
-          for n in 1 2 3 4 5; do
-            tools/ui shot "$1-$n"
-            sleep 0.3
-          done
+          sleep 1
+          ffmpeg -nostdin -loglevel error -y -f x11grab -draw_mouse 0 -framerate 5 \
+            -video_size "$SIZE" -i ":$XVFB_DISPLAY" -t 3 "target/ui/$1-%02d.png"
         }
         tools/ui shot 00-note
         tools/ui key ctrl+Home
