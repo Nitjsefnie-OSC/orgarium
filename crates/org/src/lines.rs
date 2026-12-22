@@ -193,8 +193,12 @@ pub fn list_marker(indent: &str, rest: &str) -> Option<Marker> {
 pub fn footnote_label(line: &str) -> Option<&str> {
     let label = line.strip_prefix("[fn:")?;
     let label = &label[..label.find(']')?];
-    let valid = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
-    (!label.is_empty() && label.chars().all(valid)).then_some(label)
+    (!label.is_empty() && label.chars().all(footnote_label_char)).then_some(label)
+}
+
+/// As in `org-footnote-re`.
+pub(crate) fn footnote_label_char(c: char) -> bool {
+    crate::chars::word(c) || c == '-' || c == '_'
 }
 
 pub fn starts_element(line: &str) -> bool {

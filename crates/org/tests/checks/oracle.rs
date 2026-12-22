@@ -13,6 +13,14 @@ const CASES: &[(&str, &str, &str)] = &[
          headline\tTODO\t-\ta\tt\nheadline\t-\t-\t\t\nheadline\t-\t-\tx\tt\n",
     ),
     (
+        "a tag takes letters, marks and digits, and a footnote label Org's word characters",
+        "* Plan :नोट्स:\n* Half :½:\nSee this.[fn:नोट्स] [fn:📝] [fn:①]\n\n\
+         [fn:नोट्स] The note.\n\n[fn:①] Text.\n",
+        "headline\t-\t-\tPlan\tनोट्स\nheadline\t-\t-\tHalf :½:\t\n\
+         footnote-reference\t[fn:नोट्स]\nfootnote-reference\t[fn:📝]\n\
+         footnote-definition\n",
+    ),
+    (
         "todo keys and logging",
         "#+TODO: TODO(t) WAIT(w@/!) | DONE(d!)\n* WAIT a\n* TODO b\n* DONE c\n",
         "headline\tWAIT\t-\ta\t\nheadline\tTODO\t-\tb\t\nheadline\tDONE\t-\tc\t\n",
