@@ -15,7 +15,7 @@ const CASES: &[(&str, &str, &str)] = &[
     (
         "a tag takes letters, marks and digits, and a footnote label Org's word characters",
         "* Plan :नोट्स:\n* Half :½:\nSee this.[fn:नोट्स] [fn:📝] [fn:①]\n\n\
-         [fn:नोट्स] The note.\n\n[fn:①] Text.\n",
+         [fn:नोट्स] The note.\n\n[fn:a①] Text.\n",
         "headline\t-\t-\tPlan\tनोट्स\nheadline\t-\t-\tHalf :½:\t\n\
          footnote-reference\t[fn:नोट्स]\nfootnote-reference\t[fn:📝]\n\
          footnote-definition\n",

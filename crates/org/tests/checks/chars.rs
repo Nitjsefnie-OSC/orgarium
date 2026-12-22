@@ -23,8 +23,7 @@ fn in_label(c: char) -> bool {
     )
 }
 
-/// Each character of a line of `chars.el`, and whether Org takes it.
-fn run(line: &str) -> impl Iterator<Item = (char, bool)> {
+fn taken_by_org(line: &str) -> impl Iterator<Item = (char, bool)> {
     let fields: Vec<u32> = line
         .split(' ')
         .map(|f| u32::from_str_radix(f, 16).unwrap())
@@ -45,7 +44,7 @@ fn emacs_takes_the_characters_we_take_in_tags_and_footnote_labels() {
     let (_, theirs) = emacs.run(&script("chars.el"), &PLACES.map(|(name, _)| name));
     let mut wrong = Vec::new();
     for ((name, ours), theirs) in PLACES.into_iter().zip(theirs) {
-        let chars: Vec<(char, bool)> = theirs.lines().flat_map(run).collect();
+        let chars: Vec<(char, bool)> = theirs.lines().flat_map(taken_by_org).collect();
         assert!(chars.len() > 100_000, "{} characters tried", chars.len());
         for (c, taken) in chars.into_iter().filter(|&(c, taken)| ours(c) != taken) {
             let who = if taken { "only Org" } else { "only we" };
