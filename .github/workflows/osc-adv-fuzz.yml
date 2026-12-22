@@ -9,7 +9,7 @@ on:
         required: true
         type: string
       seeds:
-        description: 'Space-separated FUZZ_SEED values'
+        description: 'JSON array of space-separated FUZZ_SEED lists, one job each'
         required: true
         type: string
 
@@ -22,11 +22,12 @@ env:
 
 jobs:
   fuzz:
-    name: ${{ matrix.ref }} fuzz
+    name: ${{ matrix.ref }} seeds ${{ matrix.seeds }}
     strategy:
       fail-fast: false
       matrix:
         ref: ${{ fromJSON(inputs.target_refs) }}
+        seeds: ${{ fromJSON(inputs.seeds) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -57,7 +58,7 @@ jobs:
     - name: Fuzz every seed
       shell: bash
       env:
-        SEEDS: ${{ inputs.seeds }}
+        SEEDS: ${{ matrix.seeds }}
       run: |
         mkdir -p fuzz-logs
         red=0
@@ -74,5 +75,5 @@ jobs:
     - if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: fuzz-logs-${{ matrix.ref }}
+        name: fuzz-logs-${{ matrix.ref }}-${{ strategy.job-index }}
         path: fuzz-logs
