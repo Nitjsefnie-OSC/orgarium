@@ -138,7 +138,8 @@ impl Around {
 
     fn nearest(&self, cut: Range<usize>, dir: Dir) -> Option<Cut> {
         let window = self.start..self.start + self.text.len();
-        if !(window.start <= cut.start && cut.end <= window.end) || self.links.is_empty() {
+        let outside = cut.start < window.start || window.end < cut.end;
+        if cut.is_empty() || outside || self.links.is_empty() {
             return Some(Cut::of(cut));
         }
         let text = &self.text;
