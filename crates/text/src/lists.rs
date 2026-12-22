@@ -197,11 +197,7 @@ impl Note {
             }
             last_end = Some(lines.end);
             let text = &self.text()[lines.clone()];
-            let ind = |line: &str| {
-                org_syntax::columns(
-                    &line[..line.len() - line.trim_start_matches([' ', '\t']).len()],
-                )
-            };
+            let ind = org_syntax::text_column;
             match &block.kind {
                 BlockKind::Begin(_) => {
                     if depth == 0 {
@@ -244,10 +240,7 @@ impl Note {
     }
 }
 
-pub(crate) fn shape(b: &org_model::Block) -> (u8, Vec<usize>, bool) {
-    let ind = |line: &str| {
-        org_syntax::columns(&line[..line.len() - line.trim_start_matches([' ', '\t']).len()])
-    };
+pub(crate) fn shape(b: &org_model::Block) -> (u8, Vec<&str>, bool) {
     let lines = b.source.strip_suffix('\n').unwrap_or(&b.source);
     let (kind, every) = match b.kind {
         BlockKind::Begin(_) => (1, false),
@@ -256,15 +249,11 @@ pub(crate) fn shape(b: &org_model::Block) -> (u8, Vec<usize>, bool) {
         BlockKind::Paragraph(_) => (4, true),
         _ => (0, false),
     };
-    let first = lines.split('\n').next().unwrap_or_default();
-    let inds = match every {
-        true => (lines.split('\n'))
-            .enumerate()
-            .filter(|(n, l)| *n == 0 || !l.trim().is_empty())
-            .map(|(_, l)| ind(l))
-            .collect(),
-        false => vec![ind(first)],
-    };
+    let inds = (lines.split('\n').enumerate())
+        .take(if every { usize::MAX } else { 1 })
+        .filter(|(n, l)| *n == 0 || !l.trim().is_empty())
+        .map(|(_, l)| &l[..l.len() - l.trim_start_matches([' ', '\t']).len()])
+        .collect();
     (kind, inds, ends_lists(&format!("\n{}", b.trailing)))
 }
 

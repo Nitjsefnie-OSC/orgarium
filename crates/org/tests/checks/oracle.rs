@@ -1,4 +1,4 @@
-use crate::element::ours;
+use crate::element::{ours, unplaced};
 use crate::emacs::script;
 use testkit::emacs::{Emacs, ORG};
 
@@ -417,6 +417,11 @@ const CASES: &[(&str, &str, &str)] = &[
         "item\nitem\nitem\nitem\nbold\t*x y*\n",
     ),
     (
+        "a tab in an item's indentation counts eight wherever it stands",
+        " \t- a\n\t - b\n\n\n \t- *a\n\t b*\n\n\n\t- *c\n \td*\n",
+        "item\nitem\nitem\nitem\nbold\t*c d*\n",
+    ),
+    (
         "a LaTeX environment closes in its item, and a block in it hides its lines",
         "- a\n  \\begin{x}\nq\n  \\end{x}\n\n- a\n  \\begin{x}\n  q\n\\end{x}\n\n\
          - a\n  \\begin{x}\n  :D:\nq\n  :END:\n  \\end{x}\n  | y |\n| z |\n",
@@ -464,20 +469,6 @@ fn we_read_the_cases_as_emacs_does() {
         assert_eq!(unplaced(&ours(src)), *expected, "{name}");
         assert_eq!(crate::parse::check_document(src), Ok(()), "{name}");
     }
-}
-
-fn unplaced(printed: &str) -> String {
-    let line = |l: &str| {
-        let f: Vec<&str> = l.split('\t').collect();
-        let placed = f.len() == 4
-            && f[0] != "headline"
-            && f[1..3].iter().all(|n| n.parse::<usize>().is_ok());
-        match placed {
-            true => format!("{}\t{}\n", f[0], f[3]),
-            false => format!("{l}\n"),
-        }
-    };
-    printed.lines().map(line).collect()
 }
 
 #[test]
