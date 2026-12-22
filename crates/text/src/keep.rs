@@ -16,7 +16,7 @@ pub(crate) struct Cut {
     pub range: Range<usize>,
     pub with: String,
     pub caret: Option<usize>,
-    pub whole_mark: bool,
+    pub around_caret: bool,
 }
 
 impl Cut {
@@ -25,7 +25,7 @@ impl Cut {
             range,
             with: String::new(),
             caret: None,
-            whole_mark: false,
+            around_caret: false,
         }
     }
 }
@@ -132,7 +132,7 @@ impl Around {
             caret: Some(label.start + caret),
             range: label,
             with,
-            whole_mark: false,
+            around_caret: false,
         })
     }
 
@@ -264,11 +264,12 @@ impl TextEditor {
                 .map_or(cut, |l| l.range.clone()),
             _ => cut,
         };
+        let around_caret = cut.start < at && at < cut.end;
         let mut cut = match &around {
             Some(a) => a.nearest(cut, dir)?,
             None => Cut::of(cut),
         };
-        cut.whole_mark = whole_mark;
+        cut.around_caret = around_caret;
         let r = &cut.range;
         let caret = match at {
             at if at < r.start => at,
