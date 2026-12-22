@@ -1,0 +1,87 @@
+# Real-app screenshots of an open setting whose value is deleted, one leg per ref.
+# Adversarial/evidence workflow; osc-manual.yml stays the CI wrapper.
+
+name: OSC setting caret screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_refs:
+        description: 'JSON list of {name, sha} objects to photograph'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+jobs:
+  shots:
+    name: shots ${{ matrix.target.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.target_refs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ matrix.target.sha }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        printf 'checked-out SHA: %s\n' "$(git rev-parse HEAD)"
+    - name: Install GPUI build libraries, fonts and the virtual display
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends pkg-config \
+          libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev \
+          libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev \
+          fonts-noto-cjk fonts-noto-color-emoji \
+          xvfb ffmpeg mesa-vulkan-drivers libvulkan1 libxtst6
+    - name: Install Rust
+      shell: bash
+      run: |
+        rustup update stable --no-self-update
+        rustup default stable
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: popover-shots
+        cache-on-failure: true
+    - name: Build the app
+      run: cargo build --locked --bin orgarium
+    - name: Photograph an open setting with no value
+      shell: bash
+      run: |
+        set -euo pipefail
+        book=$(mktemp -d)
+        printf '#+title: Trip to the coast\n#+author: Ana\n#+date: today\n#+filetags: :travel:\n\nPack the tent and the stove.\n' > "$book/trip.org"
+        trap 'tools/ui stop' EXIT
+        tools/ui start --size 980x500 "$book/trip.org"
+        frames() {
+          for n in 1 2 3 4 5; do
+            tools/ui shot "$1-$n"
+            sleep 0.3
+          done
+        }
+        tools/ui shot 00-note
+        tools/ui key ctrl+Home
+        tools/ui key Down
+        tools/ui key Down
+        tools/ui key End
+        frames 01-value
+        tools/ui key ctrl+BackSpace
+        frames 02-empty
+        tools/ui type s
+        frames 03-typed
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: shots-${{ matrix.target.name }}
+        path: |
+          target/ui/*.png
+          target/ui/app.log
