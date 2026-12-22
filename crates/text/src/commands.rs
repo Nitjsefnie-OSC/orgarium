@@ -134,6 +134,7 @@ impl TextEditor {
         }
         let text = self.text();
         if delimiter == '*' && r.is_empty() && heading_stars(text, r.start) {
+            self.keep_caret();
             return;
         }
         let wrapped = r.start >= d
