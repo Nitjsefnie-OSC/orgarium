@@ -272,6 +272,21 @@ fn a_run_of_deletes_is_one_step_wherever_its_cuts_fall() {
 }
 
 #[test]
+fn a_delete_that_takes_nothing_beside_a_link_leaves_the_typing_run_open() {
+    let text = "[[id:1]]";
+    let start = Selection::caret(text.len());
+    let mut e = TextEditor::new(text);
+    e.set_selection(start);
+    e.type_text("x");
+    e.delete(Dir::Forward, Unit::Grapheme);
+    assert_eq!((e.text(), e.sel), ("[[id:1]]x", Selection::caret(9)));
+    e.type_text("y");
+    assert_eq!(e.undo_steps(), 1);
+    assert!(e.undo());
+    assert_eq!((e.text(), e.sel), (text, start));
+}
+
+#[test]
 fn an_edit_the_history_did_not_make_leaves_nothing_to_undo() {
     let mut e = TextEditor::new("one\n");
     e.set_selection(Selection::caret(3));
