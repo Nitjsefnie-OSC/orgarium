@@ -31,7 +31,7 @@ One session works one item of the order of work:
 :ID: queue-4a
 :END:
 
-[[id:pr-4a-4][PR 4]] waits for the owner, then [[id:pr-4a-5][PR 5]]. Claude and Neon implement; reviews follow the ~arch-review~ skill.
+[[id:pr-4a-5][PR 5]] is next. Claude and Neon implement; reviews follow the ~arch-review~ skill.
 
 ** TODO [#A] 4c's design note                                          :queue:
 :PROPERTIES:
@@ -150,7 +150,7 @@ Fixed in #281.
 
 Merged.
 
-**** REVIEW [#A] PR 4: the rules on the snapshot, one is_note           :pr:
+**** DONE [#A] PR 4: the rules on the snapshot, one is_note           :pr:
 :PROPERTIES:
 :ID: pr-4a-4
 :ISSUES: [[https://github.com/andyp1xe1/orgarium/issues/253][#253]] [[https://github.com/andyp1xe1/orgarium/issues/254][#254]]
@@ -159,15 +159,15 @@ Merged.
 :NOTES: docs/notes/live-list.org
 :END:
 
-Built and reviewed: one answer to what a path is, one entry per path in the index. It waits for the owner to merge it.
+Built and reviewed: one answer to what a path is, one entry per path in the index. Merged.
 
-**** TODO [#A] PR 5: NotebookRegistry, Recent, event-driven Home       :pr:
+**** NEXT [#A] PR 5: NotebookRegistry, Recent, event-driven Home       :pr:
 :PROPERTIES:
 :ID: pr-4a-5
 :NOTES: docs/notes/live-list.org
 :END:
 
-After PR 4, per the note's PR split.
+Next, per the note's PR split.
 
 *** TODO [#A] 4b, kept pages and navigation                            :item:ui:
 :PROPERTIES:
@@ -328,21 +328,21 @@ In [[id:item-8][item 8]].
 
 In [[id:item-8][item 8]].
 
-** TODO [#A] #253 A note ending in .ORG or .Org is not counted as a note :issue:
+** DONE [#A] #253 A note ending in .ORG or .Org is not counted as a note :issue:
 :PROPERTIES:
 :ID: issue-draft-e
 :ISSUE: [[https://github.com/andyp1xe1/orgarium/issues/253][#253]]
 :END:
 
-Decided. It lands in [[id:pr-4a-4][4a PR 4]], and its loose case in [[id:item-cli][item 10]].
+Fixed in [[id:pr-4a-4][4a PR 4]]. Its loose case is in [[id:item-cli][item 10]].
 
-** TODO [#A] #254 The ignore rules change outside any snapshot or event :issue:
+** DONE [#A] #254 The ignore rules change outside any snapshot or event :issue:
 :PROPERTIES:
 :ID: issue-draft-f
 :ISSUE: [[https://github.com/andyp1xe1/orgarium/issues/254][#254]]
 :END:
 
-Decided. It lands in [[id:pr-4a-4][4a PR 4]].
+Fixed in [[id:pr-4a-4][4a PR 4]].
 
 ** TODO [#B] #257 Derived values each invent their own "is this still current?" :issue:
 :PROPERTIES:
