@@ -1,4 +1,4 @@
-use super::drawer_tests::{away, click, drawer, drawer_has_keys, key, plan, row, row_menu};
+use super::drawer_tests::{away, click, drawer, drawer_has_keys, key, plan, row, row_menu, shown};
 use super::frame::Frame;
 use super::notebook_page_tests::drawn;
 use super::notebook_tree::NotebookTree;
@@ -95,14 +95,18 @@ fn enter_on_the_alert_for_a_refused_rename_closes_it_and_leaves_the_note_as_it_w
     let mut app = app();
     let (shell, work, cx) = plan(&mut app, &real(&dir));
     cx.update(|_, cx| ui_kit::prompt::install(|_| note_page::style::palette(), cx));
-    let before = text(&shell, cx);
     refuse_a_rename_whose_row_went(cx, &work);
     assert!(drawn(cx, "prompt"), "the alert shows");
     assert_eq!(drawer(cx), (false, false), "over the note");
+    let keys_at = cx.update(|window, _| window.context_stack());
+    let alert_has_keys = keys_at.iter().any(|c| c.contains(ui_kit::prompt::PROMPT));
+    assert!(alert_has_keys, "the alert has the keys: {keys_at:?}");
+    let (note, before) = (shown(&shell, cx), text(&shell, cx));
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert_eq!(text(&shell, cx), before, "Enter goes to the alert");
-    assert!(!drawn(cx, "prompt"), "and closes it");
+    assert_eq!(shown(&shell, cx), note, "Enter opens no other note");
+    assert!(!drawn(cx, "prompt"), "it closes the alert");
+    assert_eq!(text(&shell, cx), before, "and writes nothing in the note");
     let note_has_keys =
         cx.update(|window, cx| shell.read(cx).page.focus_handle(cx).is_focused(window));
     assert!(note_has_keys, "then the note has the keys");
