@@ -29,7 +29,8 @@ Each difference is a named exception in ~crates/org/tests/checks/exceptions.rs~ 
 
 * What commands write
 
-Commands write what Org writes, and ~crates/text/tests/command_parity.rs~ compares them with Emacs. Two choices differ:
+Commands write what Org writes, and ~crates/text/tests/command_parity.rs~ compares them with Emacs. Three choices differ:
 
 - A command keeps the tags ending in the column where they ended, and counts columns as ~string-width~ does. Org aligns tags to its own tags column instead.
 - A link label gets a zero-width space between every two ~]~ and after a final one. ~org-link-make-string~ leaves a ~]]~ in a run of three.
+- Removing the date between two others on a planning line keeps one space between them. Org joins them.

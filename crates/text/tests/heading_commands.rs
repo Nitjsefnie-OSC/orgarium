@@ -173,13 +173,20 @@ const ODD: &str = "  SCHEDULED: <2025-05-28  Wed>\tDEADLINE:  <2025-05-28 Wed 23
 const ALL: &str =
     "SCHEDULED: <2025-05-28 Wed> CLOSED: [2025-05-27 Tue 10:00] DEADLINE: <2025-05-30 Fri>";
 
-const PLANNING: [PlanningCase; 8] = [
+const PLANNING: [PlanningCase; 11] = [
     (
         ODD,
         Deadline,
         Some("<2025-05-29 Thu 23:00>"),
         "  DEADLINE: <2025-05-29 Thu 23:00> SCHEDULED: <2025-05-28  Wed>",
         "ULED: ",
+    ),
+    (
+        ODD,
+        Deadline,
+        Some("<2025-05-29 Thu 23:00>"),
+        "  DEADLINE: <2025-05-29 Thu 23:00> SCHEDULED: <2025-05-28  Wed>",
+        "DEADLINE: ",
     ),
     (
         ODD,
@@ -229,6 +236,20 @@ const PLANNING: [PlanningCase; 8] = [
         Some("<2025-05-29 Thu>"),
         "SCHEDULED: <2025-05-29 Thu>\r",
         "\nBody",
+    ),
+    (
+        "  SCHEDULED: <2025-05-28 Wed>",
+        Scheduled,
+        Some("<2025-05-29 Thu>"),
+        "  SCHEDULED: <2025-05-29 Thu>",
+        "SCHEDULED: ",
+    ),
+    (
+        "DEADLINE: <2025-05-30 Fri> \u{a0}",
+        Scheduled,
+        Some("<2025-05-29 Thu>"),
+        "SCHEDULED: <2025-05-29 Thu> DEADLINE: <2025-05-30 Fri> \u{a0}",
+        "\u{a0}",
     ),
 ];
 

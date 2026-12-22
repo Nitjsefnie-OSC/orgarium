@@ -65,9 +65,19 @@ impl TextEditor {
         };
         let start = line.start;
         match (items.iter().position(|it| it.kind == kind), stamp) {
-            (_, Some(s)) => {
+            (old, Some(s)) => {
+                let front = start + items[0].range.start;
+                let old = old.map(|n| start + items[n].range.start);
+                let on_old = |o| self.date_at(o).is_some_and(|(r, _)| Some(r.start) == old);
+                let (anchor, head) = (on_old(self.sel.anchor), on_old(self.sel.head));
                 let edits = put_first(self.text(), line, &items, kind, new(&s));
                 self.edit_many(edits);
+                if anchor {
+                    self.sel.anchor = front;
+                }
+                if head {
+                    self.sel.head = front;
+                }
             }
             (Some(_), None) if items.len() == 1 => {
                 self.edit(start - 1..line.end, "");
