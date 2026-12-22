@@ -8,12 +8,12 @@ use org_model::{BlockKind, Document, DrawerBody, Property};
 use paths::{Style, file_link, relative, resolve_file};
 pub use paths::{expand_home, home_dir, normalize, tilde, under_home};
 pub use rewrite::{PathChange, file_target, remap_path, rewrite_links_edits};
-pub use scope::{Filter, Listed, Scan, Scope, listed_root};
+pub use scope::{Filter, Kind, Listed, Scan, Scope, listed_root};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 pub use title::{
-    apply_edits, check_name, check_title, explicit_title, explicit_title_in, free_path,
+    apply_edits, check_name, check_title, explicit_title, explicit_title_in, free_path, is_note,
     new_note_content, renamed_path, same_name, sanitize_filename, set_title_edits, stem,
     stem_matches_title, taken, title,
 };

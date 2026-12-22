@@ -1,7 +1,7 @@
 use crate::notebook::Notebook;
 use gpui::{AsyncApp, WeakEntity};
-use notebook::{Filter, Scan, Scope};
-use notify::event::{CreateKind, ModifyKind, RemoveKind};
+use notebook::{Scan, Scope};
+use notify::event::RemoveKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -67,13 +67,15 @@ pub(crate) async fn debounce_loop(
 ) {
     let (mut paths, mut rescan) = (BTreeSet::new(), false);
     while let Ok(first) = rx.recv().await {
-        let Ok(filter) = this.read_with(cx, |nb, _| nb.filter()) else {
-            return;
-        };
-        collect(first, &filter, &mut paths, &mut rescan);
         cx.background_executor().timer(WATCH_DEBOUNCE).await;
-        while let Ok(more) = rx.try_recv() {
-            collect(more, &filter, &mut paths, &mut rescan);
+        let batch = |nb: &Notebook, _: &gpui::App| {
+            collect(first, nb, &mut paths, &mut rescan);
+            while let Ok(more) = rx.try_recv() {
+                collect(more, nb, &mut paths, &mut rescan);
+            }
+        };
+        if this.read_with(cx, batch).is_err() {
+            return;
         }
         let event = if rescan {
             paths.clear();
@@ -95,7 +97,7 @@ pub(crate) async fn debounce_loop(
 
 fn collect(
     msg: notify::Result<Event>,
-    filter: &Filter,
+    nb: &Notebook,
     paths: &mut BTreeSet<PathBuf>,
     rescan: &mut bool,
 ) {
@@ -110,27 +112,19 @@ fn collect(
     if matches!(ev.kind, EventKind::Access(_)) {
         return;
     }
-    let dir_kind = matches!(
-        ev.kind,
-        EventKind::Create(CreateKind::Folder) | EventKind::Remove(RemoveKind::Folder)
-    );
-    let maybe_dir_gone = matches!(
-        ev.kind,
-        EventKind::Modify(ModifyKind::Name(_)) | EventKind::Remove(RemoveKind::Any)
-    );
+    let folder_removed = ev.kind == EventKind::Remove(RemoveKind::Folder);
+    let rules = nb.rules();
     for path in ev.paths {
-        if filter.is_rule(&path) {
+        let folder = rules.holds(&path, true);
+        let is_dir = folder && path.is_dir();
+        let lost_rules = folder && !is_dir && rules.has_rules_under(&path);
+        if rules.is_rule(&path) || is_dir || lost_rules {
             *rescan = true;
             return;
         }
-        let is_dir = dir_kind || path.is_dir() || (maybe_dir_gone && path.extension().is_none());
-        if !filter.holds(&path, is_dir) {
-            continue;
+        let was_folder = folder && (folder_removed || nb.is_folder(&path) || !path.exists());
+        if was_folder || rules.holds(&path, false) {
+            paths.insert(path);
         }
-        if is_dir {
-            *rescan = true;
-            return;
-        }
-        paths.insert(path);
     }
 }

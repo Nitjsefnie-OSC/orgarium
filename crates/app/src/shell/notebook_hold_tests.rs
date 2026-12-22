@@ -10,7 +10,7 @@ use super::notebook_tree::{Key, NotebookTree};
 use super::notebook_tree_tests::tree;
 use super::tests::{app, real};
 use gpui::{AppContext, Entity, VisualTestContext};
-use notebook::{Complete, Entry, Index, Listed, Progress};
+use notebook::{Complete, Entry, Index, Listed, Progress, Scope};
 use runtime::spine::Reach;
 use runtime::test_support::delta::change_to;
 use std::fs;
@@ -31,7 +31,7 @@ fn shown(frame: &Entity<Frame>, work: &Path, cx: &mut VisualTestContext) -> Vec<
     })
 }
 
-fn listed(read: &Index, leave: &[&Path], add: &[&Path]) -> Arc<Index> {
+pub(super) fn listed(read: &Index, leave: &[&Path], add: &[&Path]) -> Arc<Index> {
     let unread = (read.listed())
         .map(|e| e.path().to_path_buf())
         .filter(|p| !leave.contains(&p.as_path()))
@@ -43,14 +43,16 @@ fn listed(read: &Index, leave: &[&Path], add: &[&Path]) -> Arc<Index> {
         .collect();
     let folders = read.folders_so_far().to_vec();
     let root = read.root().to_path_buf();
-    Arc::new(Index::partial(
+    let rules = Scope::Folder(root.clone()).scan(|| false).filter;
+    let index = Index::partial(
         root,
         Progress::Listed,
         Vec::new(),
         unread,
         folders,
         Vec::new(),
-    ))
+    );
+    Arc::new(index.with_rules(Arc::new(rules)))
 }
 
 #[test]
@@ -473,21 +475,19 @@ fn a_move_and_removal_in_one_change_leaves_no_stale_key() {
     });
     let mut idx = runtime::LiveIndex::new(notebook::Scope::Folder(work.clone()));
     let scan = idx.next_gen();
-    idx.list(
-        scan,
-        &[Listed {
-            path: a.clone(),
-            modified: None,
-        }],
-    );
+    let found = Listed {
+        path: a.clone(),
+        modified: None,
+    };
+    idx.apply_walk(scan, runtime::test_support::walked(&work, &[found]));
     idx.apply_changes(scan, vec![(a.clone(), vec![note])], Vec::new());
-    idx.finish_scan(scan, &std::collections::HashSet::from([a.clone()]));
+    idx.finish_scan(scan);
     let start = idx.take_delta().snapshot;
     with_page(&frame, cx, |p, cx| {
         p.snapshot = start;
         p.resort(cx);
     });
-    idx.moved(&a, &b, |_, _| true);
+    idx.moved(&a, &b);
     idx.remove_under(&b);
     let delta = idx.take_delta();
     with_page(&frame, cx, |p, cx| p.on_index(&delta, cx));

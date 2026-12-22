@@ -55,7 +55,7 @@ impl Scope {
         Filter {
             scope: self.clone(),
             rules: Vec::new(),
-            git: false,
+            git: None,
         }
     }
 
@@ -77,8 +77,9 @@ impl Scope {
             }
             Scope::Folder(root) => root,
         };
-        if let Some(repo) = repository(root) {
-            filter.git = true;
+        let repo = repository(root);
+        filter.git = Some(repo.is_some());
+        if let Some(repo) = repo {
             filter
                 .rules
                 .push(GitignoreBuilder::new(repo).build_global().0);
@@ -99,7 +100,7 @@ impl Scope {
                 break;
             }
             enter(&dir);
-            if filter.git {
+            if filter.git == Some(true) {
                 filter.read_rules(&dir, &dir.join(".gitignore"));
             }
             let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -109,16 +110,14 @@ impl Scope {
                 let (path, Ok(kind)) = (entry.path(), entry.file_type()) else {
                     continue;
                 };
-                if !filter.holds(&path, kind.is_dir()) {
-                    continue;
-                }
-                if kind.is_dir() {
-                    folders.push(path.clone());
-                    stack.push(path);
-                } else if filter.covers(&path, false) {
-                    notes.push(Listed::of(&entry, kind));
-                } else {
-                    others.push(path);
+                match filter.kind(&path, kind.is_dir()) {
+                    Kind::Folder => {
+                        folders.push(path.clone());
+                        stack.push(path);
+                    }
+                    Kind::Note => notes.push(Listed::of(&entry, kind)),
+                    Kind::Other => others.push(path),
+                    Kind::Left | Kind::Outside => {}
                 }
             }
         }
@@ -165,34 +164,70 @@ pub struct Scan {
     pub filter: Filter,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Note,
+    Folder,
+    Other,
+    Left,
+    Outside,
+}
+
 #[derive(Clone, Debug)]
 pub struct Filter {
     scope: Scope,
     /// Shallowest first, so a deeper one overrides, as in git.
     rules: Vec<Gitignore>,
-    git: bool,
+    git: Option<bool>,
 }
 
 impl Filter {
+    pub fn kind(&self, path: &Path, is_dir: bool) -> Kind {
+        if !self.scope.holds(path) {
+            return Kind::Outside;
+        }
+        let root = match &self.scope {
+            Scope::Loose(_) if is_dir => return Kind::Left,
+            Scope::Loose(_) => return Kind::Note,
+            Scope::Folder(root) => root,
+        };
+        let rel = path.strip_prefix(root).unwrap_or(path);
+        let hidden = || rel.iter().any(|c| c.to_string_lossy().starts_with('.'));
+        let left = match path == root {
+            true => !is_dir,
+            false => hidden() || self.ignored(path, is_dir),
+        };
+        let note = || {
+            path.file_name()
+                .is_some_and(|n| crate::is_note(&n.to_string_lossy()))
+        };
+        match is_dir {
+            _ if left => Kind::Left,
+            true => Kind::Folder,
+            false if note() => Kind::Note,
+            false => Kind::Other,
+        }
+    }
+
     pub fn covers(&self, path: &Path, is_dir: bool) -> bool {
-        let note = is_dir || path.extension().is_some_and(|e| e == "org");
-        note && self.holds(path, is_dir)
+        matches!(self.kind(path, is_dir), Kind::Note | Kind::Folder)
+    }
+
+    pub fn known(&self) -> bool {
+        matches!(self.scope, Scope::Loose(_)) || self.git.is_some()
     }
 
     pub fn holds(&self, path: &Path, is_dir: bool) -> bool {
-        if !self.scope.holds(path) {
-            return false;
-        }
-        let Scope::Folder(root) = &self.scope else {
-            return true;
-        };
-        let rel = path.strip_prefix(root).unwrap_or(path);
-        let hidden = rel.iter().any(|c| c.to_string_lossy().starts_with('.'));
-        !hidden && !self.ignored(path, is_dir)
+        !matches!(self.kind(path, is_dir), Kind::Left | Kind::Outside)
     }
 
     pub fn is_rule(&self, path: &Path) -> bool {
-        self.git && path.file_name().is_some_and(|n| n == ".gitignore") && self.scope.holds(path)
+        let rule = path.file_name().is_some_and(|n| n == ".gitignore");
+        self.git != Some(false) && rule && self.scope.holds(path)
+    }
+
+    pub fn has_rules_under(&self, dir: &Path) -> bool {
+        self.rules.iter().any(|r| r.path().starts_with(dir))
     }
 
     /// As git decides: an ignored folder's contents stay ignored.
