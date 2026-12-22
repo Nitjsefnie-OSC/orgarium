@@ -1,3 +1,4 @@
+use super::common::pick::bounds;
 use super::reopen;
 use gpui::{Entity, Modifiers, Pixels, VisualTestContext, point, px};
 use note_page::TextPage;
@@ -114,9 +115,11 @@ pub(super) fn click(
     fresh: (&Entity<TextPage>, &mut VisualTestContext),
 ) -> String {
     let x = px(rng.below(700) as f32);
+    let bar = bounds(cx, "link-bar").map(|b| b.dilate(px(1.)));
     let shown: Vec<_> = view.read_with(cx, |v, _| {
         let rows = (0..v.rows().len()).filter_map(|n| Some((n, v.row_point(n, x)?)));
         rows.filter(|(_, p)| p.y > px(0.) && p.y < px(800.))
+            .filter(|(_, p)| !bar.is_some_and(|b| b.contains(p)))
             .collect()
     });
     if shown.is_empty() {
