@@ -1,8 +1,11 @@
 pub mod commands;
 pub mod cookies;
+pub mod planning;
 pub mod repeat;
 
 pub type Case = (&'static str, String, &'static str, String);
+
+pub type Exception = (Case, &'static str, &'static str);
 
 pub fn case(commands: &'static str, text: &str, at: &'static str, status: &str) -> Case {
     (commands, text.to_owned(), at, status.to_owned())

@@ -1,8 +1,8 @@
 mod parity;
 
-use org_model::Moment;
+use org_model::{Moment, PlanningKind};
 use org_text::{Note, Selection, TextEditor};
-use parity::{Case, commands, cookies, repeat};
+use parity::{Case, Exception, commands, cookies, planning, repeat};
 use std::path::Path;
 use testkit::under;
 
@@ -18,6 +18,12 @@ fn on_box(e: &TextEditor) -> bool {
     let i = e.note.block_holding(e.sel.head);
     let item = i.and_then(|i| e.note.doc().blocks.get(i)).map(|b| &b.kind);
     matches!(item, Some(org_model::BlockKind::ListItem(it)) if it.checkbox.is_some())
+}
+
+fn plan(e: &mut TextEditor, h: usize, kind: PlanningKind, set: bool) -> bool {
+    let stamp = set.then(|| org_syntax::parse_timestamp("<2026-12-01 Tue>").unwrap().0);
+    e.set_planning(h, kind, stamp);
+    true
 }
 
 fn run(commands: &str, text: &str, at: usize) -> String {
@@ -44,6 +50,10 @@ fn run(commands: &str, text: &str, at: usize) -> String {
             ("promote", Some(h)) => e.shift_level(h, false, false),
             ("demote-subtree", Some(h)) => e.shift_level(h, true, true),
             ("promote-subtree", Some(h)) => e.shift_level(h, false, true),
+            ("schedule", Some(h)) => plan(&mut e, h, PlanningKind::Scheduled, true),
+            ("deadline", Some(h)) => plan(&mut e, h, PlanningKind::Deadline, true),
+            ("unschedule", Some(h)) => plan(&mut e, h, PlanningKind::Scheduled, false),
+            ("undeadline", Some(h)) => plan(&mut e, h, PlanningKind::Deadline, false),
             _ => panic!("{command} has no heading in {text:?}"),
         };
         assert_eq!(
@@ -107,14 +117,10 @@ fn differences(cases: &[Case], theirs: &[String]) -> Vec<String> {
     wrong
 }
 
-#[test]
-#[ignore = "compares with Org; make test-org"]
-fn emacs_heading_and_checkbox_commands_write_what_org_writes() {
-    let cases = commands::cases();
-    let odd = commands::exceptions();
+fn matches_org(what: &str, cases: Vec<Case>, odd: Vec<Exception>) {
     let mut all = cases.clone();
     all.extend(odd.iter().map(|(c, _, _)| c.clone()));
-    let Some(theirs) = org("Org commands", &all) else {
+    let Some(theirs) = org(what, &all) else {
         return;
     };
     let mut wrong = differences(&cases, &theirs);
@@ -129,6 +135,18 @@ fn emacs_heading_and_checkbox_commands_write_what_org_writes() {
         );
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+#[ignore = "compares with Org; make test-org"]
+fn emacs_heading_and_checkbox_commands_write_what_org_writes() {
+    matches_org("Org commands", commands::cases(), commands::exceptions());
+}
+
+#[test]
+#[ignore = "compares with Org; make test-org"]
+fn emacs_scheduled_and_deadline_go_where_org_writes_them() {
+    matches_org("Org planning", planning::cases(), planning::exceptions());
 }
 
 #[test]
@@ -156,11 +174,14 @@ fn every_case_gives_orgs_statuses_and_reads_as_a_fresh_note() {
     let mut cases = commands::cases();
     cases.extend(repeat::cases());
     cases.extend(cookies::cases());
+    cases.extend(planning::cases());
     for (cmd, text, at, status) in &cases {
         let ours = run(cmd, text, text.find(at).unwrap());
         assert_eq!(statuses(&ours), *status, "{cmd} at {at:?} in {text:?}");
     }
-    for ((cmd, text, at, _), app, why) in commands::exceptions() {
+    let mut odd = commands::exceptions();
+    odd.extend(planning::exceptions());
+    for ((cmd, text, at, _), app, why) in odd {
         let ours = run(cmd, &text, text.find(at).unwrap());
         assert_eq!(last_text(&ours), app, "{why}");
     }
