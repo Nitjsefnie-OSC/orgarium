@@ -104,7 +104,7 @@ impl RowText {
             k.checked_sub(1).map(|p| &self.clusters[p]),
         ) {
             (Some(c), _) if c.range.start == i => c.before(),
-            (_, Some(_)) if i == self.body => self.start_x,
+            _ if i == self.body => self.start_x,
             (_, Some(p)) => p.after(),
             (Some(c), None) => c.before(),
             (None, None) => self.start_x,
