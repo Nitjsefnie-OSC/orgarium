@@ -1,0 +1,78 @@
+# The Fuzz workflow's `make fuzz` over several seeds and refs. One job per ref builds once and runs every seed.
+name: OSC fuzz seeds
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_refs:
+        description: 'JSON array of 40-character commit SHAs'
+        required: true
+        type: string
+      seeds:
+        description: 'Space-separated FUZZ_SEED values'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  fuzz:
+    name: ${{ matrix.ref }} fuzz
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(inputs.target_refs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ matrix.ref }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "tested_target_ref=${{ matrix.ref }}"
+        printf 'checked-out SHA: %s\n' "$(git rev-parse HEAD)"
+    - name: Install GPUI build libraries and fonts
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends pkg-config \
+          libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev \
+          libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev \
+          fonts-noto-cjk fonts-noto-color-emoji
+    - name: Install Rust
+      run: |
+        rustup update stable --no-self-update
+        rustup default stable
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: fuzz
+        cache-on-failure: true
+    - name: Fuzz every seed
+      shell: bash
+      env:
+        SEEDS: ${{ inputs.seeds }}
+      run: |
+        mkdir -p fuzz-logs
+        red=0
+        for s in $SEEDS; do
+          if FUZZ_SEED=$s make fuzz > "fuzz-logs/seed-$s.log" 2>&1; then
+            verdict=green
+          else
+            verdict=red; red=1
+          fi
+          echo "SEED $s: $verdict ($(grep -c '^test .* ok$' "fuzz-logs/seed-$s.log") ok)" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -E '^test .*FAILED$|panicked at|^error' "fuzz-logs/seed-$s.log" | tee -a "$GITHUB_STEP_SUMMARY" || true
+        done
+        exit $red
+    - if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: fuzz-logs-${{ matrix.ref }}
+        path: fuzz-logs
