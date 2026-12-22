@@ -2,10 +2,11 @@
 use gpui::{AppContext, Entity, TestAppContext};
 use notebook::{Index, Listed, Note, Progress, Scope, notes_in};
 use runtime::test_support::delta::check_delta;
+use runtime::test_support::walked;
 use runtime::{
     Arrivals, DocumentStore, IndexChanged, LiveIndex, Notebook, WatchEvent, WatchSource,
 };
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -50,19 +51,13 @@ fn scan_step(idx: &mut LiveIndex, scan: &mut Option<Scan>, rng: &mut Rng, root: 
                 modified: Some(modified),
             })
             .collect();
-        let changed = idx.list(at, &entries);
+        idx.apply_walk(at, walked(root, &entries));
         let (listed, gone) = (listed.into_iter().collect(), Vec::new());
         *scan = Some(Scan { at, listed, gone });
-        return changed;
+        return true;
     };
     if s.listed.is_empty() || rng.one_in(4) {
-        let seen: HashSet<PathBuf> = s
-            .listed
-            .iter()
-            .filter(|p| !s.gone.contains(p))
-            .cloned()
-            .collect();
-        let changed = idx.finish_scan(s.at, &seen);
+        let changed = idx.finish_scan(s.at);
         *scan = None;
         return changed;
     }
@@ -86,8 +81,15 @@ fn mutate(idx: &mut LiveIndex, scan: &mut Option<Scan>, rng: &mut Rng, root: &Pa
             let notes = parsed(&path, &format!("T{}", rng.below(3)), rng.one_in(3));
             idx.upsert(path, notes)
         }
-        2 => idx.remove(pick_file(rng, root)),
-        3 => idx.list_arrived(&[pick_file(rng, root)]),
+        2 => idx.remove_under(&pick_file(rng, root)),
+        3 => {
+            let files = vec![pick_file(rng, root)];
+            let arrivals = Arrivals {
+                files,
+                ..Default::default()
+            };
+            idx.arrived(&arrivals).0
+        }
         4 => {
             let (from, to) = match rng.one_in(2) {
                 true => (pick_file(rng, root), pick_file(rng, root)),
@@ -96,14 +98,27 @@ fn mutate(idx: &mut LiveIndex, scan: &mut Option<Scan>, rng: &mut Rng, root: &Pa
                     root.join(rng.pick(&DIRS[1..])),
                 ),
             };
-            let keep = rng.one_in(4);
-            idx.moved(&from, &to, |p, _| !keep || p.starts_with(root.join("sub")))
-                .0
+            idx.moved(&from, &to).0
         }
         5 => idx.remove_under(&root.join(rng.pick(&DIRS[1..]))),
-        6 => match rng.one_in(2) {
-            true => idx.add_folder(root.join(rng.pick(&DIRS[1..]))),
-            false => idx.mark_other(root.join("pic.png"), rng.one_in(2)),
+        6 => match rng.below(4) {
+            0 | 1 => {
+                let folders = vec![root.join(rng.pick(&DIRS[1..]))];
+                let arrivals = Arrivals {
+                    folders,
+                    ..Default::default()
+                };
+                idx.arrived(&arrivals).0
+            }
+            2 => {
+                let others = vec![root.join("pic.png")];
+                let arrivals = Arrivals {
+                    others,
+                    ..Default::default()
+                };
+                idx.arrived(&arrivals).0
+            }
+            _ => idx.remove_under(&root.join("pic.png")),
         },
         _ => scan_step(idx, scan, rng, root),
     }
@@ -359,12 +374,12 @@ async fn a_notebook_covers_its_tracked_notes_only(cx: &mut TestAppContext) {
     let (nb, _log, _sub) = open(&root, cx);
     let ignored = under(&root, "build/c.org");
     assert_eq!(
-        nb.read_with(cx, |n, _| n.covers(&ignored)),
+        nb.read_with(cx, |n, _| n.snapshot().covers(&ignored, false)),
         None,
         "no rules read yet"
     );
     let hidden = under(&root, ".hidden/d.org");
-    let early = nb.read_with(cx, |n, _| n.covers(&hidden));
+    let early = nb.read_with(cx, |n, _| n.snapshot().covers(&hidden, false));
     assert_eq!(early, Some(false), "no rule admits it");
     cx.run_until_parked();
 
@@ -377,26 +392,49 @@ async fn a_notebook_covers_its_tracked_notes_only(cx: &mut TestAppContext) {
     ];
     for (rel, covered) in cases {
         let path = root.join(rel);
-        let found = nb.read_with(cx, |n, _| n.covers(&path));
+        let found = nb.read_with(cx, |n, _| n.snapshot().covers(&path, false));
         assert_eq!(found, Some(covered), "{rel}");
     }
     let outside = root.parent().unwrap().join("elsewhere.org");
-    assert_eq!(nb.read_with(cx, |n, _| n.covers(&outside)), Some(false));
+    assert_eq!(
+        nb.read_with(cx, |n, _| n.snapshot().covers(&outside, false)),
+        Some(false)
+    );
 }
 
 #[gpui::test]
 async fn a_loose_note_is_covered_at_once_and_its_neighbours_are_not(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let root = runtime::canonicalize(dir.path()).unwrap();
-    let note = root.join("loose.org");
-    fs::write(&note, "#+title: Loose\n").unwrap();
-    let store = cx.new(|_| DocumentStore::new());
-    let (_tx, rx) = async_channel::unbounded();
-    let scope = Scope::Loose(note.clone());
-    let nb = cx.update(|cx| Notebook::open(scope, store, WatchSource::Channel(rx), cx));
-    let covers = |p: &Path, cx: &mut TestAppContext| nb.read_with(cx, |n, _| n.covers(p));
-    assert_eq!(covers(&note, cx), Some(true), "no rules to wait for");
-    assert_eq!(covers(&root.join("other.org"), cx), Some(false));
-    cx.run_until_parked();
-    assert_eq!(covers(&note, cx), Some(true));
+    for name in ["loose.org", "notes.txt"] {
+        let note = root.join(name);
+        fs::write(&note, "#+title: Loose\n").unwrap();
+        let store = cx.new(|_| DocumentStore::new());
+        let (_tx, rx) = async_channel::unbounded();
+        let scope = Scope::Loose(note.clone());
+        let nb = cx.update(|cx| Notebook::open(scope, store, WatchSource::Channel(rx), cx));
+        let covers = |p: &Path, cx: &mut TestAppContext| {
+            nb.read_with(cx, |n, _| n.snapshot().covers(p, false))
+        };
+        assert_eq!(
+            covers(&note, cx),
+            Some(true),
+            "{name}: no rules to wait for"
+        );
+        assert_eq!(covers(&root.join("other.org"), cx), Some(false), "{name}");
+        cx.run_until_parked();
+        assert_eq!(covers(&note, cx), Some(true), "{name}");
+        fs::write(&note, "#+title: Refreshed\n").unwrap();
+        nb.update(cx, |n, cx| {
+            n.dispatch_watch_event(&WatchEvent::Changed(vec![note.clone()]), cx)
+        });
+        cx.run_until_parked();
+        let title = nb.read_with(cx, |n, _| {
+            n.snapshot().entry(&note).and_then(|e| match e {
+                notebook::Entry::Read(n) => Some(n.title.clone()),
+                notebook::Entry::Unread(_) => None,
+            })
+        });
+        assert_eq!(title.as_deref(), Some("Refreshed"), "{name}");
+    }
 }

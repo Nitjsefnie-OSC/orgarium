@@ -7,9 +7,9 @@ use crate::watch::{
     WatchEvent, WatchSource, Watches, debounce_loop, start_os_watcher, walk_watched,
 };
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Priority, Subscription, Task};
-use notebook::{Complete, Filter, Index, Note, Scope, notes_in, notes_read};
+use notebook::{Complete, Filter, Index, Kind, Note, Scope, notes_in, notes_read};
 use org_model::Document;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -27,7 +27,6 @@ impl Drop for CancelOnDrop {
 
 pub struct Notebook {
     scope: Scope,
-    filter: Arc<Filter>,
     index: LiveIndex,
     snapshot: Arc<Index>,
     store: Entity<DocumentStore>,
@@ -93,7 +92,6 @@ impl Notebook {
                 }
             });
             Self {
-                filter: Arc::new(scope.filter()),
                 scope,
                 index,
                 snapshot,
@@ -127,16 +125,12 @@ impl Notebook {
         &self.scope
     }
 
-    pub fn covers(&self, path: &Path) -> Option<bool> {
-        let rules_read = matches!(self.scope, Scope::Loose(_)) || self.index.walked();
-        match self.filter.covers(path, false) {
-            false => Some(false),
-            true => rules_read.then_some(true),
-        }
+    pub(crate) fn rules(&self) -> &Filter {
+        self.index.rules()
     }
 
-    pub(crate) fn filter(&self) -> Arc<Filter> {
-        Arc::clone(&self.filter)
+    pub(crate) fn is_folder(&self, path: &Path) -> bool {
+        self.index.is_folder(path)
     }
 
     pub fn update_from_doc(
@@ -175,9 +169,7 @@ impl Notebook {
 
     pub fn record_moved(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) -> Arrivals {
         self.pending_refresh.retain(|p| !p.starts_with(from));
-        let filter = Arc::clone(&self.filter);
-        let keep = |p: &Path, is_dir| filter.covers(p, is_dir);
-        let (changed, arrivals, reread) = self.index.moved(from, to, keep);
+        let (changed, arrivals, reread) = self.index.moved(from, to);
         if changed {
             self.publish(cx);
         }
@@ -186,19 +178,7 @@ impl Notebook {
     }
 
     pub fn record_arrived(&mut self, arrivals: &Arrivals, cx: &mut Context<Self>) {
-        let mut changed = false;
-        for dir in (arrivals.folders.iter()).filter(|d| self.filter.holds(d, true)) {
-            changed |= self.index.add_folder(dir.clone());
-        }
-        let mut notes = Vec::new();
-        for file in arrivals.files.iter().chain(&arrivals.others) {
-            if self.filter.covers(file, false) {
-                notes.push(file.clone());
-            } else if self.filter.holds(file, false) {
-                changed |= self.index.mark_other(file.clone(), true);
-            }
-        }
-        changed |= self.index.list_arrived(&notes);
+        let (changed, notes) = self.index.arrived(arrivals);
         if changed {
             self.publish(cx);
         }
@@ -219,14 +199,8 @@ impl Notebook {
         paths: impl IntoIterator<Item = PathBuf>,
         cx: &mut Context<Self>,
     ) {
-        let mut added = false;
-        for path in paths {
-            if self.filter.covers(&path, false) {
-                self.pending_refresh.insert(path);
-                added = true;
-            }
-        }
-        if added && self.refresh_task.is_none() {
+        self.pending_refresh.extend(paths);
+        if self.refresh_task.is_none() {
             self.launch_refresh(cx);
         }
     }
@@ -274,18 +248,17 @@ impl Notebook {
     }
 
     fn mark_others(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
-        let others = paths
-            .iter()
-            .filter(|p| !self.filter.covers(p, false) && self.filter.holds(p, false));
-        let marks: Vec<(PathBuf, bool)> = others.map(|p| (p.clone(), p.exists())).collect();
+        let mut there = Arrivals::default();
         let mut changed = false;
-        for (path, there) in marks {
-            changed |= match there {
-                true => path.is_file() && self.index.mark_other(path, true),
-                false => self.index.remove_under(&path),
-            };
+        for path in paths {
+            match self.index.kind(path, false) {
+                Kind::Note => {}
+                Kind::Other if path.is_file() => there.others.push(path.clone()),
+                _ if path.is_dir() && self.index.kind(path, true) == Kind::Folder => {}
+                _ => changed |= self.index.remove_under(path),
+            }
         }
-        if changed {
+        if self.index.arrived(&there).0 || changed {
             self.publish(cx);
         }
     }
@@ -309,32 +282,21 @@ impl Notebook {
             let walk =
                 move || walk_watched(&scope, watches.as_deref(), || wc.load(Ordering::Acquire));
             let scan = unblock(&bg, walk).await;
-            let (files, folders, others) = (scan.notes, scan.folders, scan.others);
-            let filter = scan.filter;
             if cancel.load(Ordering::Acquire) {
                 return;
             }
             let Ok(files) = this.update(cx, |nb, cx| {
-                nb.filter = Arc::new(filter);
-                let dirs = nb.index.set_folders(scan_gen, folders);
-                let listed = nb.index.list(scan_gen, &files);
-                if nb.index.set_others(scan_gen, others) | dirs | listed {
-                    nb.publish(cx);
-                }
-                nb.index
-                    .unread_first(files.into_iter().map(|n| n.path).collect())
+                let files = nb.index.apply_walk(scan_gen, scan);
+                nb.publish(cx);
+                files
             }) else {
                 return;
             };
-            let mut seen: HashSet<PathBuf> = files.iter().cloned().collect();
             for chunk in files.chunks(batch_size) {
                 if cancel.load(Ordering::Acquire) {
                     return;
                 }
                 let (parsed, removed) = read_and_parse(chunk.to_vec(), &bg, &cancel).await;
-                removed.iter().for_each(|g| {
-                    seen.remove(g);
-                });
                 if cancel.load(Ordering::Acquire)
                     || this
                         .update(cx, |nb, cx| {
@@ -350,7 +312,7 @@ impl Notebook {
             if !cancel.load(Ordering::Acquire) {
                 let _ = this.update(cx, |nb, cx| {
                     nb.scan_task = None;
-                    if nb.index.finish_scan(scan_gen, &seen) {
+                    if nb.index.finish_scan(scan_gen) {
                         nb.publish(cx);
                     }
                 });
@@ -359,16 +321,17 @@ impl Notebook {
     }
 
     fn launch_refresh(&mut self, cx: &mut Context<Self>) {
-        if self.pending_refresh.is_empty() {
+        let batch: Vec<_> = std::mem::take(&mut self.pending_refresh)
+            .into_iter()
+            .filter(|p| self.index.kind(p, false) == Kind::Note)
+            .collect();
+        if batch.is_empty() {
             self.refresh_task = None;
             for tx in self.refresh_waiters.drain(..) {
                 let _ = tx.try_send(());
             }
             return;
         }
-        let batch: Vec<_> = std::mem::take(&mut self.pending_refresh)
-            .into_iter()
-            .collect();
         let refresh_gen = self.index.next_gen();
         self.refresh_task = Some(cx.spawn(async move |this, cx| {
             let cancel = Arc::new(AtomicBool::new(false));

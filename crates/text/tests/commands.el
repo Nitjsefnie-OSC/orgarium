@@ -3,7 +3,7 @@
 ;; Usage: emacs -Q --batch -l commands.el IN OUT ORG-LISP-DIR ORG-VERSION, each input the command names separated by spaces, a newline, the point as a byte offset, a newline and the text, separated by NUL bytes.
 ;; Each output is, for each command in turn, its status, ok or error, a newline, and the text after it, separated by record separators (byte 30).
 ;; Each command is the one interactive command after the one before, as `last-command' tells it.
-;; The clock reads 2026-11-27 10:05, and marking a task done adds CLOSED:.
+;; The clock reads 2026-11-27 10:05, schedule and deadline set 2026-12-01, and marking a task done adds CLOSED:.
 (let* ((args command-line-args-left)
        (in (pop args))
        (out (pop args))
@@ -19,7 +19,11 @@
                    ("demote" . org-do-demote)
                    ("promote" . org-do-promote)
                    ("demote-subtree" . org-demote-subtree)
-                   ("promote-subtree" . org-promote-subtree))))
+                   ("promote-subtree" . org-promote-subtree)
+                   ("schedule" . ,(lambda () (org-schedule nil "2026-12-01")))
+                   ("deadline" . ,(lambda () (org-deadline nil "2026-12-01")))
+                   ("unschedule" . ,(lambda () (org-schedule '(4))))
+                   ("undeadline" . ,(lambda () (org-deadline '(4)))))))
   (setq command-line-args-left nil)
   (add-to-list 'load-path lisp)
   (require 'org)

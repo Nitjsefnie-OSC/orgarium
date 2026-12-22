@@ -1,4 +1,4 @@
-use super::{Case, aligned, case};
+use super::{Case, Exception, aligned, case};
 
 fn heading_cases() -> Vec<Case> {
     let done = "* DONE x\nCLOSED: [2026-11-01 Sun 10:00]\nbody\n";
@@ -378,7 +378,7 @@ pub fn cases() -> Vec<Case> {
     cases
 }
 
-pub fn exceptions() -> Vec<(Case, &'static str, &'static str)> {
+pub fn exceptions() -> Vec<Exception> {
     let tags = "Org aligns tags to its tags column; the app keeps them in the column they were in";
     vec![
         (
