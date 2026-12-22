@@ -225,30 +225,35 @@ fn undo_and_redo_give_the_texts_of_whole_snapshots() {
 
 #[test]
 fn a_run_of_deletes_is_one_step_wherever_its_cuts_fall() {
-    let rows = [
+    type Press = (Dir, Unit);
+    let rows: [(&str, &[Press], usize); 5] = [
         (
             "[[linkz|sc]] $1\n",
-            [(Dir::Forward, Unit::Word), (Dir::Forward, Unit::Word)],
+            &[(Dir::Forward, Unit::Word), (Dir::Forward, Unit::Word)],
             1,
         ),
         (
             "|] [[id:1][/it/]]\n",
-            [(Dir::Forward, Unit::Word), (Dir::Forward, Unit::Word)],
+            &[(Dir::Forward, Unit::Word), (Dir::Forward, Unit::Word)],
             1,
         ),
         (
             "ab [[l|inkz]] c\n",
-            [(Dir::Back, Unit::Grapheme), (Dir::Back, Unit::Grapheme)],
+            &[
+                (Dir::Back, Unit::Grapheme),
+                (Dir::Back, Unit::Grapheme),
+                (Dir::Back, Unit::Grapheme),
+            ],
             1,
         ),
         (
             "a *b*.| c\n",
-            [(Dir::Back, Unit::Grapheme), (Dir::Back, Unit::Word)],
+            &[(Dir::Back, Unit::Grapheme), (Dir::Back, Unit::Word)],
             1,
         ),
         (
             "a *bc|* d\n",
-            [(Dir::Back, Unit::Grapheme), (Dir::Back, Unit::Grapheme)],
+            &[(Dir::Back, Unit::Grapheme), (Dir::Back, Unit::Grapheme)],
             2,
         ),
     ];
@@ -257,7 +262,7 @@ fn a_run_of_deletes_is_one_step_wherever_its_cuts_fall() {
         let text = row.replacen('|', "", 1);
         let mut e = TextEditor::new(&text);
         e.set_selection(Selection::caret(caret));
-        for (dir, unit) in deletes {
+        for &(dir, unit) in deletes {
             let before = e.text().to_owned();
             e.delete(dir, unit);
             assert_ne!(e.text(), before, "{row:?}: {dir:?} {unit:?} takes nothing");
