@@ -1,5 +1,6 @@
+use org_model::PlanningKind::{self, Closed, Deadline, Scheduled};
 use org_model::{BlockKind, Heading, Moment};
-use org_text::TextEditor;
+use org_text::{Selection, TextEditor};
 
 fn now() -> Moment {
     Moment {
@@ -160,39 +161,99 @@ fn stamp(s: &str) -> org_model::Timestamp {
     org_syntax::parse_timestamp(s).unwrap().0
 }
 
+type PlanningCase = (
+    &'static str,
+    PlanningKind,
+    Option<&'static str>,
+    &'static str,
+    &'static str,
+);
+
+const ODD: &str = "  SCHEDULED: <2025-05-28  Wed>\tDEADLINE:  <2025-05-28 Wed 23:00> ";
+const ALL: &str =
+    "SCHEDULED: <2025-05-28 Wed> CLOSED: [2025-05-27 Tue 10:00] DEADLINE: <2025-05-30 Fri>";
+
+const PLANNING: [PlanningCase; 8] = [
+    (
+        ODD,
+        Deadline,
+        Some("<2025-05-29 Thu 23:00>"),
+        "  DEADLINE: <2025-05-29 Thu 23:00> SCHEDULED: <2025-05-28  Wed>",
+        "ULED: ",
+    ),
+    (
+        ODD,
+        Scheduled,
+        None,
+        "  DEADLINE:  <2025-05-28 Wed 23:00> ",
+        "LINE: ",
+    ),
+    (
+        ODD,
+        Deadline,
+        None,
+        "  SCHEDULED: <2025-05-28  Wed> ",
+        "ULED: ",
+    ),
+    (
+        ODD,
+        Closed,
+        Some("[2025-05-28 Wed 10:00]"),
+        "  CLOSED: [2025-05-28 Wed 10:00] SCHEDULED: <2025-05-28  Wed>\tDEADLINE:  <2025-05-28 Wed 23:00>",
+        "SCHEDULED: ",
+    ),
+    (
+        ALL,
+        Scheduled,
+        Some("<2025-05-29 Thu>"),
+        "SCHEDULED: <2025-05-29 Thu> DEADLINE: <2025-05-30 Fri>",
+        "DEADLINE: ",
+    ),
+    (
+        ALL,
+        Deadline,
+        Some("<2025-05-31 Sat>"),
+        "DEADLINE: <2025-05-31 Sat> SCHEDULED: <2025-05-28 Wed>",
+        "Body",
+    ),
+    (
+        ALL,
+        Closed,
+        Some("[2025-05-28 Wed 10:00]"),
+        "CLOSED: [2025-05-28 Wed 10:00] SCHEDULED: <2025-05-28 Wed> DEADLINE: <2025-05-30 Fri>",
+        "Task",
+    ),
+    (
+        "CLOSED: [2025-05-27 Tue 10:00] \r",
+        Scheduled,
+        Some("<2025-05-29 Thu>"),
+        "SCHEDULED: <2025-05-29 Thu>\r",
+        "\nBody",
+    ),
+];
+
 #[test]
-fn a_planning_command_changes_only_its_own_item() {
-    use org_model::PlanningKind::{Closed, Deadline, Scheduled};
-    let line = "  SCHEDULED: <2025-05-28  Wed>\tDEADLINE:  <2025-05-28 Wed 23:00> ";
-    let note = format!("* Task\n{line}\nBody\n");
-    let cases: [(_, _, &str); 4] = [
-        (
-            Deadline,
-            Some("<2025-05-29 Thu 23:00>"),
-            "  SCHEDULED: <2025-05-28  Wed>\tDEADLINE:  <2025-05-29 Thu 23:00> ",
-        ),
-        (Scheduled, None, "  DEADLINE:  <2025-05-28 Wed 23:00> "),
-        (Deadline, None, "  SCHEDULED: <2025-05-28  Wed> "),
-        (
-            Closed,
-            Some("[2025-05-28 Wed 10:00]"),
-            "  CLOSED: [2025-05-28 Wed 10:00] SCHEDULED: <2025-05-28  Wed>\tDEADLINE:  <2025-05-28 Wed 23:00> ",
-        ),
-    ];
-    for (kind, date, after) in cases {
+fn a_date_set_goes_first_and_the_text_around_it_and_the_caret_stay() {
+    for (line, kind, date, after, at) in PLANNING {
+        let note = format!("* Task\n{line}\nBody\n");
         let mut e = TextEditor::new(note.as_str());
+        e.set_selection(Selection::caret(note.find(at).unwrap()));
         e.set_planning(0, kind, date.map(stamp));
         assert_eq!(
             e.text(),
             format!("* Task\n{after}\nBody\n"),
-            "{kind:?} {date:?}"
+            "{kind:?} {date:?} in {line:?}"
         );
+        let caret = Selection::caret(e.text().find(at).unwrap());
+        assert_eq!(e.sel, caret, "{kind:?} {date:?} in {line:?}");
+        assert!(e.undo());
+        assert_eq!(e.text(), note, "one undo step");
     }
     let mut e = TextEditor::new("* Task\nSCHEDULED: <2025-05-28  Wed>\nBody\n");
     e.set_planning(0, Deadline, Some(stamp("<2025-05-30 Fri>")));
     assert_eq!(
         e.text(),
-        "* Task\nSCHEDULED: <2025-05-28  Wed> DEADLINE: <2025-05-30 Fri>\nBody\n"
+        "* Task\nDEADLINE: <2025-05-30 Fri> SCHEDULED: <2025-05-28  Wed>\nBody\n"
     );
     e.set_planning(0, Scheduled, None);
     e.set_planning(0, Deadline, None);

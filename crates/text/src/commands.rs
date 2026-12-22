@@ -1,6 +1,6 @@
 use crate::edit::{Selection, TextEditor};
 use crate::undo::Group;
-use org_model::{Block, BlockKind, PlanningKind, Timestamp};
+use org_model::{Block, BlockKind, PlanningItem, PlanningKind, Timestamp};
 use std::ops::Range;
 
 impl TextEditor {
@@ -49,13 +49,13 @@ impl TextEditor {
     fn write_planning(&mut self, h: usize, kind: PlanningKind, stamp: Option<Timestamp>) {
         let line = match self.note.block(h + 1) {
             Some((b, r)) => match &b.kind {
-                BlockKind::Planning(p) => Some((p.items.clone(), r.start)),
+                BlockKind::Planning(p) => Some((p.items.clone(), r)),
                 _ => None,
             },
             None => None,
         };
         let new = |s: &Timestamp| format!("{} {}", keyword(kind), org_syntax::write_timestamp(s));
-        let (items, start) = match (line, &stamp) {
+        let (items, line) = match (line, &stamp) {
             (Some(found), _) => found,
             (None, Some(s)) => {
                 let (_, r) = self.note.block(h).expect("heading");
@@ -63,16 +63,14 @@ impl TextEditor {
             }
             (None, None) => return,
         };
-        let at = |r: &Range<usize>| start + r.start..start + r.end;
+        let start = line.start;
         match (items.iter().position(|it| it.kind == kind), stamp) {
-            (Some(n), Some(s)) if kind == PlanningKind::Closed && n > 0 => {
-                self.write_planning(h, kind, None);
-                self.write_planning(h, kind, Some(s));
+            (_, Some(s)) => {
+                let edits = put_first(self.text(), line, &items, kind, new(&s));
+                self.edit_many(edits);
             }
-            (Some(n), Some(s)) => self.edit(at(&items[n].date), &org_syntax::write_timestamp(&s)),
             (Some(_), None) if items.len() == 1 => {
-                let (_, r) = self.note.block(h + 1).expect("planning");
-                self.edit(r.start - 1..r.end, "");
+                self.edit(start - 1..line.end, "");
             }
             (Some(n), None) if n + 1 < items.len() => self.edit(
                 start + items[n].range.start..start + items[n + 1].range.start,
@@ -82,14 +80,6 @@ impl TextEditor {
                 start + items[n - 1].range.end..start + items[n].range.end,
                 "",
             ),
-            (None, Some(s)) if kind == PlanningKind::Closed => {
-                let first = start + items[0].range.start;
-                self.edit(first..first, &format!("{} ", new(&s)));
-            }
-            (None, Some(s)) => {
-                let last = start + items[items.len() - 1].range.end;
-                self.edit(last..last, &format!(" {}", new(&s)));
-            }
             (None, None) => {}
         }
     }
@@ -297,6 +287,34 @@ fn keyword(kind: PlanningKind) -> &'static str {
         PlanningKind::Deadline => "DEADLINE:",
         PlanningKind::Closed => "CLOSED:",
     }
+}
+
+/// As `org-add-planning-info`.
+fn put_first(
+    text: &str,
+    line: Range<usize>,
+    items: &[PlanningItem],
+    kind: PlanningKind,
+    new: String,
+) -> Vec<(Range<usize>, String)> {
+    let end = line.start + text[line.clone()].trim_end_matches('\r').len();
+    let start_of = |n: usize| (items.get(n)).map_or(end, |it| line.start + it.range.start);
+    let first = |k: PlanningKind| items.iter().position(|it| it.kind == k);
+    let gone = [first(kind), first(PlanningKind::Closed)];
+    let kept: Vec<usize> = (0..items.len())
+        .filter(|n| !gone.contains(&Some(*n)))
+        .collect();
+    let Some((&next, &last)) = kept.first().zip(kept.last()) else {
+        return vec![(start_of(0)..end, new)];
+    };
+    let mut edits = vec![(start_of(0)..start_of(next), format!("{new} "))];
+    edits.extend(
+        kept.windows(2)
+            .map(|pair| (start_of(pair[0] + 1)..start_of(pair[1]), String::new())),
+    );
+    let before = text[..start_of(last + 1)].trim_end_matches([' ', '\t']);
+    edits.push((before.len()..end, String::new()));
+    edits
 }
 
 fn heading_stars(text: &str, at: usize) -> bool {
