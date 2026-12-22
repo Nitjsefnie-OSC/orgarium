@@ -2,7 +2,7 @@ use super::Shell;
 use super::frame::{Frame, Shown};
 use super::notebook_page_tests::{drawn, notebook};
 use super::notebook_tree::NotebookTree;
-use super::tests::{app, folder, frame, open, real, step_key};
+use super::tests::{app, folder, frame, open, real, step_key, text};
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
 use std::path::{Path, PathBuf};
 use testkit::under;
@@ -182,6 +182,11 @@ fn a_note_clicked_in_the_drawer_opens_here_and_the_drawer_stays_until_the_pointe
     click(cx, &format!("{recent}-remove"));
     assert_eq!(shown(&shell, cx), plan, "a row's x opens no note");
     assert!(!drawn(cx, &recent), "and takes it off the recent notes");
+    assert!(drawer_has_keys(cx), "the drawer has the keys");
+    away(cx);
+    assert_eq!(drawer(cx), (false, false));
+    cx.simulate_input("!");
+    assert!(text(&shell, cx).contains('!'), "then the note has them");
 }
 
 #[test]
