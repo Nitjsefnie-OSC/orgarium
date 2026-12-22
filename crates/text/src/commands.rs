@@ -66,18 +66,23 @@ impl TextEditor {
         let start = line.start;
         match (items.iter().position(|it| it.kind == kind), stamp) {
             (old, Some(s)) => {
+                let item = new(&s);
                 let front = start + items[0].range.start;
                 let old = old.map(|n| start + items[n].range.start);
-                let on_old = |o| self.date_at(o).is_some_and(|(r, _)| Some(r.start) == old);
-                let (anchor, head) = (on_old(self.sel.anchor), on_old(self.sel.head));
-                let edits = put_first(self.text(), line, &items, kind, new(&s));
+                let moved = |o: usize| {
+                    let (r, _) = self.date_at(o)?;
+                    let within = if o == r.end {
+                        item.len()
+                    } else {
+                        item.floor_char_boundary(o - r.start)
+                    };
+                    (Some(r.start) == old && o < line.end).then_some(front + within)
+                };
+                let (anchor, head) = (moved(self.sel.anchor), moved(self.sel.head));
+                let edits = put_first(self.text(), line, &items, kind, item);
                 self.edit_many(edits);
-                if anchor {
-                    self.sel.anchor = front;
-                }
-                if head {
-                    self.sel.head = front;
-                }
+                self.sel.anchor = anchor.unwrap_or(self.sel.anchor);
+                self.sel.head = head.unwrap_or(self.sel.head);
             }
             (Some(_), None) if items.len() == 1 => {
                 self.edit(start - 1..line.end, "");
