@@ -7,6 +7,7 @@ use std::cell::Cell;
 const READS: f32 = 4.5;
 const PULL: f32 = 0.5;
 const MOST: f32 = 15. / 360.;
+const NESTED_FADE: usize = 7;
 
 const TODO: f32 = 0.02;
 const OPEN: f32 = 0.11;
@@ -92,10 +93,14 @@ impl Theme {
         let by = turn(TODO, hue);
         let turned = |meaning: f32| (meaning + by).rem_euclid(1.);
         let (paper, chip) = (tone(0.8, 0.978), tone(0.4, 0.925));
+        let quote_bg = hsla(hue, 0.5, 0.45, 0.075);
+        let selection = hsla(hue, 0.7, 0.55, 0.22);
+        let nested = quote_fill(quote_bg, paper, 1);
+        let selected = ui_kit::solid(fainter(selection, NESTED_FADE), nested);
         let reads = |s: f32, from: f32| {
             let steps = (0..40).map(|n| from - n as f32 * 0.01);
             let ok = |l: &f32| {
-                [paper, chip]
+                [paper, chip, selected]
                     .iter()
                     .all(|bg| contrast(tone(s, *l), *bg) >= READS)
             };
@@ -111,8 +116,8 @@ impl Theme {
             accent: reads(0.55, 0.4),
             chip,
             code_bg: tone(0.35, 0.945),
-            quote_bg: hsla(hue, 0.5, 0.45, 0.075),
-            selection: hsla(hue, 0.7, 0.55, 0.22),
+            quote_bg,
+            selection,
             chosen: LIGHT.of(hue),
             tone: LIGHT,
             todo: turned(TODO),
@@ -192,6 +197,18 @@ pub fn turn(hue: f32, to: f32) -> f32 {
         d += 1.;
     }
     (d * PULL).clamp(-MOST, MOST)
+}
+
+pub(crate) fn quote_fill(tint: Hsla, paper: Hsla, shade: usize) -> Hsla {
+    let first = ui_kit::solid(tint, paper);
+    match shade {
+        0 => first,
+        _ => ui_kit::solid(tint, first),
+    }
+}
+
+pub(crate) fn fainter(tint: Hsla, percent: usize) -> Hsla {
+    tint.opacity((tint.a - percent as f32 * 0.01) / tint.a)
 }
 
 fn text_in(hue: f32, s: f32, from: f32, ground: Hsla) -> Hsla {

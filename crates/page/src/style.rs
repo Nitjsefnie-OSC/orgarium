@@ -41,11 +41,7 @@ pub fn quote_bg() -> Hsla {
 }
 
 pub fn quote_fill(shade: usize) -> Hsla {
-    let first = ui_kit::solid(quote_bg(), paper());
-    match shade {
-        0 => first,
-        _ => ui_kit::solid(quote_bg(), first),
-    }
+    theme::quote_fill(quote_bg(), paper(), shade)
 }
 pub fn chip() -> Hsla {
     theme::current().chip
@@ -78,15 +74,14 @@ pub fn selection() -> Hsla {
 
 pub fn selection_over(fill: Hsla) -> Hsla {
     let base = selection();
-    let reads = |a: f32| {
-        let on = ui_kit::solid(base.opacity(a / base.a), fill);
+    let reads = |tint: &Hsla| {
+        let on = ui_kit::solid(*tint, fill);
         [muted(), accent(), ink()]
             .iter()
             .all(|t| ui_kit::look::contrast(*t, on) >= 4.5)
     };
-    let steps = (0..=22).map(|n| base.a - n as f32 * 0.01);
-    let a = steps.clone().find(|a| reads(*a)).unwrap_or(0.);
-    base.opacity(a / base.a)
+    let mut steps = (0..=22).map(|n| theme::fainter(base, n));
+    steps.find(reads).unwrap_or(base.opacity(0.))
 }
 
 #[derive(Clone, Debug)]
