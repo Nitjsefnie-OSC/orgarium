@@ -92,6 +92,7 @@ pub(crate) fn run(blocks: &[Block]) -> Found {
         i += 1;
     }
     let start = i;
+    let mut end = i;
     let mut title = None;
     while i < n {
         let (now, mut blank) = role(&blocks[i]);
@@ -99,8 +100,13 @@ pub(crate) fn run(blocks: &[Block]) -> Found {
             Role::Title => {
                 title = title.or(Some(i));
                 i += 1;
+                end = i;
             }
-            Role::Keyword => i += 1,
+            Role::Keyword => {
+                i += 1;
+                end = i;
+            }
+            Role::Comment => i += 1,
             Role::Affiliated(_) => {
                 let mut next = i + 1;
                 while !blank && next < n {
@@ -113,34 +119,27 @@ pub(crate) fn run(blocks: &[Block]) -> Found {
                 let after = (next < n).then(|| role(&blocks[next]).0);
                 let taken = matches!(after, Some(Role::Keyword | Role::Title)) && !blank;
                 let alone = blank || matches!(after, None | Some(Role::Comment | Role::Orphans));
-                let end = match (taken, alone) {
+                let stop = match (taken, alone) {
                     (true, _) => next,
                     (false, true) => (i..next)
                         .find(|&k| role(&blocks[k]).0 == Role::Affiliated(false))
                         .unwrap_or(next),
                     (false, false) => i,
                 };
-                if end < next {
-                    return Found {
-                        run: start..end,
-                        reach: next,
-                        title,
-                    };
+                if stop > i {
+                    end = stop;
                 }
                 i = next;
+                if stop < next {
+                    break;
+                }
             }
-            _ => {
-                return Found {
-                    run: start..i,
-                    reach: i,
-                    title,
-                };
-            }
+            _ => break,
         }
     }
     Found {
-        run: start..n,
-        reach: n,
+        run: start..end,
+        reach: i,
         title,
     }
 }
