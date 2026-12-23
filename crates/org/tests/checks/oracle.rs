@@ -393,9 +393,9 @@ const CASES: &[(&str, &str, &str)] = &[
         "",
     ),
     (
-        "a drawer name may hold combining marks",
-        ":नोट्स:\nx\n:END:\n:ที่อยู่:\ny\n:END:\n:cafe\u{301}:\nz\n:END:\n",
-        "drawer\ndrawer\ndrawer\n",
+        "a drawer name takes Org's word characters, combining marks and emoji among them",
+        ":नोट्स:\nx\n:END:\n:ที่อยู่:\ny\n:END:\n:cafe\u{301}:\nz\n:END:\n:📝:\nw\n:END:\n",
+        "drawer\ndrawer\ndrawer\ndrawer\n",
     ),
     (
         "a block in a footnote closes before two blank lines end it",

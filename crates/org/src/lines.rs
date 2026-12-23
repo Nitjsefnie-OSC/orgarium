@@ -245,7 +245,7 @@ mod tests {
         ] {
             assert!(super::drawer_name(name).is_some(), "{name}");
         }
-        for name in [":a b:", ":a+b:", "::", ":a.b:"] {
+        for name in [":a b:", ":a+b:", "::", ":a.b:", ":½:"] {
             assert!(super::drawer_name(name).is_none(), "{name}");
         }
     }
