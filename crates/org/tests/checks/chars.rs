@@ -6,7 +6,12 @@ use testkit::emacs::{Emacs, ORG};
 
 type Taken = fn(char) -> bool;
 
-const PLACES: [(&str, Taken); 2] = [("tag", in_tag), ("label", in_label)];
+const PLACES: [(&str, Taken); 3] = [("tag", in_tag), ("label", in_label), ("drawer", in_drawer)];
+
+fn in_drawer(c: char) -> bool {
+    let doc = org_syntax::parse(&format!(":{c}:\nx\n:END:\n"));
+    matches!(doc.blocks[0].kind, org_model::BlockKind::Drawer(_))
+}
 
 fn in_tag(c: char) -> bool {
     let line = format!("* T :a{c}b:");
@@ -36,10 +41,10 @@ fn taken_by_org(line: &str) -> impl Iterator<Item = (char, bool)> {
 
 #[test]
 #[ignore = "compares with Org; make test-org"]
-fn emacs_takes_the_characters_we_take_in_tags_and_footnote_labels() {
+fn emacs_takes_the_characters_we_take_in_tags_footnote_labels_and_drawer_names() {
     let emacs = match Emacs::find() {
         Ok(e) => e,
-        Err(why) => return testkit::skipped("characters of tags and labels", &why),
+        Err(why) => return testkit::skipped("characters of tags, labels and drawer names", &why),
     };
     let (_, theirs) = emacs.run(&script("chars.el"), &PLACES.map(|(name, _)| name));
     let mut wrong = Vec::new();

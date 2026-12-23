@@ -1,5 +1,5 @@
-;; Print which characters Org takes in a heading's tag and in a footnote label: runs of code points it knows, with 1 or 0.
-;; Usage: emacs -Q --batch -l chars.el IN OUT ORG-LISP-DIR ORG-VERSION, the names "tag" and "label" separated by NUL bytes.
+;; Print which characters Org takes in a heading's tag, a footnote label and a drawer name: runs of code points it knows, with 1 or 0.
+;; Usage: emacs -Q --batch -l chars.el IN OUT ORG-LISP-DIR ORG-VERSION, the names "tag", "label" and "drawer" separated by NUL bytes.
 (let* ((args command-line-args-left)
        (in (pop args))
        (out (pop args))
@@ -17,6 +17,7 @@
     "Whether Org takes C in what NAME names."
     (pcase-exhaustive name
       ("tag" (string-match-p org-tag-group-re (format "* T :a%cb:" c)))
+      ("drawer" (string-match-p org-drawer-regexp (format ":%c:" c)))
       ("label" (let ((s (format "[fn:%c]" c)))
                  (and (string-match org-footnote-re s)
                       (equal (match-string 1 s) (string c)))))))

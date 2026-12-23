@@ -49,15 +49,10 @@ pub fn comment(rest: &str) -> bool {
 
 /// As `org-drawer-regexp`: Org's word characters take in `$`, `%`, `'`, `-` and `_`.
 pub fn drawer_name(rest: &str) -> Option<&str> {
-    use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
     let rest = rest.strip_suffix('\r').unwrap_or(rest);
     let rest = rest.trim_end_matches([' ', '\t']);
     let inner = rest.strip_prefix(':')?.strip_suffix(':')?;
-    let word = |c: char| {
-        c.is_alphanumeric()
-            || matches!(c, '_' | '-' | '$' | '%' | '\'')
-            || c.general_category_group() == GeneralCategoryGroup::Mark
-    };
+    let word = |c: char| crate::chars::word(c) || matches!(c, '_' | '-');
     (!inner.is_empty() && inner.chars().all(word)).then_some(inner)
 }
 
