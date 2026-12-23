@@ -1,0 +1,90 @@
+# Real-app screenshots of selected text on the page, in a quote and in a block in a quote, one leg per ref.
+# Adversarial/evidence workflow; osc-manual.yml stays the CI wrapper.
+
+name: OSC nested selection screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_refs:
+        description: 'JSON list of {name, sha} objects to photograph'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+jobs:
+  shots:
+    name: shots ${{ matrix.target.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.target_refs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ matrix.target.sha }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        printf 'checked-out SHA: %s\n' "$(git rev-parse HEAD)"
+    - name: Install GPUI build libraries, fonts and the virtual display
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends pkg-config \
+          libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev \
+          libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev \
+          fonts-noto-cjk fonts-noto-color-emoji \
+          xvfb ffmpeg mesa-vulkan-drivers libvulkan1 libxtst6
+    - name: Install Rust
+      shell: bash
+      run: |
+        rustup update stable --no-self-update
+        rustup default stable
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: popover-shots
+        cache-on-failure: true
+    - name: Build the app
+      run: cargo build --locked --bin orgarium
+    - name: Photograph plain text, a quote and a block in a quote, selected and not, in five themes
+      shell: bash
+      run: |
+        set -euo pipefail
+        top=$(mktemp -d)
+        trap 'tools/ui stop' EXIT
+        for hue in red indigo yellow lime teal; do
+          book="$top/$hue"
+          mkdir -p "$book"
+          {
+            printf '#+title: Trip to the coast\n#+author: Ana\n\n'
+            printf 'Pack the tent and [[https://example.org/ferry][the ferry times]] first.\n\n'
+            printf '#+begin_quote\nAna wrote that [[https://example.org/north][the north road]] is closed.\n\n'
+            printf '#+begin_center\nTake [[https://example.org/coast][the coast road]] and the early ferry.\n#+end_center\n#+end_quote\n\n'
+            printf -- '- [ ] Fill the stove\n- [X] Book the site\n\nBack on Sunday.\n'
+          } > "$book/trip.org"
+          printf '[[tab]]\nnotebook = "%s"\ntheme = "%s"\n' "$book" "$hue" > "$top/$hue.toml"
+          tools/ui start --size 980x620 --config "$top/$hue.toml" "$book/trip.org"
+          tools/ui key ctrl+End
+          tools/ui shot "$hue-1-plain"
+          tools/ui key ctrl+a
+          tools/ui shot "$hue-2-all-selected"
+          tools/ui key ctrl+End
+          for _ in $(seq 11); do tools/ui key shift+Up; done
+          tools/ui shot "$hue-3-from-the-end"
+          tools/ui stop
+        done
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: shots-${{ matrix.target.name }}
+        path: |
+          target/ui/*.png
+          target/ui/app.log
