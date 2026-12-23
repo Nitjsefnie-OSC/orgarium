@@ -449,4 +449,4 @@ Only if item 8's watcher is too slow after a ~git switch~.
 :NOTES: docs/notes/org-quirks.org
 :END:
 
-#308 comes first, then ~org-lint~ with its first rules, as the note orders them.
+List nesting moves from ~crates/text/src/lists.rs~ into the parser first; [[https://github.com/andyp1xe1/orgarium/pull/311][#311]] has it follow the parser's rule. Then ~org-lint~ with its first rules, as the note orders them.
