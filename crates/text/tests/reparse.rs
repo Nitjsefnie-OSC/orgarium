@@ -365,6 +365,8 @@ fn line_edits() -> Vec<(&'static str, Vec<Step>)> {
             vec![("[fn:1]", "[fn:1] ", "")],
         ),
         ("- a\n\n  t1\n\n  t2\n- b\n", vec![("\n  t1", "", "\n")]),
+        (" \t- a\n\t - b\n", vec![(" \t- a", " ", "")]),
+        ("Text\n\n \tmore\n", vec![(" \tmore", " \t", "\t ")]),
         (
             lists,
             vec![
@@ -404,6 +406,14 @@ fn held_edits() -> Vec<(&'static str, Vec<Step>)> {
         (
             "- a\n  \\begin{x}\n  #+begin_src\n\\end{x}\n\nb\n\nc\n#+end_src\n",
             vec![("#+end_src", "#+end_src", "d")],
+        ),
+        (
+            "  - a\n- b\n\n  para\n\n  more\n",
+            vec![("- b", "", "  "), ("  - a", "  ", "")],
+        ),
+        (
+            "- a\n    - b\n  text\n      - c\n\n    more\n",
+            vec![("  text", "", "   "), ("    - b", "  ", "")],
         ),
     ]
 }

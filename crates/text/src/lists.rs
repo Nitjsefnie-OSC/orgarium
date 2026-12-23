@@ -1,4 +1,3 @@
-//! As `org-list-struct`.
 use crate::Note;
 use org_model::BlockKind;
 use std::ops::Range;
@@ -86,13 +85,9 @@ impl Note {
     pub(crate) fn direct_lists(&self, blocks: Range<usize>) -> DirectLists {
         let mut lists = Vec::new();
         let mut holder = vec![None; blocks.len()];
-        let mut done = None;
         each_list(&self.rows(blocks.clone()), |list, held| {
-            for (b, _, owner) in held {
-                if done.is_none_or(|d| b > d) {
-                    holder[b - blocks.start] = owner.map(|k| (lists.len(), k));
-                    done = Some(b);
-                }
+            for (b, _, item) in held {
+                holder[b - blocks.start] = Some((lists.len(), item));
             }
             lists.push(list);
         });
@@ -111,25 +106,12 @@ impl Note {
 
     /// Org reads a quote's lists on their own.
     fn read_lists(&self, blocks: Range<usize>, all: &mut Lists) {
-        let rows = self.rows(blocks.clone());
-        let Lists { lists, of } = all;
-        let first = of.len();
-        let mut r = 0;
-        while r < rows.len() {
-            if let Row::Item { block, .. } = rows[r]
-                && of[first..].last().is_none_or(|(b, _, _)| *b < block)
-            {
-                let (list, last) = list_at(&rows, r);
-                for (k, (b, _, _)) in list.items.iter().enumerate() {
-                    if of[first..].last().is_none_or(|(o, _, _)| o < b) {
-                        of.push((*b, lists.len(), k));
-                    }
-                }
-                lists.push(list);
-                r = last.max(r);
-            }
-            r += 1;
-        }
+        each_list(&self.rows(blocks.clone()), |list, _| {
+            let l = all.lists.len();
+            let items = list.items.iter().enumerate();
+            all.of.extend(items.map(|(k, (b, _, _))| (*b, l, k)));
+            all.lists.push(list);
+        });
         for inner in self.quotes(blocks) {
             self.read_lists(inner, all);
         }
@@ -143,13 +125,9 @@ impl Note {
 
     fn hold(&self, blocks: Range<usize>, outer: usize, base: usize, out: &mut [usize]) {
         out[blocks.start - base..blocks.end - base].fill(outer);
-        let mut done = None;
         each_list(&self.rows(blocks.clone()), |_, held| {
             for (b, n, _) in held {
-                if done.is_none_or(|d| b > d) {
-                    out[b - base] = outer + n;
-                    done = Some(b);
-                }
+                out[b - base] = outer + n;
             }
         });
         for inner in self.quotes(blocks.clone()) {
@@ -192,16 +170,13 @@ impl Note {
             let Some((block, lines)) = self.block(j) else {
                 break;
             };
-            if last_end.is_some_and(|end| ends_lists(&self.text()[end..lines.start])) {
+            let gap = last_end.map(|end| &self.text()[end..lines.start]);
+            if depth == 0 && gap.is_some_and(ends_lists) {
                 rows.push(Row::End);
             }
             last_end = Some(lines.end);
             let text = &self.text()[lines.clone()];
-            let ind = |line: &str| {
-                org_syntax::columns(
-                    &line[..line.len() - line.trim_start_matches([' ', '\t']).len()],
-                )
-            };
+            let ind = org_syntax::text_column;
             match &block.kind {
                 BlockKind::Begin(_) => {
                     if depth == 0 {
@@ -221,17 +196,15 @@ impl Note {
                         block: j,
                         ind: ind(first),
                     });
-                    rows.extend(lines.filter(|l| !l.trim().is_empty()).map(|l| Row::Text {
+                    rows.extend(lines.map(|l| Row::Text {
                         block: j,
                         ind: ind(l),
                     }));
                 }
-                BlockKind::Paragraph(_) => {
-                    rows.extend(text.split('\n').filter(|l| !l.trim().is_empty()).map(|l| {
-                        Row::Text {
-                            block: j,
-                            ind: ind(l),
-                        }
+                BlockKind::Paragraph(_) | BlockKind::Table(_) => {
+                    rows.extend(text.split('\n').map(|l| Row::Text {
+                        block: j,
+                        ind: ind(l),
                     }));
                 }
                 _ => rows.push(Row::Text {
@@ -244,27 +217,19 @@ impl Note {
     }
 }
 
-pub(crate) fn shape(b: &org_model::Block) -> (u8, Vec<usize>, bool) {
-    let ind = |line: &str| {
-        org_syntax::columns(&line[..line.len() - line.trim_start_matches([' ', '\t']).len()])
-    };
+pub(crate) fn shape(b: &org_model::Block) -> (u8, Vec<&str>, bool) {
     let lines = b.source.strip_suffix('\n').unwrap_or(&b.source);
     let (kind, every) = match b.kind {
         BlockKind::Begin(_) => (1, false),
         BlockKind::End(_) => (2, false),
         BlockKind::ListItem(_) => (3, true),
-        BlockKind::Paragraph(_) => (4, true),
+        BlockKind::Paragraph(_) | BlockKind::Table(_) => (4, true),
         _ => (0, false),
     };
-    let first = lines.split('\n').next().unwrap_or_default();
-    let inds = match every {
-        true => (lines.split('\n'))
-            .enumerate()
-            .filter(|(n, l)| *n == 0 || !l.trim().is_empty())
-            .map(|(_, l)| ind(l))
-            .collect(),
-        false => vec![ind(first)],
-    };
+    let inds = (lines.split('\n'))
+        .take(if every { usize::MAX } else { 1 })
+        .map(|l| &l[..l.len() - l.trim_start_matches([' ', '\t']).len()])
+        .collect();
     (kind, inds, ends_lists(&format!("\n{}", b.trailing)))
 }
 
@@ -272,100 +237,32 @@ pub(crate) fn ends_lists(gap: &str) -> bool {
     gap.matches('\n').count() >= 3
 }
 
-fn each_list(rows: &[Row], mut visit: impl FnMut(List, Vec<(usize, usize, Option<usize>)>)) {
-    let mut r = 0;
-    while r < rows.len() {
-        if !matches!(rows[r], Row::Item { .. }) {
-            r += 1;
-            continue;
-        }
-        let (list, _) = list_at(rows, r);
-        let first = list.items.first().map(|i| i.0);
-        let starts =
-            |q: &usize| matches!(rows[*q], Row::Item { block, .. } if Some(block) == first);
-        let top = (0..=r).rev().find(starts).unwrap_or(r);
-        let (held, end) = held(rows, top, &list);
-        visit(list, held);
-        r = end.max(r + 1);
-    }
-}
-
-fn held(rows: &[Row], top: usize, list: &List) -> (Vec<(usize, usize, Option<usize>)>, usize) {
-    let top_ind = list.items.first().map_or(0, |i| i.1);
-    let chain = |k: usize| {
-        let mut out = vec![k];
-        while let Some(p) = out.last().and_then(|&c| list.items[c].2) {
-            out.push(p);
-        }
-        out
-    };
-    let (mut out, mut open, mut next) = (Vec::new(), Vec::new(), 0);
-    let mut r = top;
-    while r < rows.len() {
-        match rows[r] {
-            Row::End => break,
-            Row::Text { ind, .. } if ind <= top_ind => break,
-            Row::Item { block, .. } => {
-                if list.items.get(next).map(|i| i.0) != Some(block) {
-                    break;
-                }
-                open = chain(next);
-                open.reverse();
-                out.push((block, open.len(), Some(next)));
-                next += 1;
-            }
-            Row::Text { block, ind } => {
-                while open.last().is_some_and(|&p| list.items[p].1 >= ind) {
-                    open.pop();
-                }
-                if out.last().is_none_or(|(b, _, _)| *b != block) {
-                    out.push((block, open.len(), open.last().copied()));
-                }
-            }
-        }
-        r += 1;
-    }
-    (out, r)
-}
-
-/// As `org-list-struct`.
-fn list_at(rows: &[Row], at: usize) -> (List, usize) {
-    let Row::Item { ind, .. } = rows[at] else {
-        return (List::default(), at);
-    };
-    let (mut top, mut top_ind, mut text_min) = (at, ind, usize::MAX);
-    for r in (0..at).rev() {
-        match rows[r] {
-            Row::End | Row::Text { ind: 0, .. } => break,
-            Row::Item { ind, .. } => {
-                if ind < text_min {
-                    (top, top_ind) = (r, ind);
-                }
-            }
-            Row::Text { ind, .. } => text_min = text_min.min(ind),
-        }
-    }
-    let mut last = at;
-    for (r, row) in rows.iter().enumerate().skip(at + 1) {
-        match *row {
-            Row::End => break,
-            Row::Text { ind, .. } if ind <= top_ind => break,
-            Row::Item { .. } => last = r,
-            Row::Text { .. } => {}
-        }
-    }
+/// As `org-element--list-struct`.
+fn each_list(rows: &[Row], mut visit: impl FnMut(List, Vec<(usize, usize, usize)>)) {
     let mut list = List::default();
+    let mut held: Vec<(usize, usize, usize)> = Vec::new();
     let mut open: Vec<usize> = Vec::new();
-    for row in &rows[top..=last] {
-        let Row::Item { block, ind } = *row else {
-            continue;
+    for row in rows.iter().chain([&Row::End]) {
+        let (block, ind) = match *row {
+            Row::Item { block, ind } | Row::Text { block, ind } => (block, ind),
+            Row::End => (usize::MAX, 0),
         };
         while open.last().is_some_and(|&p| list.items[p].1 >= ind) {
             open.pop();
         }
-        list.push(block, ind, open.last().copied());
-        open.push(list.items.len() - 1);
+        if matches!(row, Row::Item { .. }) {
+            list.push(block, ind, open.last().copied());
+            open.push(list.items.len() - 1);
+        }
+        match open.last() {
+            Some(&item) if held.last().is_none_or(|(b, _, _)| *b != block) => {
+                held.push((block, open.len(), item));
+            }
+            None if !held.is_empty() => {
+                list.link();
+                visit(std::mem::take(&mut list), std::mem::take(&mut held));
+            }
+            _ => {}
+        }
     }
-    list.link();
-    (list, last)
 }

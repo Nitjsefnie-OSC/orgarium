@@ -93,6 +93,8 @@ mod tests {
             indents("- a\n  - b\n\t- c\n\n    text under b\n- d\n\nPara\n"),
             [(1, 0), (2, 2), (3, 8), (2, 4), (1, 0), (0, 0)]
         );
+        assert_eq!(indents(" \t- a\n\t - b\n"), [(1, 8), (1, 9)]);
+        assert_eq!(indents("\t- a\n \t- b\n"), [(1, 8), (2, 8)]);
         assert_eq!(indents("* H\n  - item\n"), [(0, 0), (1, 2)]);
         assert_eq!(indents("   indented, no list\n"), [(0, 3)]);
     }
@@ -116,6 +118,28 @@ mod tests {
         assert_eq!(
             indents("- a\n  #+begin_quote\n  - q\n  t\n  #+end_quote\n  more\n"),
             [(1, 0), (1, 2), (2, 2), (1, 2), (1, 2), (1, 2)]
+        );
+        assert_eq!(
+            indents("- a\n  #+begin_quote\n  x\n\n\n  y\n  #+end_quote\n  more\n"),
+            [(1, 0), (1, 2), (1, 2), (1, 2), (1, 2), (1, 2)]
+        );
+        assert_eq!(
+            indents("- a\n  | x |\n#+TBLFM: $1=1\n  more\n"),
+            [(1, 0), (1, 2), (0, 2)]
+        );
+        assert_eq!(
+            indents("- a\n  - b\n    | x |\n  #+TBLFM: $1=1\n"),
+            [(1, 0), (2, 2), (2, 4)]
+        );
+        assert_eq!(indents("- a\n\n  \u{a0}\n"), [(1, 0), (1, 2)]);
+        assert_eq!(indents("  - a\n- b\n\n  para\n"), [(1, 2), (1, 0), (1, 2)]);
+        assert_eq!(
+            indents("  - a\n- b\n\n  para\n  - c\n"),
+            [(1, 2), (1, 0), (1, 2), (2, 2)]
+        );
+        assert_eq!(
+            indents("- a\n    - b\n  text\n      - c\n"),
+            [(1, 0), (2, 4), (1, 2), (2, 6)]
         );
     }
 }
