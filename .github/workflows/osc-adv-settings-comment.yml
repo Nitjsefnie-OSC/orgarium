@@ -1,0 +1,79 @@
+# Real-app screenshots of a settings block with a comment between its lines, one leg per ref.
+# Adversarial/evidence workflow; osc-manual.yml stays the CI wrapper.
+
+name: OSC settings comment screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_refs:
+        description: 'JSON list of {name, sha} objects to photograph'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+jobs:
+  shots:
+    name: shots ${{ matrix.target.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.target_refs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ matrix.target.sha }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        printf 'checked-out SHA: %s\n' "$(git rev-parse HEAD)"
+    - name: Install GPUI build libraries, fonts and the virtual display
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends pkg-config \
+          libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev \
+          libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev \
+          fonts-noto-cjk fonts-noto-color-emoji \
+          xvfb ffmpeg mesa-vulkan-drivers libvulkan1 libxtst6
+    - name: Install Rust
+      shell: bash
+      run: |
+        rustup update stable --no-self-update
+        rustup default stable
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: popover-shots
+        cache-on-failure: true
+    - name: Build the app
+      run: cargo build --locked --bin orgarium
+    - name: Photograph a settings block with a comment in it
+      shell: bash
+      run: |
+        set -euo pipefail
+        book=$(mktemp -d)
+        printf '#+author: Ana\n# Ask Ben about the ferry times\n#+title: Trip to the coast\n#+date: <2026-11-28 Sat>\n#+filetags: :travel:\n# Written for the club\n\nPack the tent and the stove.\n' > "$book/trip.org"
+        trap 'tools/ui stop' EXIT
+        tools/ui start --size 980x500 "$book/trip.org"
+        tools/ui key ctrl+End
+        tools/ui shot 01-away
+        tools/ui key ctrl+Home
+        tools/ui shot 02-caret-in-author
+        tools/ui key Down
+        tools/ui shot 03-caret-in-comment
+        tools/ui key Down Down Down Down
+        tools/ui shot 04-caret-in-last-comment
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: shots-${{ matrix.target.name }}
+        path: |
+          target/ui/*.png
+          target/ui/app.log
