@@ -298,7 +298,18 @@ mod tests {
         let roam = ":PROPERTIES:\n:ID: 1\n:END:\n# note\n#+title: T\n* H\n";
         assert_eq!(settings(roam), ["#+title: T"]);
         assert!(settings("Text\n#+title: T\n").is_empty());
-        assert_eq!(settings("#+title: T\n# c\n#+author: a\n"), ["#+title: T"]);
+        assert_eq!(
+            settings("#+title: T\n# c\n#+author: a\n"),
+            ["#+title: T", "# c", "#+author: a"],
+            "the comment is inside the block"
+        );
+        let mixed = "# a\n#+title: T\n\n# b\n\n# c\n#+author: a\n# d\n\n# e\nText\n";
+        assert_eq!(settings(mixed), ["#+title: T", "# b", "# c", "#+author: a"]);
+        assert_eq!(settings("#+title: T\n# c\nText\n"), ["#+title: T"]);
+        assert_eq!(settings("#+title: T\n# c\n"), ["#+title: T"]);
+        assert!(settings("# a\n\n# b\n").is_empty());
+        let block = "#+title: T\n#+begin_comment\nc\n#+end_comment\n#+author: a\n";
+        assert_eq!(settings(block), ["#+title: T"], "not a comment line");
     }
 
     #[test]
@@ -322,6 +333,15 @@ mod tests {
             ["#+title: T", "#+name: t"],
             "none before a comment"
         );
+        let between = "#+title: T\n#+name: t\n# c\n#+author: a\n";
+        assert_eq!(
+            settings(between),
+            ["#+title: T", "#+name: t", "# c", "#+author: a"]
+        );
+        let table = "#+title: T\n# c\n#+name: t\n| a |\n";
+        assert_eq!(settings(table), ["#+title: T"], "the comment is outside");
+        let paragraph = "#+title: T\n# c\n#+name: t\n#+results[a b]: r\n\nText\n";
+        assert_eq!(settings(paragraph), ["#+title: T", "# c", "#+name: t"]);
         let on_keyword = "#+name: x\n#+author: y\n";
         assert_eq!(
             settings(on_keyword),
@@ -382,16 +402,23 @@ mod tests {
             _ => None,
         });
         assert_eq!(key.as_deref(), Some("title"));
+        let note = Note::new("#+author: a\n# c\n#+title: A\n#+title: B\n");
+        assert_eq!(note.look(1), crate::Look::Literal);
+        assert_eq!(note.look(2), crate::Look::Title);
+        assert_eq!(note.look(3), crate::Look::Setting);
     }
 
     #[test]
     fn the_caret_anywhere_in_the_settings_opens_all_of_them() {
-        let text = "#+title: T\n#+author: me\n\nBody\n";
+        let text = "#+title: T\n# c\n\n#+author: me\n# d\n\nBody\n";
         let note = Note::new(text);
         let all = (0, text.find("me").unwrap() + 2);
-        for at in [0, 3, text.find("me").unwrap()] {
+        for at in all.0..=all.1 {
             assert!(note.reveal_at(at).contains(&all), "at {at}");
         }
-        assert!(!note.reveal_at(text.find("Body").unwrap()).contains(&all));
+        for after in ["# d", "Body"] {
+            let at = text.find(after).unwrap();
+            assert!(!note.reveal_at(at).contains(&all), "at {after}");
+        }
     }
 }

@@ -121,7 +121,7 @@ fn at(org: &str, text: &str) -> RangeInclusive<usize> {
     at..=at
 }
 
-const CLICKS: [Click; 8] = [
+const CLICKS: [Click; 9] = [
     (
         NOTE,
         |v, org| v.point_of(org.find("me").unwrap() + 1).unwrap(),
@@ -175,6 +175,12 @@ const CLICKS: [Click; 8] = [
         |v, _| v.row_point(0, px(4.)).unwrap(),
         |_| 0..="#+title:".len(),
         Some("#+title:"),
+    ),
+    (
+        "#+title: A\n# note\n#+author: me\n\nBody\n",
+        |v, org| v.point_of(org.find("ote").unwrap()).unwrap(),
+        |org| at(org, "ote"),
+        Some("# note"),
     ),
 ];
 
