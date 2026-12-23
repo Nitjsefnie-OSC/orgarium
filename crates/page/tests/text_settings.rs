@@ -185,7 +185,7 @@ const CLICKS: [Click; 9] = [
 ];
 
 #[test]
-fn a_click_on_a_key_a_value_a_file_tag_or_an_empty_title_lands_on_its_text_and_opens_it() {
+fn a_click_anywhere_in_the_settings_lands_on_its_text_and_opens_them() {
     let mut cx = app();
     let (view, cx) = open(&mut cx, "");
     for (org, place, lands, shows) in CLICKS {
