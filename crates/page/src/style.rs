@@ -74,14 +74,15 @@ pub fn selection() -> Hsla {
 
 pub fn selection_over(fill: Hsla) -> Hsla {
     let base = selection();
-    let reads = |tint: &Hsla| {
-        let on = ui_kit::solid(*tint, fill);
+    let reads = |a: f32| {
+        let on = ui_kit::solid(base.opacity(a / base.a), fill);
         [muted(), accent(), ink()]
             .iter()
             .all(|t| ui_kit::look::contrast(*t, on) >= 4.5)
     };
-    let mut steps = (0..=22).map(|n| theme::fainter(base, n));
-    steps.find(reads).unwrap_or(base.opacity(0.))
+    let steps = (0..=22).map(|n| base.a - n as f32 * 0.01);
+    let a = steps.clone().find(|a| reads(*a)).unwrap_or(0.);
+    base.opacity(a / base.a)
 }
 
 #[derive(Clone, Debug)]

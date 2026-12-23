@@ -7,7 +7,7 @@ use std::cell::Cell;
 const READS: f32 = 4.5;
 const PULL: f32 = 0.5;
 const MOST: f32 = 15. / 360.;
-const NESTED_FADE: usize = 7;
+const NESTED_SELECTION: f32 = 0.15;
 
 const TODO: f32 = 0.02;
 const OPEN: f32 = 0.11;
@@ -96,7 +96,8 @@ impl Theme {
         let quote_bg = hsla(hue, 0.5, 0.45, 0.075);
         let selection = hsla(hue, 0.7, 0.55, 0.22);
         let nested = quote_fill(quote_bg, paper, 1);
-        let selected = ui_kit::solid(fainter(selection, NESTED_FADE), nested);
+        let seen = selection.opacity(NESTED_SELECTION / selection.a);
+        let selected = ui_kit::solid(seen, nested);
         let reads = |s: f32, from: f32| {
             let steps = (0..40).map(|n| from - n as f32 * 0.01);
             let ok = |l: &f32| {
@@ -205,10 +206,6 @@ pub(crate) fn quote_fill(tint: Hsla, paper: Hsla, shade: usize) -> Hsla {
         0 => first,
         _ => ui_kit::solid(tint, first),
     }
-}
-
-pub(crate) fn fainter(tint: Hsla, percent: usize) -> Hsla {
-    tint.opacity((tint.a - percent as f32 * 0.01) / tint.a)
 }
 
 fn text_in(hue: f32, s: f32, from: f32, ground: Hsla) -> Hsla {
