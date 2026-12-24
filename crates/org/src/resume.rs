@@ -178,6 +178,7 @@ mod tests {
             ("#+begin_\nx\n", false),
             ("\\begin{x\n", false),
             ("\\begin{x}\n#+begin_src\n\\end{x}\n", true),
+            ("\\begin{x}\n#+begin: y\n#+end\n\\end{x}\n", true),
             ("\\begin{x}\n:D:\nq\n:END:\n\\end{x}\n", false),
             ("Text\n", false),
         ];
