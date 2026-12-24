@@ -60,6 +60,7 @@ jobs:
       run: |
         printf 'OSC_MUTANT_ID=%s\n' "$(printf '%s' "${{ matrix.mutant }}" | tr -c 'A-Za-z0-9._-' '-')" >> "$GITHUB_ENV"
     - name: Install GPUI build libraries, fonts and Emacs
+      timeout-minutes: 5
       run: |
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends pkg-config \
