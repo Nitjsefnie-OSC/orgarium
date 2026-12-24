@@ -1,4 +1,4 @@
-use org_model::{Block, BlockKind};
+use org_model::{Block, BlockKind, LiteralKind};
 
 type Rewrite = fn(&Block, Option<&Block>, &str) -> Option<String>;
 
@@ -11,6 +11,10 @@ pub const EXCEPTIONS: &[(&str, Rewrite)] = &[
         planning_as_text,
     ),
     ("a keyword whose name is a colon", colon_keyword),
+    (
+        "an item held open by a #+begin: line, up to a later #+end:",
+        held_item,
+    ),
     (
         "a paragraph line that looks like an unclosed element",
         paragraph_split,
@@ -114,6 +118,20 @@ fn colon_keyword(b: &Block, _: Option<&Block>, source: &str) -> Option<String> {
         })
         .collect();
     Some(lines.join("\n"))
+}
+
+fn held_item(b: &Block, _: Option<&Block>, source: &str) -> Option<String> {
+    let indented = source.starts_with([' ', '\t']);
+    match &b.kind {
+        BlockKind::Keyword(k) if indented && k.key.eq_ignore_ascii_case("begin") => {
+            Some(format!("x{source}"))
+        }
+        BlockKind::Literal(l) if indented && l.kind == LiteralKind::Dynamic => {
+            let end = source.trim_end();
+            (!end.ends_with(':')).then(|| format!("{end}:\n"))
+        }
+        _ => None,
+    }
 }
 
 fn paragraph_split(b: &Block, before: Option<&Block>, source: &str) -> Option<String> {

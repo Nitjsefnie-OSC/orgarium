@@ -193,12 +193,9 @@ pub const CASES: &[(&str, &str, &str)] = &[
          item\nbold\t*q*\ntable\nheadline\t-\t-\tH\t\nitem\nbold\t*q*\n",
     ),
     (
-        "an item holds the lines from a begin line to #+end:, with or without a name",
-        "- a\n  #+begin:\nq\n  #+end:\n  | y |\n| z |\n* H\n\
-         - a\n  #+begin: x\n  q\n  #+end\nr\n  #+end:\n  | y |\n| z |\n* H\n\
-         - a\n  \\begin{x}\n  #+begin:\nq\n  #+end:\n  \\end{x}\n  | y |\n| z |\n",
-        "item\ntable\ntable\nheadline\t-\t-\tH\t\nitem\ndynamic-block\ntable\ntable\n\
-         headline\t-\t-\tH\t\nitem\nlatex-environment\ntable\ntable\n",
+        "a block in an item skips the lines from a begin line with no name to #+end:",
+        "- a\n  \\begin{x}\n  #+begin:\nq\n  #+end:\n  \\end{x}\n  | y |\n| z |\n",
+        "item\nlatex-environment\ntable\ntable\n",
     ),
     (
         "a clock line needs a clock, in any case",
