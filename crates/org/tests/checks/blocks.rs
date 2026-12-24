@@ -168,4 +168,57 @@ pub const CASES: &[(&str, &str, &str)] = &[
         "#+begin_ src\nx\n#+end_src\n",
         "",
     ),
+    (
+        "a begin line with no closer is a paragraph",
+        "#+begin: *x*\n\n#+begin_a:b *x*\n",
+        "bold\t*x*\nbold\t*x*\n",
+    ),
+    (
+        "a begin line with no name is a keyword, closed or not",
+        "#+begin:\n*x*\n#+end:\n\n#+begin: \t\n*y*\n",
+        "bold\t*x*\nbold\t*y*\n",
+    ),
+    (
+        "a dynamic block closes at #+end: or #+end, then only spaces and tabs",
+        "#+begin: x\ny\n#+end\n\n#+begin: x\ny\n  #+END: \t\n\n\
+         #+begin: x\n*y*\n#+end: z\n#+end:\u{a0}\n#+endx\n",
+        "dynamic-block\ndynamic-block\nbold\t*y*\n",
+    ),
+    (
+        "a dynamic block in an item closes before the item ends",
+        "- a\n  #+begin: x\n  q\n  #+end\n  | y |\n| z |\n* H\n\
+         - a\n  #+begin: x\n*q*\n  #+end\n  | y |\n| z |\n* H\n\
+         - a\n  #+begin: x\n  *q*\n#+end\n",
+        "item\ndynamic-block\ntable\ntable\nheadline\t-\t-\tH\t\n\
+         item\nbold\t*q*\ntable\nheadline\t-\t-\tH\t\nitem\nbold\t*q*\n",
+    ),
+    (
+        "an item holds the lines from a begin line to #+end:, with or without a name",
+        "- a\n  #+begin:\nq\n  #+end:\n  | y |\n| z |\n* H\n\
+         - a\n  #+begin: x\n  q\n  #+end\nr\n  #+end:\n  | y |\n| z |\n* H\n\
+         - a\n  \\begin{x}\n  #+begin:\nq\n  #+end:\n  \\end{x}\n  | y |\n| z |\n",
+        "item\ntable\ntable\nheadline\t-\t-\tH\t\nitem\ndynamic-block\ntable\ntable\n\
+         headline\t-\t-\tH\t\nitem\nlatex-environment\ntable\ntable\n",
+    ),
+    (
+        "a clock line needs a clock, in any case",
+        "CLOCK: *x*\n\n*a\nclock: [2026-12-22 Tue 10:00]\nb*\n",
+        "bold\t*x*\nclock\n",
+    ),
+    (
+        "a clock line holds a date, a duration, or a range and its duration",
+        "CLOCK: => 1:30\n\nCLOCK: =>1:30\n\nCLOCK: [2026-02-30 Mon]\n\nCLOCK: <2026-12-22>\n\n\
+         CLOCK: [2026-12-22] => 1:00\n\nCLOCK: [2026-12-22]--[2026-12-23] => 1:00\n\n\
+         CLOCK: [2026-12-22]--[2026-12-23]\n\nCLOCK: [2026-12-22 Tue]--[2026-12-23 Wed]\n\n\
+         CLOCK: [2026-12-22 Tue]--[2026-12-23 Wed]=> 1:00\n",
+        "clock\nclock\ntimestamp\t<2026-12-22>\ntimestamp\t[2026-12-22]\nclock\n\
+         timestamp\t[2026-12-22]--[2026-12-23]\nclock\n\
+         timestamp\t[2026-12-22 Tue]--[2026-12-23 Wed]\n",
+    ),
+    (
+        "a clock line with no clock stays in its paragraph, item or footnote",
+        "*a\nCLOCK: bad\nb*\n\n- *a\n  CLOCK: bad\n  b*\n\n[fn:1] *a\nclock: bad\nb*\n",
+        "bold\t*a CLOCK: bad b*\nitem\nbold\t*a CLOCK: bad b*\nfootnote-definition\n\
+         bold\t*a clock: bad b*\n",
+    ),
 ];
