@@ -780,7 +780,7 @@ Commands write directly to the note file:
 
 ** How we test it
 
-- *A, C, D:* Keep ~make test-org~ and ~make test-corpus~ comparing ~org-syntax::parse~ directly against pinned Org 9.8.13, with ~exceptions.rs~ small and shrinking (dropping ~clock_lines~, ~unclosed_begin_keyword~, and ~odd_dynamic_block~ as accidental gaps close). Add two new test suites in ~crates/lint~:
+- *A, C, D:* Keep ~make test-org~ and ~make test-corpus~ comparing ~org-syntax::parse~ directly against pinned Org 9.8.13, with ~exceptions.rs~ small and shrinking. Add two new test suites in ~crates/lint~:
   1. For every lint rule: positive cases, false-alarm cases, and Emacs verification that each ~OFFERED~ fix produces the intended ~org-element-parse-buffer~ AST.
   2. For ~format~: a property check that ~org-element-parse-buffer~ in Org 9.8.13 is identical before and after formatting.
 - *B:* Every simplified rule breaks differential testing against Emacs. Either ~exceptions.rs~ (already 290 lines) grows by hundreds of fragile text rewrites — masking real parser bugs — or we maintain a second Org-faithful parser just to test the checker.
@@ -822,7 +822,7 @@ The parser takes over list nesting from ~org-text~, and ~org-lint~ is a new owne
 - *LaTeX, entities, sub/superscripts, macros, export snippets, inline code:* Found ~foo_bar~ subscripts (#10), Windows ~\Users~ paths and currency ~$...$~ LaTeX fragments (#22), inline ~src_~ / ~call_~ ignored in table cells (#35), nested objects depth cap (#53). Entities, macros, and export snippets checked (consistent; note ~\alpha~ inside ~C:\Users\alpha~).
 - *Comments, fixed-width lines, horizontal rules, line breaks:* Found missing space after ~#~ and ~:~ (#9), trailing ~\\~ on last line of paragraph (#54). Horizontal rules (~----~ vs ~-----~) checked (consistent; nothing surprising found).
 - *Blank lines, indentation, tabs, NBSP, ZWSP, CRLF, missing last newline:* Found mixed tabs/spaces in lists (#15), uneven list indentation (#14), trailing NBSP/text on closers (#16), NBSP in blank lines / ~#+filetags:~ / after ~*~/~-~ (#29), mixed CRLF/LF breaking drawers/blocks (#28). Missing final newline checked on headings, tags, blocks, drawers, tables, footnotes, and line breaks: *nothing found* (Org 9.8.13 handles EOF cleanly).
-- *Lists, footnotes, blocks, drawers:* Found unescaped ~* ~ / ~#+end_~ in blocks (#1), lowercase ~[x]~ (#4), unclosed openers (#7), blocks/drawers cut off in footnotes (#13), same-type nested blocks (#27), uppercase ~[FN:1]~ (#32), paragraph split on unclosed opener (#33), description list with two ~::~ (#40), mixed list bullets (#43), nameless dynamic block (#48).
+- *Lists, footnotes, blocks, drawers:* Found unescaped ~* ~ / ~#+end_~ in blocks (#1), lowercase ~[x]~ (#4), unclosed openers (#7), blocks/drawers cut off in footnotes (#13), same-type nested blocks (#27), uppercase ~[FN:1]~ (#32), paragraph split on unclosed opener (#33), description list with two ~::~ (#40), mixed list bullets (#43), an item held open from a nameless ~#+begin:~ (#48).
 
 ** Source disagreements found
 
