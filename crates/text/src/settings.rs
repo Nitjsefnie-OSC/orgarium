@@ -65,7 +65,7 @@ pub(crate) fn role(b: &Block) -> (Role, bool) {
     (role, !b.trailing.is_empty())
 }
 
-/// Org reads `#+call:` as a Babel call, and an unclosed `#+begin:` as a paragraph.
+/// Org reads `#+call:` as a Babel call.
 fn keyword_role(key: &str) -> Role {
     let lower = key.to_ascii_lowercase();
     let name = match lower.split_once('[') {
@@ -75,7 +75,7 @@ fn keyword_role(key: &str) -> Role {
     };
     if AFFILIATED.contains(&name) || name.starts_with("attr_") {
         Role::Affiliated(!key.contains(char::is_whitespace))
-    } else if name == "call" || name == "begin" || name.starts_with("begin_") {
+    } else if name == "call" {
         Role::Other
     } else {
         Role::Keyword

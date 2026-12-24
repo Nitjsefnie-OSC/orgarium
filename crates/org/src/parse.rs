@@ -185,8 +185,8 @@ fn element<'a>(
         return found;
     }
     let opens = opener(rest);
-    if opens == Some(Opener::Dynamic)
-        && let Some(end) = ends.close_in(i, &Opener::Dynamic, place.open)
+    if let Some(dynamic @ Opener::Dynamic { named: true }) = &opens
+        && let Some(end) = ends.close_in(i, dynamic, place.open)
     {
         return (literal(LiteralKind::Dynamic, &lines[i..=end]), end - i + 1);
     }

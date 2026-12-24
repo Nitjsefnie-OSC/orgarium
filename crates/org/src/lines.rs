@@ -59,7 +59,7 @@ pub fn drawer_name(rest: &str) -> Option<&str> {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Opener<'a> {
     Block(String),
-    Dynamic,
+    Dynamic { named: bool },
     Latex(&'a str),
     Drawer(&'a str),
 }
@@ -96,7 +96,9 @@ pub fn opener(rest: &str) -> Option<Opener<'_>> {
     }
     let head = rest.get(..8)?;
     if head.eq_ignore_ascii_case("#+begin:") {
-        return Some(Opener::Dynamic);
+        let name = rest[8..].trim_start_matches([' ', '\t']);
+        let named = name.starts_with(|c: char| !crate::inline::is_ws(c));
+        return Some(Opener::Dynamic { named });
     }
     if !head.eq_ignore_ascii_case("#+begin_") {
         return None;
@@ -115,6 +117,9 @@ const DUAL: [&str; 2] = ["caption", "results"];
 /// As `org-element--affiliated-re`: a dual keyword's bracketed value runs to the last `]:`.
 pub fn keyword(rest: &str) -> Option<(&str, &str, &str)> {
     let body = rest.strip_prefix("#+")?;
+    if let Some(Opener::Block(_) | Opener::Dynamic { named: true }) = opener(rest) {
+        return None;
+    }
     let dual = (DUAL.iter())
         .find(|d| {
             body.get(..d.len())
