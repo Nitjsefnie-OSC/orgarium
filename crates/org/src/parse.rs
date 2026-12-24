@@ -243,7 +243,7 @@ fn element<'a>(
         let n = run(lines, i, place.open, fixed_width);
         return (literal(LiteralKind::FixedWidth, &lines[i..i + n]), n);
     }
-    if rest.starts_with("CLOCK:") {
+    if clock(rest) {
         return (literal(LiteralKind::Clock, &lines[i..=i]), 1);
     }
     if line.starts_with("%%(") {

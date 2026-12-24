@@ -136,6 +136,54 @@ pub fn keyword(rest: &str) -> Option<(&str, &str, &str)> {
     Some((key, &after[..after.len() - value.len()], value))
 }
 
+/// As `org-clock-line-re`.
+pub fn clock_word(line: &str) -> Option<&str> {
+    let (_, rest) = split_indent(line);
+    let word = rest.get(..6)?;
+    word.eq_ignore_ascii_case("CLOCK:").then(|| &rest[6..])
+}
+
+/// As `org-element-clock-line-re`.
+pub fn clock(line: &str) -> bool {
+    let Some(after) = clock_word(line) else {
+        return false;
+    };
+    let after = after.strip_suffix('\r').unwrap_or(after);
+    let after = after.trim_end_matches([' ', '\t']);
+    let spaced = |s: &str| s.starts_with([' ', '\t']);
+    let date = |s: &str| spaced(s) && whole_date(s.trim_start_matches([' ', '\t']));
+    match before_duration(after) {
+        Some("") => true,
+        Some(range) => range
+            .match_indices("]--[")
+            .any(|(at, _)| date(&range[..=at]) && whole_date(&range[at + 3..])),
+        None => date(after),
+    }
+}
+
+/// As `org-ts-regexp-inactive`: a space after the date lets it run to the last `]`.
+fn whole_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    b.len() > 11
+        && b[0] == b'['
+        && digits(1..5)
+        && b[5] == b'-'
+        && digits(6..8)
+        && b[8] == b'-'
+        && digits(9..11)
+        && matches!(b[11..], [b']'] | [b' ', .., b']'])
+}
+
+fn before_duration(s: &str) -> Option<&str> {
+    let (before, time) = s.rsplit_once("=>")?;
+    let (hours, minutes) = time.trim_start_matches([' ', '\t']).split_once(':')?;
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let spaced = before.ends_with([' ', '\t']) && time.starts_with([' ', '\t']);
+    (spaced && digits(hours) && digits(minutes) && minutes.len() == 2)
+        .then(|| before.trim_end_matches([' ', '\t']))
+}
+
 pub struct Marker {
     pub len: usize,
     pub checkbox: Option<usize>,
@@ -210,7 +258,7 @@ pub fn starts_element(line: &str) -> bool {
         || rule(rest)
         || fixed_width(rest)
         || comment(rest)
-        || rest.starts_with("CLOCK:")
+        || clock(rest)
         || opener(rest).is_some()
         || keyword(rest).is_some()
         || list_marker(indent, rest).is_some()

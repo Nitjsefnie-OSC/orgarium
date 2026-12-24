@@ -51,7 +51,11 @@ pub(crate) fn role(b: &Block) -> (Role, bool) {
     visit();
     let role = match &b.kind {
         BlockKind::Literal(l) if l.kind == LiteralKind::Comment => Role::Comment,
-        BlockKind::Literal(l) if l.kind == LiteralKind::Clock => Role::Orphans,
+        BlockKind::Literal(_) | BlockKind::Paragraph(_)
+            if org_syntax::clock_word(&b.source).is_some() =>
+        {
+            Role::Orphans
+        }
         BlockKind::Drawer(d) if matches!(d.body, DrawerBody::Properties(_)) => Role::Properties,
         BlockKind::Heading(_) => Role::Orphans,
         BlockKind::Title(_) => Role::Title,
