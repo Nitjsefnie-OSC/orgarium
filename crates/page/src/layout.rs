@@ -193,7 +193,11 @@ impl TextLayout {
     fn span(&self, note: &Note, reveal: &Reveal) -> Span {
         let (old_n, new_n) = (self.blocks.len(), note.doc().blocks.len());
         let ids = note.ids();
-        let front = same_from_start(&self.ids, ids);
+        let front = if self.matches_source(note) {
+            new_n
+        } else {
+            same_from_start(&self.ids, ids)
+        };
         let start = if note.doc().leading == self.leading {
             front
         } else {
