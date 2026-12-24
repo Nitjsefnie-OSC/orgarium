@@ -335,6 +335,7 @@ fn same_from_start(a: &[u64], b: &[u64]) -> usize {
     while i < n && a[i] == b[i] {
         i += 1;
     }
+    worked(i);
     i
 }
 
@@ -348,6 +349,7 @@ fn same_from_end(a: &[u64], b: &[u64]) -> usize {
     while k < n && a[n - k - 1] == b[n - k - 1] {
         k += 1;
     }
+    worked(k);
     k
 }
 
