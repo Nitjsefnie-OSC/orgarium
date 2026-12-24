@@ -1,0 +1,93 @@
+# Real-app screenshots of the error at a name typed in a drawer, with and without room below it, one leg per ref.
+# Adversarial/evidence workflow; osc-manual.yml stays the CI wrapper.
+
+name: OSC prompt error screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_refs:
+        description: 'JSON list of {name, sha} objects to photograph'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+jobs:
+  shots:
+    name: shots ${{ matrix.target.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.target_refs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ matrix.target.sha }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        printf 'checked-out SHA: %s\n' "$(git rev-parse HEAD)"
+    - name: Install GPUI build libraries, fonts and the virtual display
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends pkg-config \
+          libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev \
+          libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev \
+          fonts-noto-cjk fonts-noto-color-emoji \
+          xvfb ffmpeg mesa-vulkan-drivers libvulkan1 libxtst6
+    - name: Install Rust
+      shell: bash
+      run: |
+        rustup update stable --no-self-update
+        rustup default stable
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: popover-shots
+        cache-on-failure: true
+    - name: Build the app
+      run: cargo build --locked --bin orgarium
+    - name: Photograph the error at a name in the drawer, with and without room below it
+      shell: bash
+      run: |
+        set -euo pipefail
+        book=$(mktemp -d)/Notes
+        mkdir -p "$book"
+        for n in $(seq -w 40); do
+          printf '#+title: Note %s\n\nA line of text.\n' "$n" > "$book/note $n.org"
+        done
+        printf '[[tab]]\nnotebook = "%s"\n' "$book" > "$book/../notes.toml"
+        trap 'tools/ui stop' EXIT
+        for size in 980x600 980x240; do
+          h=${size#*x}
+          for toggle in no yes; do
+            tools/ui start --size "$size" --config "$book/../notes.toml" "$book/note 05.org"
+            if [ "$toggle" = yes ]; then tools/ui key ctrl+backslash; fi
+            tools/ui shot "$h-$toggle-0-start"
+            for y in 117 $((h - 63)) $((h - 33)) $((h - 12)); do
+              tools/ui click 150 "$y"
+              tools/ui key F2
+              tools/ui type "note 01"
+              tools/ui shot "$h-$toggle-at-$y-taken" --zoom 2
+              tools/ui key ctrl+a
+              tools/ui type "a name that ends in a dot."
+              tools/ui shot "$h-$toggle-at-$y-dot" --zoom 2
+              tools/ui key Escape
+            done
+            tools/ui stop
+          done
+        done
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: shots-${{ matrix.target.name }}
+        path: |
+          target/ui/*.png
+          target/ui/app.log
