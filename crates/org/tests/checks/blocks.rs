@@ -175,8 +175,8 @@ pub const CASES: &[(&str, &str, &str)] = &[
     ),
     (
         "a begin line with no name is a keyword, closed or not",
-        "#+begin:\n*x*\n#+end:\n\n#+begin: \t\n*y*\n",
-        "bold\t*x*\nbold\t*y*\n",
+        "#+begin:\n*x*\n#+end:\n\n#+begin: \t\n*y*\n\n#+begin:\u{a0}\n*z*\n#+end:\n",
+        "bold\t*x*\nbold\t*y*\nbold\t*z*\n",
     ),
     (
         "a dynamic block closes at #+end: or #+end, then only spaces and tabs",
@@ -207,10 +207,11 @@ pub const CASES: &[(&str, &str, &str)] = &[
         "CLOCK: => 1:30\n\nCLOCK: =>1:30\n\nCLOCK: [2026-02-30 Mon]\n\nCLOCK: <2026-12-22>\n\n\
          CLOCK: [2026-12-22] => 1:00\n\nCLOCK: [2026-12-22]--[2026-12-23] => 1:00\n\n\
          CLOCK: [2026-12-22]--[2026-12-23]\n\nCLOCK: [2026-12-22 Tue]--[2026-12-23 Wed]\n\n\
-         CLOCK: [2026-12-22 Tue]--[2026-12-23 Wed]=> 1:00\n",
+         CLOCK: [2026-12-22 Tue]--[2026-12-23 Wed]=> 1:00\n\n\
+         CLOCK: => 1:3\n\nCLOCK: => 1:300\n\nCLOCK: => :30\n\nCLOCK:[2026-12-22 Tue]\n",
         "clock\nclock\ntimestamp\t<2026-12-22>\ntimestamp\t[2026-12-22]\nclock\n\
          timestamp\t[2026-12-22]--[2026-12-23]\nclock\n\
-         timestamp\t[2026-12-22 Tue]--[2026-12-23 Wed]\n",
+         timestamp\t[2026-12-22 Tue]--[2026-12-23 Wed]\ntimestamp\t[2026-12-22 Tue]\n",
     ),
     (
         "a clock line with no clock stays in its paragraph, item or footnote",
