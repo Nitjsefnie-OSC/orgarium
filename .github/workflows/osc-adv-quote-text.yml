@@ -91,11 +91,26 @@ jobs:
 
         The last line.
         NOTE
+        cat > "$top/book/signs.org" <<'NOTE'
+        #+title: Signs
+
+        Body: și țară, *și țară*, /și țară/, */și țară/*. Go north → then west ← and √2.
+
+        #+begin_quote
+        Quote: și țară, *și țară*, /și țară/, */și țară/*. Go north → then west ← and √2.
+        #+end_quote
+
+        The last line.
+        NOTE
         printf '[[tab]]\nnotebook = "%s"\n' "$top/book" > "$top/config.toml"
         tools/ui start --size 980x860 --config "$top/config.toml" "$top/book/letters.org"
         tools/ui key ctrl+End
         tools/ui shot 1-page
         tools/ui shot 2-page-zoomed --zoom 2
+        tools/ui stop
+        tools/ui start --size 980x500 --config "$top/config.toml" "$top/book/signs.org"
+        tools/ui key ctrl+End
+        tools/ui shot 3-signs-zoomed --zoom 2
     - uses: actions/upload-artifact@v4
       if: always()
       with:
