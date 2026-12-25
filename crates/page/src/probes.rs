@@ -206,8 +206,8 @@ impl TextPage {
     }
 
     pub fn italic_at(&self, at: usize) -> bool {
-        self.run_at(at)
-            .is_some_and(|(_, _, run)| run.font.style == gpui::FontStyle::Italic)
+        let (_, _, run) = self.run_at(at).expect("a run");
+        run.font.style == gpui::FontStyle::Italic
     }
 }
 

@@ -39,7 +39,7 @@ const ITALIC: &[(&str, &[(&str, bool)])] = &[
         &[("Before", false), ("Plain", true), ("After", false)],
     ),
     (
-        "#+begin_quote\nWith /marked/ *bold* ~code~ =verbatim= /~both~/ _under_ +struck+ [[https://example.org][label]].\n#+end_quote\n",
+        "#+begin_quote\nWith /marked/ *bold* ~code~ =verbatim= /~both~/ _under_ +struck+ [[https://example.org][label]] \\alpha note[fn:2].\n#+end_quote\n",
         &[
             ("With", true),
             ("marked", false),
@@ -50,6 +50,8 @@ const ITALIC: &[(&str, &[(&str, bool)])] = &[
             ("under", true),
             ("struck", true),
             ("label", true),
+            ("\\alpha", true),
+            ("[fn:2]", true),
         ],
     ),
     (
