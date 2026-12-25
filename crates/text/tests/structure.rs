@@ -179,32 +179,36 @@ fn held(e: &TextEditor) -> Vec<(usize, Vec<usize>)> {
     let blocks = &e.note.doc().blocks;
     let indent = |b: &Block| b.source.len() - b.source.trim_start().len();
     let mut held: Vec<_> = blocks.iter().map(|b| (indent(b), Vec::new())).collect();
-    let mut ranges = vec![0..blocks.len()];
+    let all = 0..blocks.len();
+    let mut ranges = vec![all];
     while let Some(range) = ranges.pop() {
         let found = org_syntax::lists(blocks, range.clone());
-        for j in range {
-            let mut whole = j..j + 1;
-            if matches!(blocks[j].kind, BlockKind::Begin(_)) {
-                let close = |b: &Block| matches!(b.kind, BlockKind::End(_));
-                whole.end += blocks[j..].iter().position(close).expect("a close");
-                ranges.push(j + 1..whole.end - 1);
-            }
+        let mut j = range.start;
+        while j < range.end {
+            let mut open = org_syntax::Containers::default();
+            let closed = |b: &Block| {
+                open.read(b);
+                !open.in_block()
+            };
+            let close = j + blocks[j..].iter().position(closed).expect("a close");
             let mut holder = found.holder(j);
             while let Some((l, k)) = holder {
                 let item = found.lists[l].items[k];
-                held[item.block].1.extend(whole.clone());
+                held[item.block].1.extend(j..=close);
                 holder = item.parent.map(|p| (l, p));
             }
+            if close > j {
+                ranges.push(j + 1..close);
+            }
+            j = close + 1;
         }
     }
     held
 }
 
-/// A text, what to select in it, and what Tab and Shift+Tab make of it.
-const TAB: &[(&str, &str, &str, &str, &str)] = &[
+const TAB: &[(&str, &str, &str, &str)] = &[
     (
         "- p\n- a\n  more\n- z\n",
-        "a\n",
         "a\n",
         "- p\n  - a\n    more\n- z\n",
         "- p\n- a\n  more\n- z\n",
@@ -212,13 +216,11 @@ const TAB: &[(&str, &str, &str, &str, &str)] = &[
     (
         "- p\n  - a\n\n    para\n- z\n",
         "a\n",
-        "a\n",
         "- p\n    - a\n\n      para\n- z\n",
         "- p\n- a\n\n  para\n- z\n",
     ),
     (
         "- p\n  - a\n    #+begin_src py\n    if x:\n\n      y\n    #+end_src\n",
-        "a\n",
         "a\n",
         "- p\n    - a\n      #+begin_src py\n      if x:\n\n        y\n      #+end_src\n",
         "- p\n- a\n  #+begin_src py\n  if x:\n\n    y\n  #+end_src\n",
@@ -226,13 +228,11 @@ const TAB: &[(&str, &str, &str, &str, &str)] = &[
     (
         "- p\n  - a\n    - c\n   #+begin_src py\nif x:\n  y\n   #+end_src\n",
         "a\n",
-        "a\n",
         "- p\n    - a\n      - c\n     #+begin_src py\n  if x:\n    y\n     #+end_src\n",
         "- p\n- a\n  - c\n #+begin_src py\nif x:\n  y\n #+end_src\n",
     ),
     (
         "- p\n  - a\n    #+begin_example\n x\n   y\n    #+end_example\n",
-        "a\n",
         "a\n",
         "- p\n    - a\n      #+begin_example\n   x\n     y\n      #+end_example\n",
         "- p\n- a\n  #+begin_example\nx\n  y\n  #+end_example\n",
@@ -240,13 +240,11 @@ const TAB: &[(&str, &str, &str, &str, &str)] = &[
     (
         "- p\n  - a\n    #+begin_example\n  * x\n    #+end_example\n",
         "a\n",
-        "a\n",
         "- p\n    - a\n      #+begin_example\n    * x\n      #+end_example\n",
         "- p\n- a\n  #+begin_example\n  * x\n  #+end_example\n",
     ),
     (
         "- p\n  - a\n    | x |\n    | y |\n#+TBLFM: $1=1\n",
-        "a\n",
         "a\n",
         "- p\n    - a\n      | x |\n      | y |\n  #+TBLFM: $1=1\n",
         "- p\n- a\n  | x |\n  | y |\n#+TBLFM: $1=1\n",
@@ -254,13 +252,11 @@ const TAB: &[(&str, &str, &str, &str, &str)] = &[
     (
         "- p\n  - a\n    #+begin_quote\nsaid\n- q\n  - r\n    #+end_quote\n",
         "a\n",
-        "a\n",
         "- p\n    - a\n      #+begin_quote\n  said\n  - q\n    - r\n      #+end_quote\n",
         "- p\n- a\n  #+begin_quote\nsaid\n- q\n  - r\n  #+end_quote\n",
     ),
     (
         "#+begin_quote\n- p\n  - a\n    :LOG:\n    x\n    :END:\n#+end_quote\n",
-        "a\n",
         "a\n",
         "#+begin_quote\n- p\n    - a\n      :LOG:\n      x\n      :END:\n#+end_quote\n",
         "#+begin_quote\n- p\n- a\n  :LOG:\n  x\n  :END:\n#+end_quote\n",
@@ -268,20 +264,17 @@ const TAB: &[(&str, &str, &str, &str, &str)] = &[
     (
         "- p\n  - a\n    - c\n    text of a\n- z\n",
         "a\n",
-        "a\n",
         "- p\n    - a\n      - c\n      text of a\n- z\n",
         "- p\n- a\n  - c\n  text of a\n- z\n",
     ),
     (
         "- p\n  - a\n    - c\n      - d\n- z\n",
-        "a\n",
         "c\n",
         "- p\n    - a\n      - c\n        - d\n- z\n",
         "- p\n- a\n  - c\n    - d\n- z\n",
     ),
     (
         "- a\n  more\n  - c\n    t\n",
-        "a\n",
         "c\n",
         "  - a\n    more\n    - c\n      t\n",
         "- a\n  more\n- c\n  t\n",
@@ -289,13 +282,11 @@ const TAB: &[(&str, &str, &str, &str, &str)] = &[
     (
         "- p\n  - a\n\tmore\n    - c\n",
         "a\n",
-        "a\n",
         "- p\n    - a\n  \tmore\n      - c\n",
         "- p\n- a\n\tmore\n  - c\n",
     ),
     (
         "- p\n  - a\n\t- c\n\n          text of c\n",
-        "a\n",
         "a\n",
         "- p\n    - a\n  \t- c\n\n            text of c\n",
         "- p\n- a\n\t- c\n\n          text of c\n",
@@ -303,26 +294,42 @@ const TAB: &[(&str, &str, &str, &str, &str)] = &[
     (
         "1. p\n   2. a\n      more\n",
         "a\n",
-        "a\n",
         "1. p\n     2. a\n        more\n",
         "1. p\n 2. a\n    more\n",
     ),
     (
         "- p\n  * a\n    more\n",
         "a\n",
-        "a\n",
         "- p\n    * a\n      more\n",
         "- p\n  * a\n    more\n",
+    ),
+    (
+        "- p\n  - a\n    more\n\n    para\n    #+begin_quote\nsaid\n  #+begin_center\n  x\n  #+end_center\n  - q\n#+end_quote\n",
+        "a\n",
+        "- p\n    - a\n      more\n\n      para\n      #+begin_quote\n  said\n    #+begin_center\n    x\n    #+end_center\n    - q\n  #+end_quote\n",
+        "- p\n- a\n  more\n\n  para\n  #+begin_quote\nsaid\n  #+begin_center\n  x\n  #+end_center\n  - q\n#+end_quote\n",
+    ),
+    (
+        "- p\n - a\n    #+begin_example\n * x\n    #+end_example\n",
+        "a\n",
+        "- p\n   - a\n      #+begin_example\n   * x\n      #+end_example\n",
+        "- p\n- a\n   #+begin_example\n * x\n   #+end_example\n",
+    ),
+    (
+        "- p\n    - a\n      #+begin_example\n      x\n \n      y\n      #+end_example\n  text of p\n",
+        "a\n",
+        "- p\n      - a\n        #+begin_example\n        x\n \n        y\n        #+end_example\n  text of p\n",
+        "- p\n  - a\n    #+begin_example\n    x\n \n    y\n    #+end_example\n  text of p\n",
     ),
 ];
 
 #[test]
 fn an_item_moves_with_all_it_holds() {
     let mut wrong = Vec::new();
-    for &(text, from, to, tab, shift_tab) in TAB {
+    for &(text, last, tab, shift_tab) in TAB {
         for (outdent, after) in [(false, tab), (true, shift_tab)] {
             let mut e = TextEditor::new(text);
-            select(&mut e, from, to);
+            select(&mut e, "a\n", last);
             let (sel, before) = (e.sel, held(&e));
             assert!(e.indent_items(outdent));
             if e.text() != after {

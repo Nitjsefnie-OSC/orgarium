@@ -14,7 +14,6 @@ pub(crate) fn text_column(line: &str) -> usize {
     indent.bytes().map(|b| if b == b'\t' { 8 } else { 1 }).sum()
 }
 
-/// Whether the block's first and last lines enclose text that ends no item.
 pub fn fenced(block: &Block) -> bool {
     match &block.kind {
         BlockKind::Begin(_) | BlockKind::End(_) => true,

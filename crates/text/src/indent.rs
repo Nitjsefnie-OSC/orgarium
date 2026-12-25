@@ -15,7 +15,6 @@ impl Note {
         self.indents.get(i).copied().unwrap_or_default()
     }
 
-    /// The item and every block it holds.
     fn item_blocks(&self, item: usize) -> Range<usize> {
         let blocks = &self.doc().blocks;
         let depth = self.indent(item).items;
@@ -26,7 +25,7 @@ impl Note {
         item..end.unwrap_or(blocks.len())
     }
 
-    /// Which lines below the item's first move by the same amount: the first line of every block it holds, what each pair of fences encloses, and each other line alone.
+    /// The lines below the item's first, in groups that move together.
     fn item_lines(&self, blocks: Range<usize>) -> Vec<Vec<usize>> {
         let item = blocks.start;
         let mut groups = vec![Vec::new()];
@@ -36,20 +35,26 @@ impl Note {
             let mut starts = self.line_starts(lines);
             let inside = open.in_block();
             open.read(block);
-            if inside && open.in_block() {
-                groups.last_mut().expect("a group").append(&mut starts);
-                continue;
+            match (inside, open.in_block()) {
+                (false, true) => {
+                    groups[0].append(&mut starts);
+                    groups.push(Vec::new());
+                }
+                (true, true) => groups.last_mut().expect("a quote").append(&mut starts),
+                (true, false) => groups.push(starts),
+                (false, false) => {
+                    let first = starts.remove(0);
+                    if i > item {
+                        groups[0].push(first);
+                    }
+                    if fenced(block) {
+                        let close = starts.pop();
+                        groups.push(starts);
+                        starts = close.into_iter().collect();
+                    }
+                    groups.extend(starts.into_iter().map(|s| vec![s]));
+                }
             }
-            let first = starts.remove(0);
-            if i > item {
-                groups[0].push(first);
-            }
-            if fenced(block) {
-                let close = starts.pop();
-                groups.push(starts);
-                starts = close.into_iter().collect();
-            }
-            groups.extend(starts.into_iter().map(|s| vec![s]));
         }
         groups
     }
@@ -107,7 +112,6 @@ impl TextEditor {
     }
 }
 
-/// The spaces an outdent can take from a line. A star at column 0 would start a heading.
 fn spare(line: &str) -> usize {
     let text = line.trim_start_matches(' ');
     match line.len() - text.len() {
