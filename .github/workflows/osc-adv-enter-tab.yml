@@ -1,0 +1,125 @@
+# Real-app screenshots of Enter in a tagged heading and Tab and Shift+Tab in a list, one leg per ref.
+# Adversarial/evidence workflow; osc-manual.yml stays the CI wrapper.
+
+name: OSC enter and tab screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_refs:
+        description: 'JSON list of {name, sha} objects to photograph'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+jobs:
+  shots:
+    name: shots ${{ matrix.target.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.target_refs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ matrix.target.sha }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        printf 'checked-out SHA: %s\n' "$(git rev-parse HEAD)"
+    - name: Install GPUI build libraries, fonts and the virtual display
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends pkg-config \
+          libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev \
+          libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev \
+          fonts-noto-cjk fonts-noto-color-emoji \
+          xvfb ffmpeg mesa-vulkan-drivers libvulkan1 libxtst6
+    - name: Install Rust
+      shell: bash
+      run: |
+        rustup update stable --no-self-update
+        rustup default stable
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: popover-shots
+        cache-on-failure: true
+    - name: Build the app
+      run: cargo build --locked --bin orgarium
+    - name: Photograph Enter in a tagged heading and Tab in a list
+      shell: bash
+      run: |
+        set -euo pipefail
+        top=$(mktemp -d)
+        trap 'tools/ui stop' EXIT
+        mkdir -p "$top/book"
+        cat > "$top/book/trip.org" <<'NOTE'
+        #+title: Trip to the coast
+
+        * Book the ferry :travel:
+        :PROPERTIES:
+        :ID: 5f0c2f0e-7f3e-4a34-9d0a-0f4f5a2b7c11
+        :END:
+        The road north is closed.
+        NOTE
+        cat > "$top/book/packing.org" <<'NOTE'
+        #+title: Packing
+
+        - For the car
+        - Tent and stove
+
+          Both are in the cellar.
+
+          | Tent  | left shelf  |
+          | Stove | right shelf |
+        - Food
+
+        The last line.
+        NOTE
+        cat > "$top/book/top.org" <<'NOTE'
+        #+title: Packing
+
+        - Tent and stove,
+          which are both in the cellar
+        - Food
+
+        The last line.
+        NOTE
+        printf '[[tab]]\nnotebook = "%s"\n' "$top/book" > "$top/config.toml"
+        open() { tools/ui start --size 980x420 --config "$top/config.toml" "$top/book/$1.org"; tools/ui key ctrl+Home; }
+        saved() { tools/ui key ctrl+s; sleep 3; echo "--- $1"; cat "$top/book/$1.org"; }
+        open trip
+        tools/ui key Down End Left Left Left Left Left Left Left Left Left
+        tools/ui shot 1-heading-before --zoom 2
+        tools/ui key Return
+        tools/ui shot 2-heading-enter --zoom 2
+        saved trip
+        tools/ui stop
+        open packing
+        tools/ui key Down Down End
+        tools/ui shot 3-item-before --zoom 2
+        tools/ui key Tab
+        tools/ui shot 4-item-tab --zoom 2
+        saved packing
+        tools/ui stop
+        open top
+        tools/ui key Down End
+        tools/ui shot 5-top-before --zoom 2
+        tools/ui key shift+Tab
+        tools/ui shot 6-top-shift-tab --zoom 2
+        saved top
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: shots-${{ matrix.target.name }}
+        path: |
+          target/ui/*.png
+          target/ui/app.log
