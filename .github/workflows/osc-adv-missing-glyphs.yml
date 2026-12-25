@@ -1,0 +1,90 @@
+# Real-app screenshots of characters that some faces of the prose font lack, one leg per ref.
+# Adversarial/evidence workflow; osc-manual.yml stays the CI wrapper.
+
+name: OSC missing glyphs screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_refs:
+        description: 'JSON list of {name, sha} objects to photograph'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+jobs:
+  shots:
+    name: shots ${{ matrix.target.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.target_refs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ matrix.target.sha }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        printf 'checked-out SHA: %s\n' "$(git rev-parse HEAD)"
+    - name: Install GPUI build libraries, fonts and the virtual display
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends pkg-config \
+          libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev \
+          libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev \
+          fonts-noto-cjk fonts-noto-color-emoji \
+          xvfb ffmpeg mesa-vulkan-drivers libvulkan1 libxtst6
+    - name: Install Rust
+      shell: bash
+      run: |
+        rustup update stable --no-self-update
+        rustup default stable
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: popover-shots
+        cache-on-failure: true
+    - name: Build the app
+      run: cargo build --locked --bin orgarium
+    - name: Photograph arrows, signs and Romanian letters in every style
+      shell: bash
+      run: |
+        set -euo pipefail
+        top=$(mktemp -d)
+        trap 'tools/ui stop' EXIT
+        mkdir -p "$top/book"
+        cat > "$top/book/signs.org" <<'NOTE'
+        #+title: North → west
+
+        * Heading: north → west ← and √2, x⁴
+
+        Plain: și țară, știință, Țara. Go north → then west ← and √2, x⁴.
+
+        /Italic: și țară, știință, Țara. Go north → then west ← and √2, x⁴./
+
+        *Bold: și țară, știință, Țara. Go north → then west ← and √2, x⁴.*
+
+        */Bold italic: și țară, știință, Țara. Go north → then west ← and √2, x⁴./*
+
+        The last line.
+        NOTE
+        printf '[[tab]]\nnotebook = "%s"\n' "$top/book" > "$top/config.toml"
+        tools/ui start --size 980x560 --config "$top/config.toml" "$top/book/signs.org"
+        tools/ui key ctrl+End
+        tools/ui shot 1-signs
+        tools/ui shot 2-signs-zoomed --zoom 2
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: shots-${{ matrix.target.name }}
+        path: |
+          target/ui/*.png
+          target/ui/app.log

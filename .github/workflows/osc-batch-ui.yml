@@ -24,9 +24,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: osc-batch-${{ github.repository }}-${{ inputs.target_ref }}
-  cancel-in-progress: true
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
