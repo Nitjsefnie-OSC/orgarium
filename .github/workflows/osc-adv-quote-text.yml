@@ -94,7 +94,7 @@ jobs:
         cat > "$top/book/signs.org" <<'NOTE'
         #+title: Signs
 
-        Body: și țară, *și țară*, /și țară/, */și țară/*. Go north → then west ← and √2.
+        Body: și țară, *și țară*, /și țară/, */și țară/*. Go north → then west ← and √2. /North → west ← and √2./
 
         #+begin_quote
         Quote: și țară, *și țară*, /și țară/, */și țară/*. Go north → then west ← and √2.
