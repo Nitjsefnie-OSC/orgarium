@@ -25,8 +25,7 @@ impl Note {
         item..end.unwrap_or(blocks.len())
     }
 
-    /// The lines below the item's first, in groups that move together.
-    fn item_lines(&self, blocks: Range<usize>) -> Vec<Vec<usize>> {
+    fn lines_moving_together(&self, blocks: Range<usize>) -> Vec<Vec<usize>> {
         let item = blocks.start;
         let mut groups = vec![Vec::new()];
         let mut open = Containers::default();
@@ -100,7 +99,7 @@ impl TextEditor {
             let held = self.note.item_blocks(i);
             moved = held.end;
             edits.push(shift(lines.start, first));
-            let groups = self.note.item_lines(held);
+            let groups = self.note.lines_moving_together(held);
             let most = by(&groups[0], first);
             for group in groups {
                 let n = by(&group, most);
