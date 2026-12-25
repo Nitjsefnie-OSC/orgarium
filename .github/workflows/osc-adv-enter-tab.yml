@@ -97,21 +97,21 @@ jobs:
         open() { tools/ui start --size 980x420 --config "$top/config.toml" "$top/book/$1.org"; tools/ui key ctrl+Home; }
         saved() { tools/ui key ctrl+s; sleep 3; echo "--- $1"; cat "$top/book/$1.org"; }
         open trip
-        tools/ui key Down End Left Left Left Left Left Left Left Left Left
+        tools/ui key Down Down End Left Left Left Left Left Left Left Left Left
         tools/ui shot 1-heading-before --zoom 2
         tools/ui key Return
         tools/ui shot 2-heading-enter --zoom 2
         saved trip
         tools/ui stop
         open packing
-        tools/ui key Down Down End
+        tools/ui key Down Down Down End
         tools/ui shot 3-item-before --zoom 2
         tools/ui key Tab
         tools/ui shot 4-item-tab --zoom 2
         saved packing
         tools/ui stop
         open top
-        tools/ui key Down End
+        tools/ui key Down Down End
         tools/ui shot 5-top-before --zoom 2
         tools/ui key shift+Tab
         tools/ui shot 6-top-shift-tab --zoom 2
