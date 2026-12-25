@@ -252,7 +252,7 @@ static SERIF_FACES: LazyLock<Vec<(Font, ttf_parser::Face<'static>)>> = LazyLock:
         .collect()
 });
 
-pub(crate) fn serif_face_with(c: char, own: &Font) -> Font {
+pub(crate) fn serif_face_with(c: char, own: &Font) -> &Font {
     let regular = FontWeight::NORMAL;
     let upright = FontStyle::Normal;
     let choices = [
@@ -265,7 +265,7 @@ pub(crate) fn serif_face_with(c: char, own: &Font) -> Font {
         let mut faces = SERIF_FACES.iter();
         faces.find(|(f, file)| (f.weight, f.style) == choice && file.glyph_index(c).is_some())
     });
-    shipped.map_or(own, |(f, _)| f).clone()
+    shipped.map_or(own, |(f, _)| f)
 }
 
 pub(crate) fn card() -> gpui::Div {

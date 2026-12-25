@@ -224,13 +224,13 @@ fn split_by_face(run: TextRun, text: &str) -> Vec<TextRun> {
     for g in text.graphemes(true) {
         let font = match g.chars().next() {
             Some(c) if !c.is_ascii() => style::serif_face_with(c, &run.font),
-            _ => run.font.clone(),
+            _ => &run.font,
         };
         match out.last_mut() {
-            Some(last) if last.font == font => last.len += g.len(),
+            Some(last) if last.font == *font => last.len += g.len(),
             _ => out.push(TextRun {
                 len: g.len(),
-                font,
+                font: font.clone(),
                 ..run.clone()
             }),
         }
