@@ -1,0 +1,105 @@
+# Real-app screenshots of a quote with marks, a list and a center block in it, one leg per ref.
+# Adversarial/evidence workflow; osc-manual.yml stays the CI wrapper.
+
+name: OSC quote text screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_refs:
+        description: 'JSON list of {name, sha} objects to photograph'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+jobs:
+  shots:
+    name: shots ${{ matrix.target.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.target_refs) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ matrix.target.sha }}
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        printf 'checked-out SHA: %s\n' "$(git rev-parse HEAD)"
+    - name: Install GPUI build libraries, fonts and the virtual display
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends pkg-config \
+          libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev \
+          libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev \
+          fonts-noto-cjk fonts-noto-color-emoji \
+          xvfb ffmpeg mesa-vulkan-drivers libvulkan1 libxtst6
+    - name: Install Rust
+      shell: bash
+      run: |
+        rustup update stable --no-self-update
+        rustup default stable
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: popover-shots
+        cache-on-failure: true
+    - name: Build the app
+      run: cargo build --locked --bin orgarium
+    - name: Photograph quotes with marks, a list and a center block in them
+      shell: bash
+      run: |
+        set -euo pipefail
+        top=$(mktemp -d)
+        trap 'tools/ui stop' EXIT
+        mkdir -p "$top/book"
+        cat > "$top/book/letters.org" <<'NOTE'
+        #+title: Letters from the coast
+
+        Ana wrote twice this week, and her first letter opens like this:
+
+        #+begin_quote
+        The road north is closed, so we took the ferry. It leaves /before/ sunrise, it is *never* late, and the times are on [[https://example.org/ferry][the harbour page]] under ~summer~.
+
+        Bring these:
+        - a warm coat
+        - the old map
+        1. first the tent
+        2. then the stove
+        #+end_quote
+
+        Body text with a word in /italic/ goes on below the card.
+
+        #+begin_center
+        A center block on its own.
+        #+end_center
+
+        #+begin_quote
+        A quote with a center block in it.
+        #+begin_center
+        See you on Sunday.
+        #+end_center
+        #+end_quote
+
+        The last line.
+        NOTE
+        printf '[[tab]]\nnotebook = "%s"\n' "$top/book" > "$top/config.toml"
+        tools/ui start --size 980x860 --config "$top/config.toml" "$top/book/letters.org"
+        tools/ui key ctrl+End
+        tools/ui shot 1-page
+        tools/ui shot 2-page-zoomed --zoom 2
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: shots-${{ matrix.target.name }}
+        path: |
+          target/ui/*.png
+          target/ui/app.log
