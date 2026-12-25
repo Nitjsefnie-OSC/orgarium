@@ -91,6 +91,81 @@ fn tab_nests_an_item_under_the_one_above_and_shift_tab_takes_it_back() {
     assert_eq!(kinds(&e), ["item"; 4]);
 }
 
+fn marked(row: &str) -> (String, Selection) {
+    let mut ends = row.match_indices('|').map(|(at, _)| at);
+    let anchor = ends.next().expect("a caret");
+    let head = ends.next().map_or(anchor, |at| at - 1);
+    (row.replace('|', ""), Selection { anchor, head })
+}
+
+const ENTER: &[(&str, &str)] = &[
+    ("|* Plan :work:\n", "\n|* Plan :work:\n"),
+    ("*|* Plan :work:\n", "** Plan :work:\n|\n"),
+    ("* TO|DO Plan   :work:\n", "* TODO Plan   :work:\n|\n"),
+    (
+        "* TODO [#|A] Plan   :work:\n",
+        "* TODO [#A] Plan   :work:\n|\n",
+    ),
+    (
+        "* TODO [#A] |Plan the day  :work:home:\nbody\n",
+        "* TODO [#A]               :work:home:\n|Plan the day\nbody\n",
+    ),
+    (
+        "* TODO [#A] Plan| the day  :work:home:\nbody\n",
+        "* TODO [#A] Plan          :work:home:\n|the day\nbody\n",
+    ),
+    (
+        "* Plan the day|  :work:home:\nbody\n",
+        "* Plan the day  :work:home:\n|\nbody\n",
+    ),
+    ("* Plan | :work:\n", "* Plan  :work:\n|\n"),
+    ("* Plan  :w|ork:home:\n", "* Plan  :work:home:\n|\n"),
+    ("* Plan  :work:|\n", "* Plan  :work:\n|\n"),
+    ("* |:work:\n", "* :work:\n|\n"),
+    ("* TODO |:work:\n", "* TODO :work:\n|\n"),
+    ("* Plan| the day", "* Plan\n|the day"),
+    (
+        "* Plan| :work:\n:PROPERTIES:\n:ID: x\n:END:\n",
+        "* Plan :work:\n|\n:PROPERTIES:\n:ID: x\n:END:\n",
+    ),
+    (
+        "* Pl|an the| day  :work:\n",
+        "* Pl            :work:\n|day\n",
+    ),
+    ("* |Plan|  :work:\n", "*       :work:\n|\n"),
+    ("* Pl|an :wo|rk:\n", "* Pl\n|rk:\n"),
+    ("*| Pl|an :work:\n", "*\n|an :work:\n"),
+    ("|- ab\n", "\n|- ab\n"),
+    ("- p\n  -| ab\n    more\n", "- p\n\n  -| ab\n    more\n"),
+    ("- p\n |  - ab\n", "- p\n\n |  - ab\n"),
+    ("1. a\n2|. b\n", "1. a\n\n2|. b\n"),
+    ("- [| ] milk\n", "\n- [| ] milk\n"),
+    ("3. [@3] |[X] milk\n", "\n3. [@3] |[X] milk\n"),
+    ("- [ ] |milk\n", "- [ ] \n- [ ] |milk\n"),
+    ("- a|b\n", "- a\n- |b\n"),
+    ("- a\n-| \n", "- a\n|\n"),
+    ("- ab\n  m|ore\n", "- ab\n  m\n- |ore\n"),
+    ("|- a|b\n", "\n- |b\n"),
+];
+
+#[test]
+fn enter_keeps_a_heading_and_an_item_whole() {
+    let mut wrong = Vec::new();
+    for (row, after) in ENTER {
+        let (text, sel) = marked(row);
+        let mut e = TextEditor::new(&text);
+        e.set_selection(sel);
+        e.enter();
+        if (e.text().to_owned(), e.sel) != marked(after) {
+            wrong.push(format!("{row:?} gives {:?}, {:?}", e.text(), e.sel));
+        }
+        kinds(&e);
+        assert!(e.undo());
+        assert_eq!((e.text(), e.sel), (text.as_str(), sel), "one step: {row:?}");
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 #[test]
 fn a_nested_item_keeps_its_continuation_lines_with_it() {
     let mut e = TextEditor::new("1. one\n2. two\n   more\n3. three\n");

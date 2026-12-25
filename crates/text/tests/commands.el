@@ -16,6 +16,7 @@
                    ("priority-up" . ,(lambda () (org-priority 'up)))
                    ("priority-down" . ,(lambda () (org-priority 'down)))
                    ("checkbox" . org-toggle-checkbox)
+                   ("return" . org-return)
                    ("demote" . org-do-demote)
                    ("promote" . org-do-promote)
                    ("demote-subtree" . org-demote-subtree)
