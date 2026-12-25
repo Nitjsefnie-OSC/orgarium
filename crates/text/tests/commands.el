@@ -17,6 +17,8 @@
                    ("priority-down" . ,(lambda () (org-priority 'down)))
                    ("checkbox" . org-toggle-checkbox)
                    ("return" . org-return)
+                   ("indent-item" . org-indent-item-tree)
+                   ("outdent-item" . org-outdent-item-tree)
                    ("demote" . org-do-demote)
                    ("promote" . org-do-promote)
                    ("demote-subtree" . org-demote-subtree)
